@@ -381,6 +381,76 @@ signed file from tafac.fr, patches over its universities' settings for the
 page: a feature switched off, a setting of the page's. Data only, never
 code, never a new domain: `docs/REMOTE_SETTINGS.md`.
 
+## Widget
+
+« Prochains cours » on the home screen (small, medium) and the lock screen
+(rectangular, inline): a WidgetKit extension of the app's
+(`src-tauri/gen/apple/TafacWidget`, in Swift), the sibling of « Accueil »'s
+card (`WidgetNextClasses`).
+
+- **What it shows**: the card's day (today while a class of it isn't over,
+  else the next day with classes), in the card's notation (« 8h30 »,
+  « Aujourd’hui », « Demain », « Lun. 7 déc. »). Small: the next class,
+  its hour large (SN Pro), its title, its room, the card washed in its
+  course's colour. Medium: the card itself, its title row then two
+  classes, each its hours beside a tile of its colour; a day with one
+  class left shows the next day's first under it. Lock screen: hour,
+  title, room, in the system's font and ink.
+- **States**: a class under way (« En cours »); no class in the window the
+  page asked (« Aucun cours à venir », « Rien de prévu jusqu’au 19 déc. »);
+  nothing saved, signed out or never loaded (« Disponibles après la
+  connexion à Tafac »); past that window (« Mis à jour à l’ouverture de
+  Tafac »); classes saved more than a day ago (« Mis à jour hier », « le
+  27 nov. »).
+- **Where the classes come from**: the page, each time it has fresh ones
+  from the planning (`persistNextClassCache`, `src/upcomingClasses.js`):
+  those to come of the window it asked (21 days), each with its course's
+  colour (`src/planningAccents.js`, the planning's), and the window's end
+  (`src/iosWidgetPayload.js`), through `POST /__ios/widget`
+  (`src/iosWidget.js`). The page has what the widget needs, the colours
+  above all, which the bridge, seeing only the timetable's answer, hasn't.
+- **The app** checks and trims what the page says (`src-tauri/src/ios_widget.rs`:
+  48 classes at most, the window two months at most, colours `#rrggbb`),
+  and a small plugin (`src-tauri/plugins/widget`) writes it into the App
+  Group's folder (`group.fr.tafac.ios`, `next-classes.json`) and asks
+  WidgetKit to draw again.
+- **Without the app**: the timeline is that file seen at each time what it
+  shows changes by itself (a class starting or ending, midnight, the
+  classes growing old, the window's end), so « next » moves on as classes
+  pass.
+- **Forgotten** on sign-out (the page's `clearNextClassCache`), and when the
+  app sees a sign-in or a sign-out (`ios.rs`).
+- **The faces** are the page's, converted from its `.woff2` (Collab Sans
+  Medium and SemiBold, cut to Latin; SN Pro SemiBold and Bold), in
+  `TafacWidget/Fonts` with their licences. Text follows the reader's size
+  up to « xxLarge » on the home screen (a card of a fixed size).
+- **Its version** is the app's, copied as it builds (a script of the
+  extension's target in `project.yml`): Tauri writes the app's only.
+- **iOS 17** at least (the widget's own background); the app still opens
+  on iOS 15.
+
+**On the Apple Developer account**, before a build for a phone or
+TestFlight (team `P8XRQT7Z4K`):
+
+1. An App Group `group.fr.tafac.ios` (Identifiers › App Groups).
+2. The App ID `fr.tafac.ios`: the App Groups capability, with that group.
+3. A new App ID `fr.tafac.ios.widget`: the App Groups capability, with the
+   same group.
+4. Profiles: Xcode's automatic signing makes them (the TestFlight
+   workflow's key too, with its role); made by hand, one for each App ID.
+
+A simulator needs none of it.
+
+**Seen so far** (29 November 2026, iPhone 18 Pro simulator, iOS 27): the
+widget's views drawn by SwiftUI (`ImageRenderer`) in a small app of their
+own, every state at the small, medium and lock screen sizes, both themes,
+and at « xxxLarge »; a debug build of the app with the extension, stopped
+once the extension was compiled, signed and the gateway's Rust built. Not
+seen: the widget on a home screen (WidgetKit drawing it, its timeline, the
+system's margins and corners, the tinted and clear home screens), the App
+Group in the simulator or on a phone, the plugin writing the file, the
+lock screen's accessories in the system's ink, VoiceOver.
+
 ## Commands
 
 | | |
