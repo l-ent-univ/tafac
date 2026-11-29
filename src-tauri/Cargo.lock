@@ -4569,6 +4569,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-passwords",
  "tauri-plugin-refresh",
+ "tauri-plugin-scrolltop",
  "tauri-plugin-share",
  "tauri-plugin-tabbar",
  "tauri-plugin-updater",
@@ -4888,6 +4889,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-refresh"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-scrolltop"
 version = "0.0.0"
 dependencies = [
  "serde",

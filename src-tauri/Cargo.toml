@@ -92,6 +92,10 @@ tauri-plugin-share = { path = "plugins/share" }
 # (plugins/passwords).
 tauri-plugin-passwords = { path = "plugins/passwords" }
 
+# The status bar's tap and the selected tab pressed again take the page's
+# part to its top (plugins/scrolltop).
+tauri-plugin-scrolltop = { path = "plugins/scrolltop" }
+
 # iOS: the Keychain, as on macOS.
 [target.'cfg(target_os = "ios")'.dependencies.keyring]
 version = "3"

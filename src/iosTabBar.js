@@ -12,10 +12,13 @@ import { isSlotCovered } from './desktopMoodle'
 //   or a menu of the page's is where the bar is, it hides
 //   (src/desktopMoodle.js has the same rule for Moodle's view);
 // - a tab pressed comes back as a `tafac:tab` event on window, its detail
-//   { id }, and the page does what its own bar did.
+//   { id }, and the page does what its own bar did. The selected tab
+//   pressed again is `tafac:tab-again` (the app tells the two apart): back
+//   to the page's first screen, or to its top (src/iosPageTop.js).
 
 const HEADERS = { 'X-Tafac-Ios': '1', 'Content-Type': 'application/json' }
 const TAB_EVENT = 'tafac:tab'
+const TAB_AGAIN_EVENT = 'tafac:tab-again'
 // A cover that came or went without the page's tree changing (a transition).
 const RESYNC_MS = 1000
 
@@ -130,23 +133,29 @@ export function tabBarState(items, { newIds = [], visible = true, tint = null, i
 
 // Keeps the system's bar on the page's tabs while the component that calls
 // it is there, and hides it after. `slotRef`: the element that holds the
-// bar's place in the page; `onPress(id)`: a tab pressed.
-export function useIosTabBar({ slotRef, items, newIds, onPress, enabled = true }) {
+// bar's place in the page; `onPress(id)`: a tab pressed; `onPressAgain(id)`:
+// the selected one pressed again.
+export function useIosTabBar({ slotRef, items, newIds, onPress, onPressAgain, enabled = true }) {
   const active = enabled && hasNativeTabBar()
-  const latest = useRef({ items, newIds, onPress })
+  const latest = useRef({ items, newIds, onPress, onPressAgain })
   const scheduleRef = useRef(null)
 
   // After each render: the tabs or the selected one may have changed.
   useEffect(() => {
-    latest.current = { items, newIds, onPress }
+    latest.current = { items, newIds, onPress, onPressAgain }
     scheduleRef.current?.()
   })
 
   useEffect(() => {
     if (!active) return undefined
     const handleTab = (event) => latest.current.onPress?.(event.detail?.id)
+    const handleTabAgain = (event) => latest.current.onPressAgain?.(event.detail?.id)
     window.addEventListener(TAB_EVENT, handleTab)
-    return () => window.removeEventListener(TAB_EVENT, handleTab)
+    window.addEventListener(TAB_AGAIN_EVENT, handleTabAgain)
+    return () => {
+      window.removeEventListener(TAB_EVENT, handleTab)
+      window.removeEventListener(TAB_AGAIN_EVENT, handleTabAgain)
+    }
   }, [active])
 
   useEffect(() => {
