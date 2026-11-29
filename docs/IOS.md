@@ -394,14 +394,17 @@ card (`WidgetNextClasses`).
   its hour large (SN Pro), its title, its room, the card washed in its
   course's colour. Medium: the card itself, its title row then two
   classes, each its hours beside a tile of its colour; a day with one
-  class left shows the next day's first under it. Lock screen: hour,
+  class left shows the next day's first under it, or, with none after it,
+  grows its tile as the card's blocks grow. Lock screen: hour,
   title, room, in the system's font and ink.
 - **States**: a class under way (« En cours »); no class in the window the
   page asked (« Aucun cours à venir », « Rien de prévu jusqu’au 19 déc. »);
-  nothing saved, signed out or never loaded (« Disponibles après la
-  connexion à Tafac »); past that window (« Mis à jour à l’ouverture de
-  Tafac »); classes saved more than a day ago (« Mis à jour hier », « le
-  27 nov. »).
+  nothing saved, signed out or never loaded (« Aucun cours enregistré »,
+  « Disponibles après la connexion à Tafac »); past that window (« Cours
+  à actualiser », « Mis à jour à l’ouverture de Tafac »); classes saved
+  more than a day ago (« Mis à jour hier », « le 27 nov. »).
+- **Tinted and clear home screens**: no wash, the tiles in the system's
+  ink, the bars and the icon (an SF Symbol there) in its tint.
 - **Where the classes come from**: the page, each time it has fresh ones
   from the planning (`persistNextClassCache`, `src/upcomingClasses.js`):
   those to come of the window it asked (21 days), each with its course's
@@ -444,7 +447,9 @@ A simulator needs none of it.
 **Seen so far** (29 November 2026, iPhone 18 Pro simulator, iOS 27): the
 widget's views drawn by SwiftUI (`ImageRenderer`) in a small app of their
 own, every state at the small, medium and lock screen sizes, both themes,
-and at « xxxLarge »; a debug build of the app with the extension, stopped
+and at « xxxLarge » (before the review's last fixes: the statuses'
+titles, the tinted home screens, the lone class's tile, the lock screen's
+fallbacks at large text sizes, not drawn); a debug build of the app with the extension, stopped
 once the extension was compiled, signed and the gateway's Rust built. Not
 seen: the widget on a home screen (WidgetKit drawing it, its timeline, the
 system's margins and corners, the tinted and clear home screens), the App

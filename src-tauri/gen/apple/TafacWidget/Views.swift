@@ -57,12 +57,14 @@ struct CardBackground: View {
   let now: Date
 
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.widgetRenderingMode) private var renderingMode
 
   var body: some View {
     let palette = Palette(dark: scheme == .dark)
     ZStack {
       palette.card
-      if family == .systemSmall, case .day(let day)? = snapshot?.moment(at: now), let lesson = day.classes.first {
+      // Not on a tinted or clear home screen: the system draws the ground.
+      if renderingMode == .fullColor, family == .systemSmall, case .day(let day)? = snapshot?.moment(at: now), let lesson = day.classes.first {
         palette.wash(lesson, reach: 0.78)
       }
     }
@@ -71,16 +73,30 @@ struct CardBackground: View {
 
 // MARK: - Pieces
 
-// « Accueil »'s calendar, the card's own icon.
+// « Accueil »'s calendar, the card's own icon. On a tinted or clear home
+// screen, where a picture turns into a flat silhouette, the system's in
+// its tint.
 private struct CalendarIcon: View {
   var size: CGFloat = 18
+  @Environment(\.widgetRenderingMode) private var renderingMode
 
   var body: some View {
-    Image("Calendar")
-      .resizable()
-      .interpolation(.high)
-      .frame(width: size, height: size)
-      .accessibilityHidden(true)
+    Group {
+      if renderingMode == .fullColor {
+        Image("Calendar")
+          .resizable()
+          .interpolation(.high)
+      } else {
+        Image(systemName: "calendar")
+          .resizable()
+          .scaledToFit()
+          .fontWeight(.semibold)
+          .padding(size * 0.08)
+          .widgetAccentable()
+      }
+    }
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
   }
 }
 
@@ -111,7 +127,9 @@ private struct RoomLabel: View {
         .font(Face.text(size, relativeTo: .footnote))
         .lineLimit(1)
     }
-    .foregroundStyle(palette.inkMuted)
+    // What a class is read for: ink at 70 % by day (50 % reads under 4.5:1
+    // on white), muted by night.
+    .foregroundStyle(palette.dark ? palette.inkMuted : palette.inkSecondary)
   }
 }
 
@@ -146,7 +164,7 @@ private struct StatusBlock: View {
       if let detail {
         Text(detail)
           .font(Face.text(13, relativeTo: .footnote))
-          .foregroundStyle(palette.inkMuted)
+          .foregroundStyle(palette.dark ? palette.inkMuted : palette.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -163,10 +181,10 @@ private struct Status {
     case .day:
       return nil
     case .unknown:
-      title = "Prochains cours"
+      title = "Aucun cours enregistré"
       detail = "Disponibles après la connexion à Tafac"
     case .outdated:
-      title = "Prochains cours"
+      title = "Cours à actualiser"
       detail = "Mis à jour à l’ouverture de Tafac"
     case .free(let until):
       title = "Aucun cours à venir"
@@ -197,7 +215,6 @@ private struct SmallCard: View {
               .font(Face.text(14, .semibold, relativeTo: .subheadline))
               .foregroundStyle(palette.ink)
               .lineLimit(savedNote == nil ? 3 : 2)
-              .minimumScaleFactor(0.9)
             if let room = lesson.room {
               RoomLabel(room: room, palette: palette)
             }
@@ -236,8 +253,8 @@ private struct SmallCard: View {
           .foregroundStyle(palette.brand)
       } else {
         Text(dayText(day, short: true))
-          .font(Face.text(13, relativeTo: .footnote))
-          .foregroundStyle(palette.inkMuted)
+          .font(Face.text(13, .semibold, relativeTo: .footnote))
+          .foregroundStyle(palette.inkSecondary)
       }
     }
     .lineLimit(1)
@@ -278,13 +295,9 @@ private struct MediumCard: View {
       if case .day(let day) = moment {
         ClassRows(day: day, palette: palette)
       } else if let status = Status(moment) {
-        Spacer(minLength: 0)
-        // The title row already says « Prochains cours ».
-        if status.title == "Prochains cours" {
-          StatusBlock(title: status.detail, detail: nil, palette: palette, titleSize: 16)
-        } else {
-          StatusBlock(title: status.title, detail: status.detail, palette: palette, titleSize: 16)
-        }
+        // In the room left, as the card's.
+        StatusBlock(title: status.title, detail: status.detail, palette: palette, titleSize: 16)
+          .frame(maxHeight: .infinity, alignment: .center)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -316,20 +329,27 @@ private struct ClassRows: View {
   let day: Day
   let palette: Palette
 
+  // Wide enough for « En cours » and « 11h15 » at the reader's text size.
+  @ScaledMetric(relativeTo: .subheadline) private var timeColumn: CGFloat = 46
+  @Environment(\.widgetRenderingMode) private var renderingMode
+
   var body: some View {
+    // A last class with nothing after it in the window takes the room
+    // left, as the card's blocks grow to fill their cell.
+    let alone = day.classes.count == 1 && day.later == nil
     VStack(spacing: 6) {
       ForEach(Array(day.classes.prefix(2)), id: \.self) { lesson in
-        row(lesson, under: nil, spoken: spoken(lesson, day: day))
+        row(lesson, under: nil, spoken: spoken(lesson, day: day), tall: alone)
       }
       if day.classes.count == 1, let later = day.later {
-        row(later.lesson, under: weekdayText(later.day), spoken: spoken(later.lesson, on: later.day))
+        row(later.lesson, under: weekdayText(later.day), spoken: spoken(later.lesson, on: later.day), tall: false)
       }
     }
     .frame(maxHeight: .infinity, alignment: .top)
   }
 
   // `under`: what the time column says under the start, the end otherwise.
-  private func row(_ lesson: Lesson, under: String?, spoken: String) -> some View {
+  private func row(_ lesson: Lesson, under: String?, spoken: String, tall: Bool) -> some View {
     HStack(spacing: 10) {
       VStack(spacing: 1) {
         Text(hourText(lesson.start))
@@ -347,7 +367,7 @@ private struct ClassRows: View {
       .monospacedDigit()
       .lineLimit(1)
       .minimumScaleFactor(0.75)
-      .frame(width: 46)
+      .frame(width: timeColumn)
 
       HStack(spacing: 8) {
         AccentBar(lesson: lesson, palette: palette)
@@ -356,7 +376,7 @@ private struct ClassRows: View {
           Text(lesson.title)
             .font(Face.text(14, .semibold, relativeTo: .subheadline))
             .foregroundStyle(palette.ink)
-            .lineLimit(1)
+            .lineLimit(tall ? 2 : 1)
           if let room = lesson.room {
             RoomLabel(room: room, palette: palette, size: 12)
           }
@@ -366,11 +386,17 @@ private struct ClassRows: View {
       .padding(.leading, 8)
       .padding(.trailing, 6)
       .padding(.vertical, 7)
-      .frame(height: 50)
-      .background(palette.tile(lesson), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .frame(minHeight: 50, maxHeight: tall ? 104 : 50)
+      .background(tile(lesson), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(spoken)
+  }
+
+  // On a tinted or clear home screen the course's colour isn't drawn: a
+  // tile of the system's ink, its bar in the tint.
+  private func tile(_ lesson: Lesson) -> AnyShapeStyle {
+    renderingMode == .fullColor ? AnyShapeStyle(palette.tile(lesson)) : AnyShapeStyle(Color.primary.opacity(0.1))
   }
 }
 
@@ -382,10 +408,18 @@ private struct LockRectangular: View {
   var body: some View {
     if case .day(let day) = moment, let lesson = day.classes.first {
       VStack(alignment: .leading, spacing: 0) {
-        Text(day.current == lesson ? "En cours · \(hours(lesson))" : day.isToday ? hours(lesson) : "\(dayText(day, short: true)) · \(hourText(lesson.start))")
-          .font(.system(.headline, design: .default).weight(.semibold))
-          .monospacedDigit()
-          .widgetAccentable()
+        // The longest that fits at the reader's text size: the lock screen
+        // has no cap on it.
+        let lines = headlines(lesson, day: day)
+        ViewThatFits(in: .horizontal) {
+          Text(lines.0)
+          Text(lines.1)
+          Text(lines.2)
+        }
+        .font(.system(.headline, design: .default).weight(.semibold))
+        .monospacedDigit()
+        .lineLimit(1)
+        .widgetAccentable()
         Text(lesson.title)
           .font(.system(.body))
           .lineLimit(lesson.room == nil ? 2 : 1)
@@ -405,17 +439,36 @@ private struct LockRectangular: View {
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(spoken(lesson, day: day))
     } else if let status = Status(moment) {
-      VStack(alignment: .leading, spacing: 0) {
+      // The detail goes first when both don't fit.
+      ViewThatFits(in: .vertical) {
+        VStack(alignment: .leading, spacing: 0) {
+          Text(status.title)
+            .font(.system(.headline))
+            .widgetAccentable()
+          Text(status.detail)
+            .font(.system(.body))
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+        }
         Text(status.title)
           .font(.system(.headline))
-          .widgetAccentable()
-        Text(status.detail)
-          .font(.system(.body))
-          .foregroundStyle(.secondary)
           .lineLimit(2)
+          .widgetAccentable()
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
+  }
+
+  // Longest first.
+  private func headlines(_ lesson: Lesson, day: Day) -> (String, String, String) {
+    let start = hourText(lesson.start)
+    if day.current == lesson {
+      return ("En cours · \(hours(lesson))", "En cours · \(start)", hours(lesson))
+    }
+    if day.isToday {
+      return (hours(lesson), start, start)
+    }
+    return ("\(dayText(day, short: true)) · \(start)", "\(weekdayText(day.label)) · \(start)", start)
   }
 }
 
