@@ -705,6 +705,13 @@ shows, signing in, the Keychain keeping the login.
   through a page that posts itself), Tafac's look on Moodle's own pages, a
   file's share sheet, a new sign-in when Moodle's session runs out:
   unverified.
+- **Notifications were written and built, not run** (« Notifications »):
+  the simulator build compiled (the plugin's Swift too), nothing was
+  launched. The logic is tested (`notifications.rs`: the check on the
+  gateway's made-up campus, signed in again; what is told), the page's
+  lines too. Unverified: the handler's registration at launch, the
+  permission's sheet, a notification posted and pressed, a real wake-up
+  on a phone, the page's answers counted only on screen.
 - **Saved passwords** (the system's sheet for tafac.fr): the desktop's code
   is AppKit's.
 - **Updates**: the App Store's. Remote settings mend what settings can
