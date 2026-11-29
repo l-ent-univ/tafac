@@ -246,11 +246,15 @@ impl SignIn {
 
     // Whether the session was made with a code, kept in `path` (a file
     // there: it was).
+    // The iOS app's only (ios.rs).
+    #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
     pub fn with_code_mark(mut self, path: PathBuf) -> Self {
         self.code_mark = Some(path);
         self
     }
 
+    // The iOS app's only (ios.rs).
+    #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
     pub fn signed_in_with_code(&self) -> bool {
         let mut with_code = self.with_code.lock().unwrap();
         *with_code.get_or_insert_with(|| self.code_mark.as_ref().is_some_and(|path| path.is_file()))

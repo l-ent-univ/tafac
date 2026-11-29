@@ -4566,6 +4566,7 @@ dependencies = [
  "tauri-plugin-glass",
  "tauri-plugin-menu",
  "tauri-plugin-moodle",
+ "tauri-plugin-notifications",
  "tauri-plugin-opener",
  "tauri-plugin-refresh",
  "tauri-plugin-share",
@@ -4846,6 +4847,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-moodle"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-notifications"
 version = "0.0.0"
 dependencies = [
  "serde",

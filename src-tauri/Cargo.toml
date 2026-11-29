@@ -88,6 +88,9 @@ tauri-plugin-refresh = { path = "plugins/refresh" }
 tauri-plugin-moodle = { path = "plugins/moodle" }
 # The system's share sheet for a file downloaded (plugins/share).
 tauri-plugin-share = { path = "plugins/share" }
+# A new grade or mail told by a notification, checked in the background
+# (plugins/notifications).
+tauri-plugin-notifications = { path = "plugins/notifications" }
 
 # iOS: the Keychain, as on macOS.
 [target.'cfg(target_os = "ios")'.dependencies.keyring]
