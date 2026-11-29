@@ -264,6 +264,16 @@ async fn asked_ahead(bridge: &Bridge, question: &Question) -> http::Response<Vec
     response
 }
 
+// A question the app asks for itself, not the page's (the iOS app's
+// background check, ios_notifications.rs): answered as the page's, signed
+// in again with the kept login when the session is gone, but past the head
+// start, which is the page's.
+#[cfg(any(target_os = "ios", test))]
+pub async fn ask_for_the_app(bridge: &Bridge, path_and_query: &str) -> http::Response<Vec<u8>> {
+    let request = http::Request::builder().method(Method::GET).uri(format!("tafac://localhost{path_and_query}")).body(Vec::new()).unwrap();
+    answer_live(bridge, request).await
+}
+
 async fn answer_live(bridge: &Bridge, request: http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let (parts, body) = request.into_parts();
     let mut headers = parts.headers;

@@ -48,6 +48,9 @@ mod ios;
 mod ios_chrome;
 #[cfg(target_os = "ios")]
 mod ios_downloads;
+// What a notification of a new grade or mail tells (tested on any system).
+#[cfg(any(target_os = "ios", test))]
+mod notifications;
 #[cfg(target_os = "ios")]
 mod ios_windows;
 
