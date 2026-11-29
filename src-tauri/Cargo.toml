@@ -88,6 +88,9 @@ tauri-plugin-refresh = { path = "plugins/refresh" }
 tauri-plugin-moodle = { path = "plugins/moodle" }
 # The system's share sheet for a file downloaded (plugins/share).
 tauri-plugin-share = { path = "plugins/share" }
+# The status bar's tap and the selected tab pressed again take the page's
+# part to its top (plugins/scrolltop).
+tauri-plugin-scrolltop = { path = "plugins/scrolltop" }
 
 # iOS: the Keychain, as on macOS.
 [target.'cfg(target_os = "ios")'.dependencies.keyring]

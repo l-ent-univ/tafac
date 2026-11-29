@@ -66,6 +66,15 @@
 // put on it). Nothing else comes back: the glass is in the web view, a
 // finger on it is a finger on the page (src/iosGlass.js).
 //
+// The status bar tapped and the selected tab pressed again take a part of
+// the page to its top, as UIKit takes a list (plugins/scrolltop): the tap
+// comes to the page as a `tafac:status-bar` event, the selected tab's press
+// as `tafac:tab-again`, and the page says which part goes:
+//
+//   POST /__ios/top  { x?, y?, width?, height?, contentHeight? }: 204, or
+//                    501 where no scroll view of the page's is that part
+//                    (the page scrolls it itself)
+//
 // Like the desktop's routes (desktop.rs), all ask for a header no link,
 // image or form can send.
 
@@ -82,6 +91,7 @@ const TAB_BAR_PATH: &str = "/__ios/tabbar";
 const MENU_PATH: &str = "/__ios/menu";
 const GLASS_PATH: &str = "/__ios/glass";
 const REFRESH_PATH: &str = "/__ios/refresh";
+const TOP_PATH: &str = "/__ios/top";
 const REQUIRED_HEADER: &str = "x-tafac-ios";
 
 // --color-bg in both themes (src/tokens.css, index.html's theme-color),
@@ -139,6 +149,7 @@ pub fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Respon
         MENU_PATH => menu(app, request),
         GLASS_PATH => glass(app, request),
         REFRESH_PATH => refresh(app, request),
+        TOP_PATH => top(app, request),
         _ => status(404),
     }
 }
@@ -165,6 +176,18 @@ fn refresh(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<
         Ok(()) => status(204),
         Err(error) => {
             eprintln!("[tafac] refresh: {error}");
+            status(400)
+        }
+    }
+}
+
+fn top(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    let Ok(target) = serde_json::from_slice::<serde_json::Value>(request.body()) else { return status(400) };
+    match app.state::<tauri_plugin_scrolltop::ScrollTop<tauri::Wry>>().scroll(target) {
+        Ok(true) => status(204),
+        Ok(false) => status(501),
+        Err(error) => {
+            eprintln!("[tafac] scroll to top: {error}");
             status(400)
         }
     }

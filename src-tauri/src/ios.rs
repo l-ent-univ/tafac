@@ -84,6 +84,7 @@ pub fn run() {
         .plugin(tauri_plugin_refresh::init())
         .plugin(tauri_plugin_moodle::init())
         .plugin(tauri_plugin_share::init())
+        .plugin(tauri_plugin_scrolltop::init())
         .register_asynchronous_uri_scheme_protocol("tafac", |context, request, responder| {
             let app = context.app_handle().clone();
             let window_label = context.webview_label().to_string();
