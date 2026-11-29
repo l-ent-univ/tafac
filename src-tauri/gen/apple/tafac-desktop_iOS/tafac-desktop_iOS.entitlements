@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<dict/>
+<dict>
+	<!-- Password AutoFill: the logins saved for tafac.fr in the QuickType
+	     bar of the sign-in, and a login accepted offered to be saved there
+	     (plugins/passwords). tafac.fr names the app back in
+	     /.well-known/apple-app-site-association (APPLE_APP_IDS). -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:tafac.fr</string>
+	</array>
+</dict>
 </plist>

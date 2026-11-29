@@ -51,7 +51,7 @@ use crate::head_start;
 #[cfg(any(target_os = "ios", test))]
 use crate::head_start::Question;
 use crate::jar::CookieJar;
-use crate::signin::{self, KeptLogin, Outcome, SignIn};
+use crate::signin::{self, AcceptedLogin, KeptLogin, Outcome, SignIn};
 
 pub struct Bridge {
     pub jar: CookieJar,
@@ -63,11 +63,24 @@ pub struct Bridge {
     pub site: Site,
     // The iOS app's (head_start.rs); none on the desktop.
     pub head_start: Option<HeadStart>,
+    // The iOS app's: a login the university accepted, offered to the
+    // system to save (ios.rs). None on the desktop, where the page offers
+    // it itself (src/desktopPasswords.js).
+    offer_login: Option<Box<dyn Fn(AcceptedLogin) + Send + Sync>>,
 }
 
 impl Bridge {
     pub fn new(gateway: Gateway, site: Site, jar: CookieJar, signin: SignIn) -> Self {
-        Self { jar, signin, assets: Assets::default(), gateway, site, head_start: None }
+        Self { jar, signin, assets: Assets::default(), gateway, site, head_start: None, offer_login: None }
+    }
+
+    // Each login of the page's the university accepts, handed to `offer`
+    // as it is answered. Not the ones the app makes again with the kept
+    // login: the student saw those once already.
+    #[cfg(any(target_os = "ios", test))]
+    pub fn offering_logins(mut self, offer: impl Fn(AcceptedLogin) + Send + Sync + 'static) -> Self {
+        self.offer_login = Some(Box::new(offer));
+        self
     }
 
     // The head start, its last session and questions saved in `data_dir`.
@@ -293,6 +306,11 @@ async fn answer_live(bridge: &Bridge, request: http::Request<Vec<u8>>) -> http::
         let response = ask(bridge, &outgoing, true).await;
         let university = header(&outgoing.headers, signin::UNIVERSITY_HEADER);
         bridge.signin.after_login(&outgoing.body, university, response.status().as_u16(), response.body()).await;
+        if let Some(offer) = &bridge.offer_login {
+            if let Some(login) = signin::accepted(&outgoing.body, university, response.status().as_u16(), response.body()) {
+                offer(login);
+            }
+        }
         return response;
     }
     if outgoing.method == Method::POST && path == signin::LOGOUT_PATH {
@@ -609,6 +627,50 @@ mod tests {
         assert_ne!(second, first);
         // Signed in again in the app: the password went to the CAS once.
         assert_eq!(campus.posted_to("/cas/login"), 1);
+    }
+
+    // The iOS app's offer to save a login (ios.rs): what it is handed.
+    fn offering_bridge(campus: &Campus, session_cookie: Option<&str>) -> (Bridge, Arc<std::sync::Mutex<Vec<AcceptedLogin>>>) {
+        let offered = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = offered.clone();
+        let bridge = bridge_with(campus, session_cookie).offering_logins(move |login| kept.lock().unwrap().push(login));
+        (bridge, offered)
+    }
+
+    #[test]
+    fn a_login_the_university_accepts_is_offered_once_with_its_university() {
+        let campus = campus();
+        let (bridge, offered) = offering_bridge(&campus, None);
+        assert_eq!(sign_in(&bridge, STUDENT, "not-the-password").status(), 401);
+        assert!(offered.lock().unwrap().is_empty());
+        assert_eq!(sign_in(&bridge, STUDENT, PASSWORD).status(), 200);
+        let expected = AcceptedLogin { username: STUDENT.into(), password: PASSWORD.into(), university: Some("univ-rennes".into()) };
+        assert_eq!(*offered.lock().unwrap(), [expected]);
+        // Other requests offer nothing.
+        ask(&bridge, "GET", "/__ent_auth/account");
+        assert_eq!(offered.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_login_with_a_code_is_offered_once_the_code_went_through() {
+        let campus = campus();
+        let (bridge, offered) = offering_bridge(&campus, None);
+        assert_eq!(sign_in(&bridge, STUDENT_WITH_CODE, PASSWORD).status(), 401);
+        assert!(offered.lock().unwrap().is_empty());
+        assert_eq!(sign_in_with(&bridge, STUDENT_WITH_CODE, PASSWORD, Some(CODE)).status(), 200);
+        assert_eq!(offered.lock().unwrap().iter().map(|login| login.username.as_str()).collect::<Vec<_>>(), [STUDENT_WITH_CODE]);
+    }
+
+    #[test]
+    fn signing_in_again_with_the_kept_login_offers_nothing() {
+        let campus = campus();
+        let (bridge, offered) = offering_bridge(&campus, Some(&campus.alive()));
+        let kept = serde_json::json!({ "username": STUDENT, "password": PASSWORD, "university": "univ-rennes" }).to_string();
+        block_on(bridge.signin.after_login(kept.as_bytes(), None, 200, br#"{"authenticated":true}"#));
+        campus.cas_forgets();
+        assert_eq!(ask(&bridge, "GET", "/__ent_auth/moodle/deadlines").status(), 200);
+        assert_eq!(campus.posted_to("/cas/login"), 1);
+        assert!(offered.lock().unwrap().is_empty());
     }
 
     #[test]

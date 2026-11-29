@@ -9,7 +9,9 @@
 // again with the kept login (signin.rs), as on the desktop. « Moodle » is a
 // page of the app here too (moodle.rs), its web view the app's own
 // (moodle_ios.rs). A file downloaded goes to the share sheet, where the
-// desktop has its Save panel (ios_downloads.rs). What else the desktop adds
+// desktop has its Save panel (ios_downloads.rs). A login the university
+// accepts is offered to the system to save for tafac.fr (offer_to_save),
+// for the QuickType bar of the next sign-in. What else the desktop adds
 // around the page isn't here: no menu bar, no updater (the App Store's), no
 // saved password sheet.
 
@@ -75,6 +77,20 @@ pub fn open_new_window(url: Url) {
     }
 }
 
+// A login the university accepted (bridge.rs), offered to the system to save
+// for tafac.fr, named after its university (« Tafac · Rennes 2 »)
+// where Passwords shows a name: one student may have a login at two of
+// them, both for tafac.fr. Never the demo account's: the page signs in to
+// it by itself.
+fn offer_to_save(app: &AppHandle, login: signin::AcceptedLogin) {
+    let Some(passwords) = app.try_state::<tauri_plugin_passwords::Passwords<tauri::Wry>>() else { return };
+    let served = tafac_gateway::own::universities::Served::every();
+    let title = login.university.as_deref().and_then(|id| served.short_name(id)).map(|name| format!("Tafac · {name}"));
+    if let Err(error) = passwords.offer(&login.username, &login.password, title.as_deref()) {
+        eprintln!("[tafac] password not offered: {error}");
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -84,6 +100,7 @@ pub fn run() {
         .plugin(tauri_plugin_refresh::init())
         .plugin(tauri_plugin_moodle::init())
         .plugin(tauri_plugin_share::init())
+        .plugin(tauri_plugin_passwords::init())
         .register_asynchronous_uri_scheme_protocol("tafac", |context, request, responder| {
             let app = context.app_handle().clone();
             let window_label = context.webview_label().to_string();
@@ -122,7 +139,10 @@ pub fn run() {
                 bridge::site(&app.path().resource_dir()?),
                 jar::CookieJar::load_for(data_dir.join("cookies.json"), &app.package_info().version.to_string()),
                 signin::SignIn::for_this_build(),
-            ).with_head_start(&data_dir));
+            ).with_head_start(&data_dir).offering_logins({
+                let app = app.handle().clone();
+                move |login| offer_to_save(&app, login)
+            }));
             app.manage(bridge.clone());
             // The page's first questions, asked of the university now, while
             // the page starts (head_start.rs).

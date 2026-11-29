@@ -31,8 +31,8 @@ What is shared with the desktop app: the bridge, the cookie jar, the kept
 login, the session secret, the rules for where a link goes (`links.rs`),
 « Moodle » (`moodle.rs`). `src-tauri/src/lib.rs` is the app; `app.rs` is the
 desktop's (what `main.rs` was), `ios.rs` the phone's. What else the desktop
-adds around the page is not built for iOS: menu bar, updater, saved
-passwords, window state.
+adds around the page is not built for iOS: menu bar, updater, the sheet
+of saved passwords, window state.
 
 ## No Node
 
@@ -374,6 +374,52 @@ Keychain and signs in again when the university's session dies; a debug
 build keeps it in memory for the run. The session secret goes to the
 Keychain too (`secret.rs`).
 
+## Saved passwords
+
+The sign-in's fields (`autocomplete="username"`, `"current-password"`,
+`LoginPage.jsx`) get the logins saved for tafac.fr in the QuickType bar,
+and a login the university accepts is offered to be saved for tafac.fr
+(Passwords, iCloud Keychain), as Safari does for tafac.fr itself: one
+saved login does for the app, tafac.fr in Safari and the desktop app.
+
+- **Apple lets it only when both sides name each other**: the app's
+  entitlement lists `webcredentials:tafac.fr`
+  (`tafac-desktop_iOS.entitlements`), and tafac.fr's
+  `/.well-known/apple-app-site-association` lists the app (`APPLE_APP_IDS`
+  in the server's environment: `own/statics.rs`). iOS reads that file
+  through Apple's own cache as the app is installed, and again now and
+  then. Without it, the QuickType bar offers nothing of tafac.fr's and the
+  system refuses to save.
+- **Saving is the app's**: iOS offers to save nothing typed in a web view
+  (Apple, WWDC 2018 « Automatic Strong Passwords and Security Code
+  AutoFill »). Once the university accepted a login the page sent, the
+  bridge hands it over (`signin::accepted`, `bridge.rs`) and the app asks
+  the system to offer it (`ios.rs`, `src-tauri/plugins/passwords`, in
+  Swift): `ASCredentialDataManager` from iOS 26.2, before it
+  `SecAddSharedWebCredential` (deprecated since). The system asks the
+  student. A login with a one-time code is offered too, once the code went
+  through; a sign-in the app makes again with the kept login is not.
+- **One login per university, all for tafac.fr**, as the web saves them:
+  the login is the university's own (no prefix: it would be filled into the
+  field as it is), and each is named after its university (« Tafac ·
+  Rennes 2 », the title iOS 26.2 takes, where a password manager shows
+  one). The university picked on the sign-in screen is where the login
+  goes.
+- **The password** goes from the bridge to the system and nowhere else: it
+  is kept nowhere new (the kept login is `signin.rs`' own, as before), and
+  only an error's domain and code are logged.
+- **To switch it on, once**: on tafac.fr's server,
+  `APPLE_APP_IDS=P8XRQT7Z4K.fr.tafac.desktop,P8XRQT7Z4K.fr.tafac.ios` and a
+  restart, checked at `https://tafac.fr/.well-known/apple-app-site-association`
+  and at Apple's cache (`https://app-site-association.cdn-apple.com/a/v1/tafac.fr`,
+  kept there up to 6 hours); the Associated Domains capability on the App
+  ID `fr.tafac.ios` (Certificates, Identifiers & Profiles), which the
+  provisioning profiles then carry. Before both, a build with the
+  entitlement installs and runs, with nothing to offer.
+- The desktop app does the same through the page (`src/desktopPasswords.js`,
+  `docs/DESKTOP.md`); the iOS app doesn't open the desktop's sheet of saved
+  passwords: the QuickType bar is where iOS offers them.
+
 ## Remote settings
 
 An update takes the App Store's review. Meanwhile the app reads a small
@@ -647,8 +693,20 @@ shows, signing in, the Keychain keeping the login.
   through a page that posts itself), Tafac's look on Moodle's own pages, a
   file's share sheet, a new sign-in when Moodle's session runs out:
   unverified.
-- **Saved passwords** (the system's sheet for tafac.fr): the desktop's code
-  is AppKit's.
+- **Saved passwords** (« Saved passwords », above): a debug build for the
+  simulator compiles with the plugin, and its binary carries the
+  entitlement (`P8XRQT7Z4K.fr.tafac.ios`, `webcredentials:tafac.fr`); the
+  bridge's handing over is tested (`bridge.rs`, `signin.rs`), Apple's file
+  too (`tests/own.rs`). Nothing was run in the app. The
+  QuickType bar and the offer to save need tafac.fr's file to list the app
+  (`APPLE_APP_IDS=P8XRQT7Z4K.fr.tafac.desktop,P8XRQT7Z4K.fr.tafac.ios`),
+  which a simulator can't stand in for. Unverified: that the QuickType bar
+  offers tafac.fr's logins on a page of the app's own scheme
+  (`tafac://localhost`: WebKit hands the keyboard the page's address, and
+  what iOS makes of one that isn't a web address is Apple's own); that the
+  system says nothing more when the login offered is the one it has
+  already (filled in from the QuickType bar); that iOS doesn't also offer
+  by itself, which would ask twice.
 - **Updates**: the App Store's. Remote settings mend what settings can
   (above); nothing locks an old version out (`minimum`).
 - **Size**: the page's files are 27 MB; Node (55 MB on a phone) is gone. A

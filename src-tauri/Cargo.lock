@@ -4567,6 +4567,7 @@ dependencies = [
  "tauri-plugin-menu",
  "tauri-plugin-moodle",
  "tauri-plugin-opener",
+ "tauri-plugin-passwords",
  "tauri-plugin-refresh",
  "tauri-plugin-share",
  "tauri-plugin-tabbar",
@@ -4874,6 +4875,15 @@ dependencies = [
  "url",
  "windows 0.62.2",
  "zbus",
+]
+
+[[package]]
+name = "tauri-plugin-passwords"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]
