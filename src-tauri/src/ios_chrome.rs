@@ -66,6 +66,11 @@
 // put on it). Nothing else comes back: the glass is in the web view, a
 // finger on it is a finger on the page (src/iosGlass.js).
 //
+// The home screen's quick actions (ios_quick_actions.rs), from the tabs the
+// page shows:
+//
+//   POST /__ios/quickactions  { items: [{ id, label }] }: 204
+//
 // Like the desktop's routes (desktop.rs), all ask for a header no link,
 // image or form can send.
 
@@ -82,6 +87,7 @@ const TAB_BAR_PATH: &str = "/__ios/tabbar";
 const MENU_PATH: &str = "/__ios/menu";
 const GLASS_PATH: &str = "/__ios/glass";
 const REFRESH_PATH: &str = "/__ios/refresh";
+const QUICK_ACTIONS_PATH: &str = "/__ios/quickactions";
 const REQUIRED_HEADER: &str = "x-tafac-ios";
 
 // --color-bg in both themes (src/tokens.css, index.html's theme-color),
@@ -139,6 +145,7 @@ pub fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Respon
         MENU_PATH => menu(app, request),
         GLASS_PATH => glass(app, request),
         REFRESH_PATH => refresh(app, request),
+        QUICK_ACTIONS_PATH => status(crate::ios_quick_actions::route(app, request.body())),
         _ => status(404),
     }
 }
@@ -147,8 +154,12 @@ pub fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Respon
 // refuses what it can't.
 fn tab_bar(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let Ok(state) = serde_json::from_slice::<serde_json::Value>(request.body()) else { return status(400) };
-    match app.state::<tauri_plugin_tabbar::TabBar<tauri::Wry>>().update(state) {
-        Ok(()) => status(204),
+    match app.state::<tauri_plugin_tabbar::TabBar<tauri::Wry>>().update(state.clone()) {
+        Ok(()) => {
+            // A quick action that opened the app waits for these tabs.
+            crate::ios_quick_actions::tab_bar_said(&state);
+            status(204)
+        }
         Err(error) => {
             eprintln!("[tafac] tab bar: {error}");
             status(400)
@@ -217,7 +228,8 @@ fn chrome(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<V
                 }
             }
         });
-        if body.ready {
+        // Held while a quick action's tab is still to be pressed.
+        if body.ready && crate::ios_quick_actions::splash_goes_now(app) {
             lift_splash(&window);
         }
     }
@@ -284,7 +296,7 @@ unsafe fn put_splash(view: *mut AnyObject) {
 
 // The splash fades out (at once for a student who asked for less motion),
 // then goes. Once: the page's word or the time's, whichever comes first.
-fn lift_splash(window: &WebviewWindow) {
+pub fn lift_splash(window: &WebviewWindow) {
     let _ = window.with_webview(|webview| unsafe {
         let view: *mut AnyObject = webview.inner().cast();
         let holder: *mut AnyObject = msg_send![view, superview];

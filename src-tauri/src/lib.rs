@@ -50,6 +50,10 @@ mod ios_chrome;
 mod ios_downloads;
 #[cfg(target_os = "ios")]
 mod ios_windows;
+#[cfg(target_os = "ios")]
+mod ios_quick_actions;
+#[cfg(any(target_os = "ios", test))]
+mod quick_actions;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
