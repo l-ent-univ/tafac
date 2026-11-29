@@ -31,6 +31,7 @@
 // (and from there to the university's CAS), and never logged.
 
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -97,6 +98,11 @@ struct LoginBody {
 struct LoginAnswer {
     authenticated: bool,
     code: Option<String>,
+}
+
+// Whether a login the page sent carried a one-time code.
+pub fn sent_a_code(request_body: &[u8]) -> bool {
+    serde_json::from_slice::<LoginBody>(request_body).is_ok_and(|body| body.otp.as_deref().is_some_and(|otp| !otp.trim().is_empty()))
 }
 
 pub fn capture(request_body: &[u8], university_header: Option<&str>, status: u16, response_body: &[u8]) -> Capture {
@@ -218,11 +224,46 @@ pub struct SignIn {
     turn: tokio::sync::Mutex<Turn>,
     // Sign-ins done (tried, or a login of the page's that went through).
     round: AtomicU64,
+    // Whether the session was made with a one-time code, so that nothing
+    // is kept to sign in again (the iOS app's background check can't:
+    // ios_notifications.rs). Known at the next launch too by a file of its
+    // own (`with_code_mark`), the password being in no file.
+    code_mark: Option<PathBuf>,
+    with_code: Mutex<Option<bool>>,
 }
 
 impl SignIn {
     pub fn new(store: Option<Box<dyn LoginStore>>) -> Self {
-        Self { store, kept: Mutex::new(None), turn: tokio::sync::Mutex::new(Turn::default()), round: AtomicU64::new(0) }
+        Self {
+            store,
+            kept: Mutex::new(None),
+            turn: tokio::sync::Mutex::new(Turn::default()),
+            round: AtomicU64::new(0),
+            code_mark: None,
+            with_code: Mutex::new(None),
+        }
+    }
+
+    // Whether the session was made with a code, kept in `path` (a file
+    // there: it was).
+    pub fn with_code_mark(mut self, path: PathBuf) -> Self {
+        self.code_mark = Some(path);
+        self
+    }
+
+    pub fn signed_in_with_code(&self) -> bool {
+        let mut with_code = self.with_code.lock().unwrap();
+        *with_code.get_or_insert_with(|| self.code_mark.as_ref().is_some_and(|path| path.is_file()))
+    }
+
+    fn mark_code(&self, with_code: bool) {
+        if let Some(path) = &self.code_mark {
+            let marked = if with_code { std::fs::write(path, b"") } else { std::fs::remove_file(path).or_else(|error| if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }) };
+            if let Err(error) = marked {
+                eprintln!("[tafac] sign-in: the code's mark not saved: {error}");
+            }
+        }
+        *self.with_code.lock().unwrap() = Some(with_code);
     }
 
     // The packaged app's store; memory only in a debug build.
@@ -292,6 +333,7 @@ impl SignIn {
         match capture {
             Capture::Keep(login) => {
                 self.keep(login);
+                self.mark_code(false);
                 eprintln!("[tafac] sign-in: kept");
             }
             Capture::Forget => {
@@ -299,6 +341,7 @@ impl SignIn {
                     eprintln!("[tafac] sign-in: forgotten (another login)");
                 }
                 self.forget();
+                self.mark_code(sent_a_code(request_body));
             }
             Capture::Leave => {}
         }
@@ -317,6 +360,7 @@ impl SignIn {
                 eprintln!("[tafac] sign-in: forgotten (signed out)");
             }
             self.forget();
+            self.mark_code(false);
         }
         turn.last_ok = false;
         self.round.fetch_add(1, Ordering::SeqCst);
@@ -347,6 +391,9 @@ impl SignIn {
                 }
                 if matches!(outcome, Outcome::Refused | Outcome::SecondFactor) {
                     self.forget();
+                }
+                if outcome == Outcome::SecondFactor {
+                    self.mark_code(true);
                 }
                 turn.last_ok = outcome == Outcome::SignedIn;
                 turn.not_now_at = (outcome == Outcome::NotNow).then(Instant::now);
@@ -670,6 +717,39 @@ mod tests {
         assert_eq!(body, serde_json::json!({ "username": "jdoe", "password": "right horse", "quiet": true, "university": "univ-rennes" }));
         let body: serde_json::Value = serde_json::from_slice(&login_request_body(&login(None))).unwrap();
         assert!(body.get("university").is_none());
+    }
+
+    #[test]
+    fn a_session_made_with_a_code_is_known_at_the_next_launch() {
+        let mark = std::env::temp_dir().join(format!("tafac-signin-code-{}", std::process::id()));
+        let _ = std::fs::remove_file(&mark);
+        let sign_in = SignIn::new(None).with_code_mark(mark.clone());
+        assert!(!sign_in.signed_in_with_code());
+        let with_code = br#"{"username":"jdoe","password":"right horse","otp":"123456"}"#;
+        assert!(sent_a_code(with_code));
+        assert!(!sent_a_code(LOGIN_BODY));
+        block_on(sign_in.after_login(with_code, None, 200, SIGNED_IN));
+        assert!(sign_in.signed_in_with_code());
+        assert!(SignIn::new(None).with_code_mark(mark.clone()).signed_in_with_code());
+        // An expiry keeps it, the student's own sign-out doesn't.
+        block_on(sign_in.before_logout(Some("expired")));
+        assert!(sign_in.signed_in_with_code());
+        block_on(sign_in.before_logout(None));
+        assert!(!sign_in.signed_in_with_code());
+        assert!(!mark.exists());
+        // A login without a code, kept: no mark either.
+        block_on(sign_in.after_login(with_code, None, 200, SIGNED_IN));
+        block_on(sign_in.after_login(LOGIN_BODY, None, 200, SIGNED_IN));
+        assert!(!sign_in.signed_in_with_code());
+        assert!(!mark.exists());
+    }
+
+    #[test]
+    fn an_account_that_starts_asking_for_a_code_is_marked() {
+        let (_, sign_in) = signed_in_store();
+        let sent = sign_in.round();
+        assert!(!block_on(sign_in.again(sent, |_| async { Outcome::SecondFactor })));
+        assert!(sign_in.signed_in_with_code());
     }
 
     #[test]
