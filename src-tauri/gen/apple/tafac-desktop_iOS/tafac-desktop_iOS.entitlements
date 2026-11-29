@@ -10,5 +10,11 @@
 	<array>
 		<string>webcredentials:tafac.fr</string>
 	</array>
+	<!-- The home screen's widget reads the classes the app writes in this
+	     group (plugins/widget, TafacWidget). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.fr.tafac.ios</string>
+	</array>
 </dict>
 </plist>

@@ -73,6 +73,11 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: [fr.tafac.ios.check]
     entitlements:
       path: tafac-desktop_iOS/tafac-desktop_iOS.entitlements
+      properties:
+        # Password AutoFill: the logins saved for tafac.fr (plugins/passwords).
+        com.apple.developer.associated-domains: ["webcredentials:tafac.fr"]
+        # Shared with the widget (TafacWidget): the classes it shows.
+        com.apple.security.application-groups: [group.fr.tafac.ios]
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full
@@ -97,6 +102,8 @@ targets:
       - sdk: Security.framework
       - sdk: UIKit.framework
       - sdk: WebKit.framework
+      # The home screen's widget (TafacWidget, below), embedded in the app.
+      - target: TafacWidget
     preBuildScripts:
       - script: |
           npm run -- tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
@@ -105,3 +112,60 @@ targets:
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+
+  # The home screen's and lock screen's « Prochains cours » (WidgetKit,
+  # docs/IOS.md « Widget »). It reads what the app saves in the App Group
+  # both have (plugins/widget); iOS 17 for the widget's own background.
+  TafacWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: TafacWidget
+    info:
+      path: TafacWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Tafac
+        CFBundleDevelopmentRegion: fr
+        CFBundleLocalizations: [fr]
+        # The app's, set as it builds (below).
+        CFBundleShortVersionString: 0.0.0
+        CFBundleVersion: "0.0.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        # Tafac's faces (src/assets/fonts), in TafacWidget/Fonts.
+        UIAppFonts:
+          - CollabSans-Medium.otf
+          - CollabSans-SemiBold.otf
+          - SNPro-600.ttf
+          - SNPro-700.ttf
+    entitlements:
+      path: TafacWidget/TafacWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.fr.tafac.ios]
+    settings:
+      base:
+        PRODUCT_NAME: TafacWidget
+        PRODUCT_BUNDLE_IDENTIFIER: fr.tafac.ios.widget
+        DEVELOPMENT_TEAM: P8XRQT7Z4K
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: true
+        ENABLE_BITCODE: false
+        # As the app: Apple silicon only.
+        ARCHS: [arm64]
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
+        LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks
+    postBuildScripts:
+      # An extension must say the app's version: Tauri writes it into the
+      # app's Info.plist only, before Xcode builds.
+      - script: |
+          app="${SRCROOT}/tafac-desktop_iOS/Info.plist"
+          built="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            value="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app")"
+            /usr/libexec/PlistBuddy -c "Set :$key $value" "$built"
+          done
+        name: The app's version
+        basedOnDependencyAnalysis: false

@@ -102,6 +102,10 @@ tauri-plugin-scrolltop = { path = "plugins/scrolltop" }
 # (plugins/notifications).
 tauri-plugin-notifications = { path = "plugins/notifications" }
 
+# The home screen's widget: its classes, where the extension reads them
+# (plugins/widget).
+tauri-plugin-widget = { path = "plugins/widget" }
+
 # iOS: the Keychain, as on macOS.
 [target.'cfg(target_os = "ios")'.dependencies.keyring]
 version = "3"

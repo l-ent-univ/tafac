@@ -60,6 +60,9 @@ mod ios_windows;
 mod ios_quick_actions;
 #[cfg(any(target_os = "ios", test))]
 mod quick_actions;
+// The home screen's widget (« Prochains cours »): what it is given.
+#[cfg(any(target_os = "ios", test))]
+mod ios_widget;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

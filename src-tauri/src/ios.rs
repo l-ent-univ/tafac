@@ -20,7 +20,7 @@ use std::sync::{Arc, OnceLock};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{bridge, ios_chrome, ios_downloads, ios_notifications, ios_quick_actions, jar, links, moodle, remote_settings, secret, signin};
+use crate::{bridge, ios_chrome, ios_downloads, ios_notifications, ios_quick_actions, ios_widget, jar, links, moodle, remote_settings, secret, signin};
 
 // The desktop app's own routes (desktop.rs): none of them here, but
 // Moodle's view's (moodle.rs).
@@ -106,6 +106,7 @@ pub fn run() {
         // Before the app has launched: the background check's handler is
         // registered as the plugin is made (ios_notifications.rs).
         .plugin(tauri_plugin_notifications::init())
+        .plugin(tauri_plugin_widget::init())
         .register_asynchronous_uri_scheme_protocol("tafac", |context, request, responder| {
             let app = context.app_handle().clone();
             let window_label = context.webview_label().to_string();
@@ -114,10 +115,14 @@ pub fn run() {
                 // was opened for, whatever in the page asked.
                 if matches!(request.uri().path(), "/__ent_auth/logout" | "/__ent_auth/login") {
                     moodle::close(&app);
+                    // The home screen's widget forgets the classes too.
+                    ios_widget::forget(&app);
                 }
                 ios_notifications::before(&app, &request);
                 let response = if request.uri().path() == ios_notifications::PATH {
                     ios_notifications::handle(&app, &request).await
+                } else if request.uri().path() == ios_widget::PATH {
+                    ios_widget::handle(&app, &request)
                 } else if request.uri().path().starts_with(ios_chrome::PREFIX) {
                     ios_chrome::handle(&app, &request)
                 } else if request.uri().path().starts_with(moodle::ROUTES) {
