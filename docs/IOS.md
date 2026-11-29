@@ -129,7 +129,7 @@ same build with every route left to Node). Not measured since:
   - **Scroll**: each page's is saved as it's left and put back as it shows
     again (the document's on a phone, the column's on a wide screen). A
     first visit starts at the top, the selected tab pressed again still
-    goes to the top, a day opened from « Prochains cours » shows the
+    goes to the top (« The page's top »), a day opened from « Prochains cours » shows the
     planning from its top.
   - **A hidden page is quiet**: out of the layout (`hidden`), so nothing in
     it is drawn or animated; its clocks and refreshes stop and « Accueil »'s
@@ -191,6 +191,36 @@ Swift (`src-tauri/plugins/tabbar`).
   `MobileTabBar`) where the bar is: along the screen's bottom edge, lower
   than the page's own bar was. Higher, it took the presses meant for what
   the page puts just over the bar (the mail reader's toolbar).
+
+## The page's top
+
+As in every app of the system's (`src/pageTop.js`, `src/iosPageTop.js`,
+`src-tauri/plugins/scrolltop`):
+
+- **The selected tab pressed again** goes back to that tab's first screen
+  (the Messagerie: from a mail open, or several picked, to the list); there,
+  to its top; at its top, nothing. The bar tells it apart from another tab
+  (`tafac:tab-again`). The website's own bar still only scrolls to the top.
+- **The status bar tapped** takes what is shown to its top: the content of
+  the sheet or dialog open over the page (never the page under it), else
+  the page.
+- **The page says what its first screen and its parts are**, while it is
+  the one shown (`usePageRoot`, `usePageScroller`, `src/usePageTop.js`): a
+  way back while it is elsewhere; what scrolls by itself where the document
+  doesn't (the column on a wide screen, the mail's reader beside the list).
+  A sheet says nothing: what scrolls in it is found as the bar is tapped.
+  On a phone every page scrolls the document.
+- **UIKit's own move**: WebKit gives the status bar's tap to the document
+  alone. The plugin takes it from the web view's scroll view (its
+  delegate's `scrollViewShouldScrollToTop`) and tells the page
+  (`tafac:status-bar`); the page picks the part, the first of them not at
+  its top (a part inside another first, the document last), and says its
+  box (`POST /__ios/top`). Each part of the page that scrolls by itself is
+  a scroll view of WebKit's in the app: the plugin finds it by that box and
+  its content's height and takes it up as UIKit takes a list
+  (`setContentOffset`, animated). Where none is found the page scrolls it
+  itself (`behavior: smooth`).
+- No haptic: the system gives none for either.
 
 ## Menus
 
@@ -647,6 +677,16 @@ shows, signing in, the Keychain keeping the login.
   through a page that posts itself), Tafac's look on Moodle's own pages, a
   file's share sheet, a new sign-in when Moodle's session runs out:
   unverified.
+- **The page's top was written without being run** (29 November 2026):
+  the plugin and the tab bar's change compile into a simulator build, the
+  page's choice is tested (`tests/pageTop.test.js`), nothing more. Not
+  seen: that WebKit asks the delegate the app sets on its scroll view
+  (`scrollViewShouldScrollToTop`) and takes its answer; that a scroll view
+  of WebKit's for a part of the page is found by its box and that moving it
+  from the app moves the page's part (its `scrollTop`, its scroll events);
+  how the move compares, frame by frame, with UIKit's own at the status
+  bar; the status bar over « Moodle » (its view's own scroll view may take
+  the tap, or not); a tablet's column and mail reader.
 - **Saved passwords** (the system's sheet for tafac.fr): the desktop's code
   is AppKit's.
 - **Updates**: the App Store's. Remote settings mend what settings can
