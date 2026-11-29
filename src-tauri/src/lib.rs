@@ -50,6 +50,9 @@ mod ios_chrome;
 mod ios_downloads;
 #[cfg(target_os = "ios")]
 mod ios_windows;
+// The home screen's widget (« Prochains cours »): what it is given.
+#[cfg(any(target_os = "ios", test))]
+mod ios_widget;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

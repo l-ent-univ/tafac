@@ -18,7 +18,7 @@ use std::sync::{Arc, OnceLock};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{bridge, ios_chrome, ios_downloads, jar, links, moodle, remote_settings, secret, signin};
+use crate::{bridge, ios_chrome, ios_downloads, ios_widget, jar, links, moodle, remote_settings, secret, signin};
 
 // The desktop app's own routes (desktop.rs): none of them here, but
 // Moodle's view's (moodle.rs).
@@ -84,6 +84,7 @@ pub fn run() {
         .plugin(tauri_plugin_refresh::init())
         .plugin(tauri_plugin_moodle::init())
         .plugin(tauri_plugin_share::init())
+        .plugin(tauri_plugin_widget::init())
         .register_asynchronous_uri_scheme_protocol("tafac", |context, request, responder| {
             let app = context.app_handle().clone();
             let window_label = context.webview_label().to_string();
@@ -92,8 +93,12 @@ pub fn run() {
                 // was opened for, whatever in the page asked.
                 if matches!(request.uri().path(), "/__ent_auth/logout" | "/__ent_auth/login") {
                     moodle::close(&app);
+                    // The home screen's widget forgets the classes too.
+                    ios_widget::forget(&app);
                 }
-                let response = if request.uri().path().starts_with(ios_chrome::PREFIX) {
+                let response = if request.uri().path() == ios_widget::PATH {
+                    ios_widget::handle(&app, &request)
+                } else if request.uri().path().starts_with(ios_chrome::PREFIX) {
                     ios_chrome::handle(&app, &request)
                 } else if request.uri().path().starts_with(moodle::ROUTES) {
                     // The desktop's routes for Moodle's view, and its header.
