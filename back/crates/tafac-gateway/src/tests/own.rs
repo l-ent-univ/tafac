@@ -172,6 +172,34 @@ fn the_pages_files_are_answered_here_when_the_server_has_the_build() {
     assert_eq!(node.got.lock().unwrap().len(), 5);
 }
 
+// Apple's file as tafac.fr's environment will name both apps
+// (deploy/example.env): the system fetches it (through Apple's own cache)
+// before it lets an app offer or save the passwords of tafac.fr, and takes
+// only JSON straight from that address, never through a redirect.
+#[test]
+fn apples_file_names_the_desktop_app_and_the_iphone_app_on_the_wire() {
+    let (node, build) = (node(), Build::new("apple"));
+    let ids = "P8XRQT7Z4K.fr.tafac.desktop,P8XRQT7Z4K.fr.tafac.ios";
+    let address = server(Proxy::new(None, Some(&node.address)).with_page_files(build.0.clone(), ids, crate::own::universities::Served::from_environment(|_| None, false).unwrap()));
+
+    let path = "/.well-known/apple-app-site-association";
+    let (head, body) = get(&address, "GET", path, "");
+    assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+    assert_eq!(header_of(&head, "content-type"), "application/json; charset=utf-8");
+    assert_eq!(header_of(&head, "location"), "");
+    assert_eq!(header_of(&head, "content-length"), body.len().to_string());
+    let file: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(file, serde_json::json!({ "webcredentials": { "apps": ["P8XRQT7Z4K.fr.tafac.desktop", "P8XRQT7Z4K.fr.tafac.ios"] } }));
+    // Asked as a browser would, the same; HEAD without the body.
+    let (head, again) = get(&address, "GET", path, "accept: text/html\r\n");
+    assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+    assert_eq!(again, body);
+    let (head, nothing) = get(&address, "HEAD", path, "");
+    assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+    assert!(nothing.is_empty());
+    assert!(node.got.lock().unwrap().is_empty());
+}
+
 #[test]
 fn a_build_without_its_page_leaves_the_page_to_node() {
     let (node, build) = (node(), Build::new("no-page"));

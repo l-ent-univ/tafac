@@ -23,7 +23,7 @@
 //       sitemap's address when the request's own address reads as one
 //       (X-Forwarded-Proto, X-Forwarded-Host or Host); its ETag, and 304.
 //   GET /.well-known/apple-app-site-association
-//       200 the desktop app's ids (APPLE_APP_IDS) as JSON, its ETag, and
+//       200 the apps' ids (APPLE_APP_IDS) as JSON, its ETag, and
 //       304; 404 empty without them.
 //   Still Node's: the page itself and the routes server.js has before its
 //       files (routes.rs: the sitemap, the desktop app's updates, the

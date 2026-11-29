@@ -49,7 +49,7 @@
 //                         files, the sitemap, robots.txt and Apple's file
 //                         are answered here, as Node answers them. Unset,
 //                         Node's
-//   APPLE_APP_IDS         Node's own: the desktop app in Apple's file
+//   APPLE_APP_IDS         Node's own: the apps (desktop, iPhone) in Apple's file
 //
 // And tafac.fr's own routes (own/), answered with or without SESSION_SECRET,
 // under Node's names for the same:
