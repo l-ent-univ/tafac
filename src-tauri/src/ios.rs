@@ -122,11 +122,11 @@ pub fn run() {
                 bridge::site(&app.path().resource_dir()?),
                 jar::CookieJar::load_for(data_dir.join("cookies.json"), &app.package_info().version.to_string()),
                 signin::SignIn::for_this_build(),
-            ));
+            ).with_head_start(&data_dir));
             app.manage(bridge.clone());
-            // The page's first question, asked of the university now, while
-            // the page starts.
-            tauri::async_runtime::spawn(async move { bridge::start_ahead(&bridge).await });
+            // The page's first questions, asked of the university now, while
+            // the page starts (head_start.rs).
+            bridge::ask_ahead(&bridge);
             app.manage(Arc::new(moodle::Moodle::default()));
             let _ = APP.set(app.handle().clone());
             ios_downloads::clear();

@@ -9,12 +9,13 @@ import './index.css'
 import './overrides.css'
 import AppErrorBoundary from './components/AppErrorBoundary.jsx'
 import { bootUniversity } from './universityBoot'
-import { isDesktopApp, isMacDesktopApp, markDesktopApp } from './desktopApp'
+import { isDesktopApp, isIosApp, isMacDesktopApp, markDesktopApp } from './desktopApp'
 import { enableWindowMoveBand } from './desktopWindowDrag'
 import { enableDesktopDownloads } from './desktopDownloads'
 import { enableIosStatusBar } from './iosApp'
 import { enableIosGlass } from './iosGlass'
 import { enableIosPullRefresh } from './iosRefresh'
+import { holdIosPage } from './iosEnter'
 import { blockNativeContextMenu } from './contextMenuEvents'
 import { getDesktopUpdate, loadDesktopUpdate, subscribeDesktopUpdate } from './desktopUpdate'
 
@@ -22,6 +23,7 @@ import { getDesktopUpdate, loadDesktopUpdate, subscribeDesktopUpdate } from './d
 // (the login page too).
 if (isDesktopApp()) blockNativeContextMenu(window)
 markDesktopApp()
+holdIosPage()
 enableDesktopDownloads()
 enableIosStatusBar()
 enableIosGlass()
@@ -65,8 +67,18 @@ async function startDesktopUpdates() {
   }
 }
 
+// The iOS app: the faces « Accueil » is written in, asked for now. Asked
+// only once text needs them, they came after its first frame, which was
+// written in the system's face, then again in theirs (`font-display: swap`).
+function loadHomeFonts() {
+  for (const face of ['500 1em "Collab Sans"', '600 1em "Collab Sans"', '700 1em "SN Pro"']) {
+    document.fonts?.load(face, 'a').catch(() => {})
+  }
+}
+
 async function start() {
   if (isDesktopApp() && await startDesktopUpdates()) return
+  if (isIosApp()) loadHomeFonts()
 
   await bootUniversity()
   const [appModule, hostModule] = showDesignGallery
