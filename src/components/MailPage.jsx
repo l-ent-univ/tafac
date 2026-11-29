@@ -41,6 +41,7 @@ import { onDesktopCommand } from '../desktopMenu'
 import { isInHiddenPage } from '../keptPages'
 import { usePageReturn, usePageShown } from '../pageVisit'
 import { usePullRefresh } from '../usePullRefresh'
+import { usePageRoot, usePageScroller } from '../usePageTop'
 import { SAMPLE_MAIL_ROWS, useSkeletonsForced } from '../skeletonSamples'
 
 // The composer and its editor (Tiptap) load the first time one opens: most
@@ -1100,6 +1101,15 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
     onReaderOpenChange?.(isReaderOpen)
   }, [isReaderOpen, onReaderOpenChange])
   useEffect(() => () => onReaderOpenChange?.(false), [onReaderOpenChange])
+
+  // « Messagerie » pressed again in the iOS app's tab bar (src/pageTop.js):
+  // a mail open, or several picked, goes back to the list first. The
+  // reader's panel, beside the list from 1024 px, scrolls by itself.
+  usePageRoot(isReaderOpen, () => {
+    if (isMultiple) setSelectedIds([])
+    else closeMail()
+  })
+  usePageScroller(panelRef)
 
   // From 1024 px the reader is a panel beside the list, which stays put.
   useEffect(() => {

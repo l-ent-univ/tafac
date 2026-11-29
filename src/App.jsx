@@ -76,6 +76,7 @@ import MobileTabBar from './components/MobileTabBar'
 import { buildNavItems, getMobileTabItems, openNavItemLink } from './navItems'
 import { toDayKey } from './planningDates'
 import { useKeptPages } from './useKeptPages'
+import { usePageScroller } from './usePageTop'
 import MoodlePage from './components/MoodlePage'
 import { getHomeWidgets } from './dashboardWidgets'
 import { bindHistorySession, readHistoryNav, writeHistoryNav } from './appHistory'
@@ -2215,6 +2216,9 @@ function App() {
     setLogoSource(source)
   }, [sessionState.user])
   const dashboardColumnElementRef = useRef(null)
+  // On a wide screen the column scrolls, not the document: for the status
+  // bar's tap and the selected tab pressed again (src/pageTop.js).
+  usePageScroller(dashboardColumnElementRef)
   // The top bar (below 4xl): its height on the page column, as
   // --top-bar-height, for the « Accueil » band to run up behind it (a
   // phone's).
