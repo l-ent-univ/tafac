@@ -97,6 +97,43 @@ struct LoginBody {
 struct LoginAnswer {
     authenticated: bool,
     code: Option<String>,
+    university: Option<String>,
+}
+
+// A login the page sent that the university accepted, as the student typed
+// it or AutoFill filled it in: what the iOS app offers the system to save
+// for tafac.fr (ios.rs, plugins/passwords). The code step's too, unlike
+// what is kept: the password was right all the same. Handed over, never
+// kept here.
+#[derive(Clone, PartialEq)]
+pub struct AcceptedLogin {
+    pub username: String,
+    pub password: String,
+    pub university: Option<String>,
+}
+
+impl std::fmt::Debug for AcceptedLogin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("AcceptedLogin").field("university", &self.university).finish_non_exhaustive()
+    }
+}
+
+pub fn accepted(request_body: &[u8], university_header: Option<&str>, status: u16, response_body: &[u8]) -> Option<AcceptedLogin> {
+    let answer: LoginAnswer = serde_json::from_slice(response_body).unwrap_or_default();
+    if status != 200 || !answer.authenticated {
+        return None;
+    }
+    let body = serde_json::from_slice::<LoginBody>(request_body).ok()?;
+    let username = body.username.trim();
+    if username.is_empty() || body.password.is_empty() {
+        return None;
+    }
+    let university = [body.university, university_header.map(str::to_string), answer.university]
+        .into_iter()
+        .flatten()
+        .map(|id| id.trim().to_string())
+        .find(|id| !id.is_empty());
+    Some(AcceptedLogin { username: username.to_string(), password: body.password, university })
 }
 
 pub fn capture(request_body: &[u8], university_header: Option<&str>, status: u16, response_body: &[u8]) -> Capture {
@@ -450,6 +487,37 @@ mod tests {
         assert_eq!(capture(body, None, 401, br#"{"error":"MFA required.","code":"mfa_required"}"#), Capture::Leave);
         assert_eq!(capture(body, None, 429, br#"{"error":"Too many"}"#), Capture::Leave);
         assert_eq!(capture(body, None, 502, b"Le serveur local de Tafac ne repond pas"), Capture::Leave);
+    }
+
+    #[test]
+    fn a_login_accepted_is_handed_over_with_its_university_the_code_step_too() {
+        let accepted_login = |username: &str, university: Option<&str>| AcceptedLogin { username: username.into(), password: "right horse".into(), university: university.map(str::to_string) };
+        let body = br#"{"username":" jdoe ","password":"right horse","university":"univ-rennes-2"}"#;
+        assert_eq!(accepted(body, None, 200, SIGNED_IN), Some(accepted_login("jdoe", Some("univ-rennes-2"))));
+        // The header, then the answer, name it when the body doesn't.
+        let body = br#"{"username":"jdoe","password":"right horse"}"#;
+        assert_eq!(accepted(body, Some("univ-sorbonne-nouvelle"), 200, SIGNED_IN), Some(accepted_login("jdoe", Some("univ-sorbonne-nouvelle"))));
+        assert_eq!(accepted(body, None, 200, SIGNED_IN), Some(accepted_login("jdoe", Some("univ-rennes"))));
+        assert_eq!(accepted(body, None, 200, br#"{"authenticated":true}"#), Some(accepted_login("jdoe", None)));
+        let with_code = br#"{"username":"jdoe","password":"right horse","otp":"123456"}"#;
+        assert_eq!(accepted(with_code, None, 200, SIGNED_IN), Some(accepted_login("jdoe", Some("univ-rennes"))));
+    }
+
+    #[test]
+    fn a_login_refused_or_without_a_password_is_handed_over_to_nobody() {
+        let body = br#"{"username":"jdoe","password":"wrong"}"#;
+        assert_eq!(accepted(body, None, 401, br#"{"error":"x","code":"login_refused"}"#), None);
+        assert_eq!(accepted(body, None, 401, br#"{"error":"MFA required.","code":"mfa_required"}"#), None);
+        assert_eq!(accepted(body, None, 200, br#"{"authenticated":false}"#), None);
+        assert_eq!(accepted(br#"{"username":" ","password":"x"}"#, None, 200, SIGNED_IN), None);
+        assert_eq!(accepted(br#"{"username":"jdoe","password":""}"#, None, 200, SIGNED_IN), None);
+        assert_eq!(accepted(b"not json", None, 200, SIGNED_IN), None);
+    }
+
+    #[test]
+    fn an_accepted_login_never_shows_its_password_in_a_debug_print() {
+        let login = accepted(LOGIN_BODY, None, 200, SIGNED_IN).unwrap();
+        assert!(!format!("{login:?}").contains("right horse"));
     }
 
     #[test]
