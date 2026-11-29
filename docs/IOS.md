@@ -486,6 +486,64 @@ saved login does for the app, tafac.fr in Safari and the desktop app.
   `docs/DESKTOP.md`); the iOS app doesn't open the desktop's sheet of saved
   passwords: the QuickType bar is where iOS offers them.
 
+## Notifications
+
+A notification when the student gets a new grade or a new mail, while the
+app is closed: a small plugin of the repository's
+(`src-tauri/plugins/notifications`, Swift) for the system's side, the app's
+Rust for the rest (`src-tauri/src/ios_notifications.rs`,
+`src-tauri/src/notifications.rs`).
+
+- **Réglages › Notifications** (`src/components/NotificationsSettings.jsx`,
+  `src/iosNotifications.js`), in the iOS app only: « Nouvelles notes » and
+  « Nouveaux mails », each where the university has it. Switched on, the
+  system's permission is asked (its sheet, once); refused, the choice stays
+  off. The app keeps the choices and says what it can do through
+  `POST /__ios/notifications`; the page only shows it.
+- **Checked in the background**, by the system's background refresh
+  (`BGAppRefreshTask`, `fr.tafac.ios.check` in `Info.plist` with the
+  `fetch` background mode). Its handler is registered as the plugin is
+  made, while Tauri builds the app, before `UIApplicationMain` (iOS wants
+  it before the app has finished launching). The app asks for a wake-up not before half an hour; iOS
+  decides when, from how often the student opens the app, the battery, the
+  network: often hours later, never with « Actualisation en arrière-plan »
+  off or in Low Power Mode, not once the app has been swiped away. So a
+  notification may come late, never at the minute. Each wake-up asks for
+  the next one.
+- **A check** asks the grades and the mail as the page would, through the
+  bridge, signed in again with the kept login when the CAS ended the
+  session (`signin.rs`), and ends after 25 s whatever it got (iOS gives
+  about 30). What wasn't seen is posted.
+- **Seen**: what a check found, and what the page was answered while the
+  app was on screen (the page's own grades and inbox, not another folder,
+  a search or another semester). A wake-up starts the page too, in the
+  background: its answers then don't count, or the check would find
+  nothing new. A choice switched on starts from what there is: nothing
+  given before is told.
+- **What is said**, short and in French: « Nouvelle note en R5.07 », the
+  evaluation's name under it, never the grade (it would show on the lock
+  screen); a mail, its sender and its subject. More than three at once:
+  one notification that counts them. Pressed, it opens « Mes notes » or the
+  Messagerie, as its tab would.
+- **Double authentication**: an account that signs in with a one-time code
+  has no login kept, and only the student can sign in again, so it can't
+  be checked. `signin.rs` marks a session made with a code (a file of the
+  app's data, `signed-in-with-code`, to be known at the next launch); the
+  section says « Incompatible avec la double authentification » and its
+  switches stay still. The demo account: « Indisponible avec le compte de
+  démonstration ».
+- **Per student**: the choices and what was seen (`notifications.json` in
+  the app's data) are the kept login's; another student finds them off.
+  The student's own sign-out forgets them and stops the wake-ups; an
+  expiry doesn't.
+- **In the simulator** there is no background refresh (the request is
+  refused). Debug builds: `SIMCTL_CHILD_TAFAC_NOTIFICATIONS_CHECK=1` runs a
+  check ten seconds in, as a wake-up would;
+  `SIMCTL_CHILD_TAFAC_NOTIFICATIONS_SAMPLE=1` asks the permission and posts
+  two made-up notifications the way a check posts its own. On a phone, a
+  wake-up can be asked from Xcode's debugger, the app paused:
+  `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"fr.tafac.ios.check"]`.
+
 ## Remote settings
 
 An update takes the App Store's review. Meanwhile the app reads a small
@@ -792,6 +850,13 @@ shows, signing in, the Keychain keeping the login.
   how the move compares, frame by frame, with UIKit's own at the status
   bar; the status bar over « Moodle » (its view's own scroll view may take
   the tap, or not); a tablet's column and mail reader.
+- **Notifications were written and built, not run** (« Notifications »):
+  the simulator build compiled (the plugin's Swift too), nothing was
+  launched. The logic is tested (`notifications.rs`: the check on the
+  gateway's made-up campus, signed in again; what is told), the page's
+  lines too. Unverified: the handler's registration at launch, the
+  permission's sheet, a notification posted and pressed, a real wake-up
+  on a phone, the page's answers counted only on screen.
 - **Updates**: the App Store's. Remote settings mend what settings can
   (above); nothing locks an old version out (`minimum`).
 - **Size**: the page's files are 27 MB; Node (55 MB on a phone) is gone. A

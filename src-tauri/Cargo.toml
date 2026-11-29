@@ -96,6 +96,10 @@ tauri-plugin-passwords = { path = "plugins/passwords" }
 # part to its top (plugins/scrolltop).
 tauri-plugin-scrolltop = { path = "plugins/scrolltop" }
 
+# A new grade or mail told by a notification, checked in the background
+# (plugins/notifications).
+tauri-plugin-notifications = { path = "plugins/notifications" }
+
 # iOS: the Keychain, as on macOS.
 [target.'cfg(target_os = "ios")'.dependencies.keyring]
 version = "3"

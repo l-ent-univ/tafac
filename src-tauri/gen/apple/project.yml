@@ -66,6 +66,11 @@ targets:
         # Only the system's own encryption (HTTPS): said here, so that App
         # Store Connect doesn't ask at each build.
         ITSAppUsesNonExemptEncryption: false
+        # The notifications' background check (plugins/notifications): the
+        # system's background refresh, under the identifier the plugin
+        # registers.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [fr.tafac.ios.check]
     entitlements:
       path: tafac-desktop_iOS/tafac-desktop_iOS.entitlements
     scheme:
