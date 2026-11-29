@@ -23,6 +23,7 @@ import { appendPreviewToken, findProfilePhotoCandidate } from './profilePhoto'
 import { DEMO_CREDENTIALS, DEMO_SESSION_MODE, DEMO_SIGNATURE_LOGIN } from './demoAccount'
 import { onDemoSessionChange, readDemoSession } from './demoSession'
 import { isDesktopApp, isIosApp, isMacDesktopApp, isMicaDesktopApp, isNativeApp } from './desktopApp'
+import { hasIosNotifications } from './iosNotifications'
 import { showIosPage } from './iosEnter'
 import { syncWindowTheme } from './desktopWindowTheme'
 import { syncIosAppearance } from './iosApp'
@@ -3400,6 +3401,9 @@ function App() {
         anonymousAnalytics={anonymousAnalytics}
         onAnonymousAnalyticsChange={isAnalyticsAvailable ? handleAnonymousAnalyticsChange : null}
         mailSignature={hasMailPage && sessionState.authenticated ? { auto: mailSenderName ? mailSender.signature : null } : null}
+        notifications={hasIosNotifications() && sessionState.authenticated && (hasGradesPage || universityConfig.features?.mail)
+          ? { grades: hasGradesPage, mail: Boolean(universityConfig.features?.mail), demo: isDemoAccount }
+          : null}
       />
       <WelcomeFromLent
         visible={welcomeFromLentOpen}

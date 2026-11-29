@@ -7,6 +7,7 @@ import { downloadSchoolCertificate, getCachedSchoolCertificateStatus, getSchoolC
 import { usePlanningExport } from '../usePlanningExport'
 import { AboutPage } from './AboutModal'
 import DesktopUpdateSettings from './DesktopUpdateSettings'
+import NotificationsSettings from './NotificationsSettings'
 import SettingsGroup, { RowText } from './SettingsGroup'
 import { CARD_CLASSES, MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { PrivacyContent } from './PrivacyModal'
@@ -785,6 +786,9 @@ function AccountModal({
   // { auto }: Réglages › Messagerie, with the in-app mail page (null
   // without); `auto` the automatic signature's lines.
   mailSignature = null,
+  // { grades, mail, demo }: Réglages › Notifications, in the iOS app only
+  // (null elsewhere); `grades`, `mail`: what the university has.
+  notifications = null,
 }) {
   const [activeSectionId, setActiveSectionId] = useState(initialSectionId ?? 'account')
   const tabRefs = useRef({})
@@ -849,6 +853,7 @@ function AccountModal({
     { id: 'account', label: 'Compte', icon: 'ph:user-circle', iconActive: 'ph:user-circle-fill' },
     { id: 'planning', label: 'Planning', icon: 'ph:calendar-blank', iconActive: 'ph:calendar-blank-fill' },
     mailSignature ? { id: 'mail', label: 'Messagerie', icon: 'ph:envelope-simple', iconActive: 'ph:envelope-simple-fill' } : null,
+    notifications ? { id: 'notifications', label: 'Notifications', icon: 'ph:bell', iconActive: 'ph:bell-fill' } : null,
     canToggleWidgets ? { id: 'dashboard', label: 'Accueil', icon: 'ph:layout', iconActive: 'ph:layout-fill' } : null,
     hasAppearance ? { id: 'appearance', label: 'Apparence', icon: 'ph:image', iconActive: 'ph:image-fill' } : null,
     hasPrivacy ? { id: 'privacy', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
@@ -997,6 +1002,9 @@ function AccountModal({
 
       case 'mail':
         return <MailSignatureSettings autoSignature={mailSignature.auto} />
+
+      case 'notifications':
+        return <NotificationsSettings grades={notifications.grades} mail={notifications.mail} demo={notifications.demo} />
 
       case 'dashboard':
         return (
