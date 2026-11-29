@@ -4569,6 +4569,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-refresh",
  "tauri-plugin-share",
+ "tauri-plugin-swipeback",
  "tauri-plugin-tabbar",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
@@ -4890,6 +4891,16 @@ dependencies = [
 name = "tauri-plugin-share"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-swipeback"
+version = "0.0.0"
+dependencies = [
+ "serde",
  "serde_json",
  "tauri",
  "tauri-plugin",

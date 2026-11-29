@@ -82,6 +82,7 @@ const TAB_BAR_PATH: &str = "/__ios/tabbar";
 const MENU_PATH: &str = "/__ios/menu";
 const GLASS_PATH: &str = "/__ios/glass";
 const REFRESH_PATH: &str = "/__ios/refresh";
+const SWIPE_BACK_PATH: &str = "/__ios/swipeback";
 const REQUIRED_HEADER: &str = "x-tafac-ios";
 
 // --color-bg in both themes (src/tokens.css, index.html's theme-color),
@@ -139,6 +140,7 @@ pub fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Respon
         MENU_PATH => menu(app, request),
         GLASS_PATH => glass(app, request),
         REFRESH_PATH => refresh(app, request),
+        SWIPE_BACK_PATH => swipe_back(app, request),
         _ => status(404),
     }
 }
@@ -165,6 +167,22 @@ fn refresh(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<
         Ok(()) => status(204),
         Err(error) => {
             eprintln!("[tafac] refresh: {error}");
+            status(400)
+        }
+    }
+}
+
+// The swipe from the screen's left edge back to where a view came from
+// (plugins/swipeback): the page says whether the view it shows has a way
+// back and when what a swipe asked of it is drawn, { enabled?, ready?,
+// phase?, refused? }: 204. Each step of a swipe comes back to it as a
+// `tafac:swipe-back` event (src/iosSwipeBack.js).
+fn swipe_back(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    let Ok(state) = serde_json::from_slice::<serde_json::Value>(request.body()) else { return status(400) };
+    match app.state::<tauri_plugin_swipeback::SwipeBack<tauri::Wry>>().update(state) {
+        Ok(()) => status(204),
+        Err(error) => {
+            eprintln!("[tafac] swipe back: {error}");
             status(400)
         }
     }
