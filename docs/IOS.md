@@ -192,6 +192,42 @@ Swift (`src-tauri/plugins/tabbar`).
   than the page's own bar was. Higher, it took the presses meant for what
   the page puts just over the bar (the mail reader's toolbar).
 
+## Quick actions
+
+A long press on the app's icon on the home screen offers « Planning »,
+« Messagerie » and « Mes notes » (`UIApplicationShortcutItem`), each opening
+its tab (`src-tauri/src/ios_quick_actions.rs`, `quick_actions.rs`).
+
+- **The page says which** (`src/iosQuickActions.js`, from `MobileTabBar`),
+  from the tabs it shows this student, through `POST /__ios/quickactions`:
+  only tabs that are pages of the app (`src/iosQuickActionItems.js`), so a
+  university without grades never offers « Mes notes », a greyed « Mes
+  notes » isn't offered, and the webmail where mail isn't a page neither.
+  The full label (« Messagerie », not the bar's « Mail »).
+- **None while nobody is signed in**: the app starts without any, until the
+  page says them, and the page takes them away as its tab bar goes (signing
+  out).
+- **The tab bar's icons** (Phosphor's), in the asset catalog
+  (`Assets.xcassets/QuickAction*.imageset`, template SVGs), the tab bar's SF
+  Symbols should one be missing.
+- **Picked, it is a press on that tab of the system's bar**
+  (`TabBar::press`), as a finger's. The app open: at once, what it shows
+  over the page (the browser sheet, the share sheet) closed first; the tab
+  already shown, nothing. Opening the app: the tab waits for the bar's tabs,
+  and Tafac's splash stays over the page until it is pressed (two seconds
+  at most past the page's first view: a page with no tabs is on its
+  sign-in, and the action is dropped), so « Accueil » never shows on the
+  way.
+- **How UIKit hands it over**: to the app's delegate, or to the scene's on
+  the scene lifecycle (which iOS may run the app on without its Info.plist
+  asking). Both are tao's, made at run time, and know nothing of quick
+  actions; Tauri's iOS plugins hear of the web view only. So the app adds
+  the two methods UIKit asks for (`performActionForShortcutItem`, on each
+  delegate: added, nothing replaced) before UIApplicationMain, and wraps one
+  of tao's, the scene's `scene:willConnectToSession:options:`, where an
+  action that opened the app on the scene lifecycle comes and nowhere else:
+  it reads it, then calls tao's.
+
 ## Menus
 
 The page's context menu (`ContextMenu`: a long press on a grade, a mail, an
@@ -647,6 +683,15 @@ shows, signing in, the Keychain keeping the login.
   through a page that posts itself), Tafac's look on Moodle's own pages, a
   file's share sheet, a new sign-in when Moodle's session runs out:
   unverified.
+- **Quick actions were built, not run** (« Quick actions »): the app built
+  for the simulator with them and started on its sign-in, nothing more. No
+  action was picked, from a long press or otherwise. Unverified: which
+  lifecycle iOS 27 runs the app on (the app's delegate or the scene's), so
+  which of the added methods UIKit calls; the menu's items and icons (the
+  template SVGs read as UIKit wants them); a cold launch keeping the splash
+  until the tab is pressed, with no « Accueil » on the way, and the two
+  seconds being enough for the tab bar's first tabs on a phone; a warm one
+  closing the browser sheet; none left once signed out.
 - **Saved passwords** (the system's sheet for tafac.fr): the desktop's code
   is AppKit's.
 - **Updates**: the App Store's. Remote settings mend what settings can
