@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getRequestErrorKind } from './entApi'
 import { buildResourceIdsFromSelection, fetchUpcomingEvents } from './upcomingClasses'
 import { assignAccent } from './eventAccents'
+import { keepAssigned, readAssigned } from './planningAccents'
 import { startOfWeek } from './planningDates'
 import { mergeEvents, toPlanningEvent } from './planningEvents'
 import { shouldAskWeek } from './planningStates'
@@ -120,32 +121,21 @@ export function usePlanningWeeks({ selection, user }) {
   return { events, statusOn, errorKindOn, load, retry }
 }
 
-// The courses' accents (eventAccents), in the order they are first seen
-// here, kept in this browser so a course keeps its colour.
-const ACCENTS_KEY = 'l-ent:planning-accents'
-
-export function readAssigned() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(ACCENTS_KEY) ?? '{}')
-    return stored && typeof stored === 'object' ? stored : {}
-  } catch {
-    return {}
-  }
-}
+// The courses' accents, kept in this browser (src/planningAccents.js).
+export { readAssigned }
 
 export function useEventAccents(events) {
   const [assigned, setAssigned] = useState(readAssigned)
 
   useEffect(() => {
-    let next = assigned
+    // The colours handed out elsewhere since this one read them (another
+    // card, the iOS app's widget) are kept: they'd be written over.
+    const stored = readAssigned()
+    let next = Object.keys(stored).some((key) => !(key in assigned)) ? { ...stored, ...assigned } : assigned
     for (const event of events) next = assignAccent(next, event.title).assigned
     if (next === assigned) return
     setAssigned(next)
-    try {
-      localStorage.setItem(ACCENTS_KEY, JSON.stringify(next))
-    } catch {
-      // Storage unavailable: the colours last for the visit.
-    }
+    keepAssigned(next)
   }, [events, assigned])
 
   return useCallback((title) => assignAccent(assigned, title).index, [assigned])

@@ -1,5 +1,6 @@
 import universityConfig from '@university'
 import { getTimetable } from './entApi'
+import { forgetWidgetClasses, giveWidgetClasses } from './iosWidget'
 import { addDays } from './planningDates'
 import { classOfCourse } from './planningEvents'
 
@@ -51,6 +52,12 @@ export function buildNextClassCacheEntryKey(sessionUser, resourceKey, lookaheadD
   return `${normalizedUser}::${normalizedResourceKey}::${lookaheadDays}d`
 }
 
+// The days ahead a key above was made for.
+function lookaheadOfCacheKey(cacheKey) {
+  const days = Number(/::(\d+)d$/.exec(cacheKey)?.[1])
+  return Number.isInteger(days) && days > 0 ? days : NEXT_CLASS_LOOKAHEAD_DAYS
+}
+
 // Events exactly as cached (no sorting or labels), or null when there is no
 // fresh entry for this user, group selection and lookahead.
 export function readNextClassCache(cacheKey) {
@@ -91,6 +98,7 @@ export function readNextClassCache(cacheKey) {
 // Signed out: the classes kept for the next visit go with the session.
 export function clearNextClassCache() {
   academicYears.clear()
+  forgetWidgetClasses()
   try {
     localStorage.removeItem(NEXT_CLASS_CACHE_KEY)
   } catch {
@@ -114,6 +122,8 @@ export function persistNextClassCache(cacheKey, result) {
   } catch {
     // Storage unavailable
   }
+  // Fresh classes: the iOS app's widget has them too (src/iosWidget.js).
+  giveWidgetClasses(result.events, lookaheadOfCacheKey(cacheKey))
 }
 
 // The ids a selection asks the planning for: ADE's resources, digits only.
