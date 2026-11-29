@@ -42,6 +42,8 @@ struct PressArgs: Decodable {
 class TabBarPlugin: Plugin, UITabBarDelegate {
   private weak var webview: WKWebView?
   private var bar: UITabBar?
+  // Whether the bar was ever on screen (its fade in, apply).
+  private var shownOnce = false
   private var items: [TabItem] = []
   private var selected: String?
 
@@ -116,7 +118,22 @@ class TabBarPlugin: Plugin, UITabBarDelegate {
     if let tint = args.tint.flatMap(color) {
       bar.tintColor = tint
     }
-    bar.isHidden = !args.visible || args.items.isEmpty
+    let hidden = !args.visible || args.items.isEmpty
+    // Its first time on screen, as the app opens: it fades in with the
+    // page (src/iosEnter.js) rather than being there at once. Shown or
+    // hidden after that, at once, as a tab bar is.
+    if !hidden && !shownOnce {
+      shownOnce = true
+      bar.alpha = 0
+      bar.isHidden = false
+      if UIAccessibility.isReduceMotionEnabled {
+        bar.alpha = 1
+      } else {
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { bar.alpha = 1 }
+      }
+      return
+    }
+    bar.isHidden = hidden
   }
 
   // What a tab looks like: the bar's items are made again when it changes.

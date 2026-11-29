@@ -16,11 +16,18 @@
 // The page says its colour and its theme through the app's own route
 // (src/iosApp.js):
 //
-//   POST /__ios/chrome  { color?: "#rrggbb", theme?: "light" | "dark" | "auto" }: 204
+//   POST /__ios/chrome  { color?: "#rrggbb", theme?: "light" | "dark" | "auto",
+//                       ready?: true }: 204
 //
 // `theme`: « Clair » or « Sombre » sets the window's appearance, so the
 // clock reads on the bar; « Automatique » leaves it to the system (set
 // there, the page's prefers-color-scheme would stop following it).
+//
+// `ready`: the page's first view is drawn (src/iosEnter.js). Until then
+// Tafac's splash stays over it: the launch screen iOS shows as the app
+// opens (LaunchScreen.storyboard), kept on screen as the same view, so that
+// nothing moves as the app takes over; then it fades out over the page.
+// Lifted by itself after SPLASH_HELD_AT_MOST, should the page never say.
 //
 // The tab bar is the system's (plugins/tabbar), in place of the page's own.
 // The page says its tabs, the selected one and whether the bar may show:
@@ -62,6 +69,8 @@
 // Like the desktop's routes (desktop.rs), all ask for a header no link,
 // image or form can send.
 
+use std::time::Duration;
+
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 use serde::Deserialize;
@@ -89,7 +98,16 @@ const STYLE_DARK: isize = 2;
 struct Body {
     color: Option<String>,
     theme: Option<String>,
+    #[serde(default)]
+    ready: bool,
 }
+
+// The splash over the page (put_splash), by its tag; once it fades out,
+// by another, until it is taken away.
+const SPLASH_TAG: isize = 0x7A_FAC0;
+const LIFTED_TAG: isize = 0x7A_FAC1;
+const SPLASH_FADE_SECS: f64 = 0.22;
+const SPLASH_HELD_AT_MOST: Duration = Duration::from_secs(6);
 
 // "#rrggbb"
 fn parse_color(text: &str) -> Option<[u8; 3]> {
@@ -199,6 +217,9 @@ fn chrome(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<V
                 }
             }
         });
+        if body.ready {
+            lift_splash(&window);
+        }
     }
     status(204)
 }
@@ -214,7 +235,121 @@ pub fn install(window: &WebviewWindow) {
         let traits: *mut AnyObject = msg_send![view, traitCollection];
         let style: isize = if traits.is_null() { STYLE_UNSPECIFIED } else { msg_send![traits, userInterfaceStyle] };
         paint_behind(view, if style == STYLE_DARK { DARK } else { LIGHT });
+        see_through(view);
+        put_splash(view);
     });
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SPLASH_HELD_AT_MOST).await;
+        lift_splash(&window);
+    });
+}
+
+// The launch screen, over the page: the same view iOS showed (the
+// storyboard's), on the edges of the web view's holder and drawn above
+// what is added to it later (the tab bar). A finger goes through it.
+unsafe fn put_splash(view: *mut AnyObject) {
+    let holder: *mut AnyObject = msg_send![view, superview];
+    if holder.is_null() {
+        return;
+    }
+    let name: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"LaunchScreen".as_ptr()];
+    let storyboard: *mut AnyObject = msg_send![class!(UIStoryboard), storyboardWithName: name, bundle: std::ptr::null_mut::<AnyObject>()];
+    if storyboard.is_null() {
+        return;
+    }
+    let controller: *mut AnyObject = msg_send![storyboard, instantiateInitialViewController];
+    if controller.is_null() {
+        return;
+    }
+    let splash: *mut AnyObject = msg_send![controller, view];
+    if splash.is_null() {
+        return;
+    }
+    let _: () = msg_send![splash, setTag: SPLASH_TAG];
+    let _: () = msg_send![splash, setUserInteractionEnabled: false];
+    let layer: *mut AnyObject = msg_send![splash, layer];
+    let _: () = msg_send![layer, setZPosition: 1000.0f64];
+    let _: () = msg_send![holder, addSubview: splash];
+    let _: () = msg_send![splash, setTranslatesAutoresizingMaskIntoConstraints: false];
+    let pin = |anchor: *mut AnyObject, to: *mut AnyObject| {
+        let constraint: *mut AnyObject = msg_send![anchor, constraintEqualToAnchor: to];
+        let _: () = msg_send![constraint, setActive: true];
+    };
+    pin(msg_send![splash, topAnchor], msg_send![holder, topAnchor]);
+    pin(msg_send![splash, bottomAnchor], msg_send![holder, bottomAnchor]);
+    pin(msg_send![splash, leadingAnchor], msg_send![holder, leadingAnchor]);
+    pin(msg_send![splash, trailingAnchor], msg_send![holder, trailingAnchor]);
+}
+
+// The splash fades out (at once for a student who asked for less motion),
+// then goes. Once: the page's word or the time's, whichever comes first.
+fn lift_splash(window: &WebviewWindow) {
+    let _ = window.with_webview(|webview| unsafe {
+        let view: *mut AnyObject = webview.inner().cast();
+        let holder: *mut AnyObject = msg_send![view, superview];
+        if holder.is_null() {
+            return;
+        }
+        let splash: *mut AnyObject = msg_send![holder, viewWithTag: SPLASH_TAG];
+        if splash.is_null() {
+            return;
+        }
+        if reduce_motion() {
+            let _: () = msg_send![splash, removeFromSuperview];
+            return;
+        }
+        let _: () = msg_send![splash, setTag: LIFTED_TAG];
+        let key: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"opacity".as_ptr()];
+        let fade: *mut AnyObject = msg_send![class!(CABasicAnimation), animationWithKeyPath: key];
+        let from: *mut AnyObject = msg_send![class!(NSNumber), numberWithFloat: 1.0f32];
+        let to: *mut AnyObject = msg_send![class!(NSNumber), numberWithFloat: 0.0f32];
+        let curve_name: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"easeOut".as_ptr()];
+        let curve: *mut AnyObject = msg_send![class!(CAMediaTimingFunction), functionWithName: curve_name];
+        let _: () = msg_send![fade, setFromValue: from];
+        let _: () = msg_send![fade, setToValue: to];
+        let _: () = msg_send![fade, setDuration: SPLASH_FADE_SECS];
+        let _: () = msg_send![fade, setTimingFunction: curve];
+        let layer: *mut AnyObject = msg_send![splash, layer];
+        let _: () = msg_send![layer, setOpacity: 0.0f32];
+        let _: () = msg_send![layer, addAnimation: fade, forKey: key];
+    });
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs_f64(SPLASH_FADE_SECS + 0.1)).await;
+        let _ = window.with_webview(|webview| unsafe {
+            let view: *mut AnyObject = webview.inner().cast();
+            let holder: *mut AnyObject = msg_send![view, superview];
+            if holder.is_null() {
+                return;
+            }
+            let lifted: *mut AnyObject = msg_send![holder, viewWithTag: LIFTED_TAG];
+            if !lifted.is_null() {
+                let _: () = msg_send![lifted, removeFromSuperview];
+            }
+        });
+    });
+}
+
+fn reduce_motion() -> bool {
+    extern "C" {
+        fn UIAccessibilityIsReduceMotionEnabled() -> bool;
+    }
+    unsafe { UIAccessibilityIsReduceMotionEnabled() }
+}
+
+// Until the page's first frame, WebKit fills the web view with white: the
+// launch screen's colour (LaunchScreen.storyboard, LaunchBackground) went
+// to white, then to the page's. Clear, the view behind it shows, in that
+// same colour, and the page comes onto it (src/iosEnter.js).
+unsafe fn see_through(view: *mut AnyObject) {
+    let clear: *mut AnyObject = msg_send![class!(UIColor), clearColor];
+    let _: () = msg_send![view, setOpaque: false];
+    let _: () = msg_send![view, setBackgroundColor: clear];
+    let scroller: *mut AnyObject = msg_send![view, scrollView];
+    if !scroller.is_null() {
+        let _: () = msg_send![scroller, setBackgroundColor: clear];
+    }
 }
 
 // UIUserInterfaceIdiomPad

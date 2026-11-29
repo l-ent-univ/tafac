@@ -23,6 +23,7 @@ import { appendPreviewToken, findProfilePhotoCandidate } from './profilePhoto'
 import { DEMO_CREDENTIALS, DEMO_SESSION_MODE, DEMO_SIGNATURE_LOGIN } from './demoAccount'
 import { onDemoSessionChange, readDemoSession } from './demoSession'
 import { isDesktopApp, isIosApp, isMacDesktopApp, isMicaDesktopApp, isNativeApp } from './desktopApp'
+import { showIosPage } from './iosEnter'
 import { syncWindowTheme } from './desktopWindowTheme'
 import { syncIosAppearance } from './iosApp'
 import { onDesktopCommand, syncDesktopMenu } from './desktopMenu'
@@ -3037,6 +3038,11 @@ function App() {
   }
 
   const shouldHoldInitialRender = !hasCheckedInitialSession && sessionState.checking
+  // The iOS app: its first view is there, the splash fades out over it
+  // (src/iosEnter.js).
+  useEffect(() => {
+    if (!shouldHoldInitialRender) showIosPage()
+  }, [shouldHoldInitialRender])
   const isProfileSwitching = sessionState.authenticated && profileUser !== sessionState.user
   const shouldShowTpSetup = sessionState.authenticated && !selectedTp
   const shouldShowCompletionScreen = sessionState.authenticated && completionScreenState.visible && Boolean(selectedTp)
