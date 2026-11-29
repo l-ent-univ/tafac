@@ -356,6 +356,51 @@ A page's element can't be of that glass: only a native view can.
 - **Where it isn't**: before iOS 26 and on a tablet the app's route answers
   501, once, and the page keeps its own drawing.
 
+## Swipe back
+
+A swipe from the screen's left edge leaves a view for the one it was opened
+from, following the finger, as a navigation controller's does: the view
+slides off with a shadow along its edge, the one it came from slides in
+under it from a third of the way behind, in a light shade that lifts as it
+comes; let go past the middle or with speed it goes, otherwise it springs
+back. A small plugin of the repository's (`src-tauri/plugins/swipeback`),
+the page in charge (`src/swipeBack.js`, `src/iosSwipeBack.js`,
+`src/useSwipeBack.js`).
+
+- **Where**: a mail open on a phone (back to the list it came from, its row
+  in the middle), a UE opened full page (back to « Toutes les UE », its tile
+  where it was). Nowhere else: a tab's own page has no back (the swipe
+  isn't there at all), a sheet goes down as sheets do (a grade's, the
+  composer), « Réglages » is a sheet with its sections side by side.
+- **Not WebKit's swipe** (`allowsBackForwardNavigationGestures`, Moodle's
+  view has it), for what it is made of rather than for what was seen (it
+  wasn't tried in the app): it goes through the history, and here every
+  page switch is an entry (`src/appHistory.js`), so on a tab's page it
+  would go back to the previous tab; what it shows coming in is a picture
+  WebKit took of the entry as it was left, so the list would come in as it
+  was before the mail was read (its row unread, elsewhere in the list
+  than where the step back puts it) and change once the finger lets go;
+  and the page's own slide back to the list (`mail-pop-in`) would play
+  after WebKit's.
+- **How it is drawn**: one web view can't show two views live. As the finger
+  starts, the app takes a picture of the view shown (`snapshotView`, at
+  once) and lays it over the page; the page shows in its place, live, what
+  the view came from, as it will be once back, the view itself kept as it
+  is out of sight. The motion is the app's, on the finger's own frames;
+  the page changes what it shows once as the swipe starts, and once as it
+  ends (the history's step back, which changes nothing on screen, or the
+  view again at its scroll, under its picture until it is drawn).
+- **Frame for frame**: the page marks the frame that shows the view it came
+  from (its `theme-color`, `src/iosFrameMark.js`, the glass's mark); until
+  that frame is on screen, what is uncovered is the page's colour, not the
+  view's own frame.
+- **Nothing in the page is fought**: the swipe starts on the edge only, and
+  what scrolls in the page waits for it to fail (a touch elsewhere fails it
+  at once); once it has started the page's own touches are cancelled. The
+  system's tab bar stays where it is, over both views.
+- **Reduced motion**: the swipe still follows the finger (it is the finger's
+  own motion, as in every app).
+
 ## Moodle
 
 « Moodle » is a page of the app, as on the desktop (`docs/DESKTOP.md`):
@@ -793,6 +838,17 @@ shows, signing in, the Keychain keeping the login.
   replaced by the glass's; several animations at once over a control are
   played as one (a few points off for a third of a second, as a mail
   comes in).
+- **Swipe back, never run**: written, compiled for the simulator and
+  installed there (the app starts with it), never swiped: no finger went
+  along the edge, nothing was recorded. To be seen, frame by frame: the
+  picture taken by `snapshotView` (that it shows the page, glass
+  included, and not a blank view), how long the page's colour covers the
+  view coming in before the page's frame arrives, the mail and the UE let
+  go early and back as they were (their scroll, no slide or fade played
+  again), the history's step back once through, a wide table in a mail
+  scrolled sideways from near the edge, VoiceOver (its own gesture, not
+  this one), a phone at 120 Hz. The UE view coming back is not the same
+  tile morph as « Toutes les UE » pressed: the app's slide in its place.
 - **Moodle's toolbar on a phone** lies behind the status bar (the page is
   held to the screen's top edge): its buttons are under the clock. Not
   glass until it has its place.

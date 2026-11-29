@@ -98,6 +98,7 @@ pub fn run() {
         .plugin(tauri_plugin_menu::init())
         .plugin(tauri_plugin_glass::init())
         .plugin(tauri_plugin_refresh::init())
+        .plugin(tauri_plugin_swipeback::init())
         .plugin(tauri_plugin_moodle::init())
         .plugin(tauri_plugin_share::init())
         .plugin(tauri_plugin_passwords::init())

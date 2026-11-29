@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Icon } from '@iconify/react'
 import { readHistoryNav, writeHistoryNav } from '../appHistory'
 import { getMailDraft, getMailFolders, getMailPrefs, getRecentMail, mailAction, mailFolderAction } from '../entApi'
@@ -38,10 +39,12 @@ import SmoothSurface from './SmoothSurface'
 import { Skeleton } from 'skullet/react'
 import { isMacDesktopApp } from '../desktopApp'
 import { onDesktopCommand } from '../desktopMenu'
-import { isInHiddenPage } from '../keptPages'
+import { isInHiddenPage, settleAnimations } from '../keptPages'
 import { usePageReturn, usePageShown } from '../pageVisit'
 import { usePullRefresh } from '../usePullRefresh'
 import { usePageRoot, usePageScroller } from '../usePageTop'
+import { usePhoneViewport } from '../usePhoneViewport'
+import { useSwipeBack } from '../useSwipeBack'
 import { SAMPLE_MAIL_ROWS, useSkeletonsForced } from '../skeletonSamples'
 
 // The composer and its editor (Tiptap) load the first time one opens: most
@@ -733,6 +736,15 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
   // Only the ones still shown (a refresh, a deletion, the search).
   const selection = selectedIds.filter((id) => visibleMessages.some((entry) => entry.id === id))
   const isMultiple = selection.length >= 2
+  // A swipe back to the list under way (useSwipeBack, below): the list
+  // shown, the reader hidden; and once back by a swipe, until a mail
+  // opens again.
+  const isPhone = usePhoneViewport()
+  const [revealingList, setRevealingList] = useState(false)
+  const [swipedBack, setSwipedBack] = useState(false)
+  const readerScrollRef = useRef(0)
+  if (revealingList && !openId) setRevealingList(false)
+  if (swipedBack && openId && !revealingList) setSwipedBack(false)
   const isPanelClosing = !openId && Boolean(panelId) && !isMultiple
   const panelRef = useRef(null)
   // The list's header stuck at the top (its blur showing): once the
@@ -1096,7 +1108,7 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
 
   // The reader starts at the top; back on the list, the row it came from is
   // in view and focused.
-  const isReaderOpen = Boolean(openId) || isMultiple
+  const isReaderOpen = (Boolean(openId) && !revealingList) || isMultiple
   useEffect(() => {
     onReaderOpenChange?.(isReaderOpen)
   }, [isReaderOpen, onReaderOpenChange])
@@ -1150,6 +1162,36 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
     if (composerApiRef.current?.isDirty()) setPendingCompose(next)
     else setComposer(next)
   }, [])
+
+  // iOS app, on a phone (the reader in the list's place): a swipe from the
+  // screen's left edge goes back to the list, following the finger
+  // (src/swipeBack.js). As the finger starts, the list shows under the
+  // app's picture of the mail, where it will be once back (the mail's row
+  // in the middle, as the effect above puts it), the reader kept as it is
+  // out of sight. Let go: the step back, or the reader again at its scroll.
+  // Neither replays the list's or the mail's slide: the app's motion is
+  // the slide.
+  useSwipeBack(Boolean(openId) && !isMultiple && isPhone && !composer && !confirmation, {
+    reveal: () => {
+      readerScrollRef.current = window.scrollY
+      flushSync(() => {
+        setRevealingList(true)
+        setSwipedBack(true)
+      })
+      settleAnimations(sectionRef.current)
+      const row = sectionRef.current?.querySelector(`[data-mail-id="${CSS.escape(openId)}"]`)
+      row?.scrollIntoView({ block: 'center' })
+    },
+    back: closeMail,
+    stay: () => {
+      flushSync(() => {
+        setRevealingList(false)
+        setSwipedBack(false)
+      })
+      settleAnimations(sectionRef.current)
+      window.scrollTo(0, readerScrollRef.current)
+    },
+  })
   // A reply is to the thread's newest mail (the one the reader opens on),
   // its body most often already in the reader's cache.
   const startCompose = useCallback(async (kind) => {
@@ -1882,6 +1924,7 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
         <div
           ref={panelRef}
           className={`mail-reader-panel @container/reader card-corners border max-4xl:contents 4xl:fixed 4xl:top-3 4xl:right-3 4xl:bottom-3 4xl:z-30 4xl:w-[var(--mail-reader-width)] 4xl:overflow-y-auto 4xl:overscroll-contain 4xl:p-5 ${isPanelClosing ? 'is-closing max-4xl:hidden' : ''}`}
+          style={revealingList ? { display: 'none' } : undefined}
           onAnimationEnd={(event) => {
             if (event.target === event.currentTarget && isPanelClosing) setPanelId(null)
           }}
@@ -1935,7 +1978,7 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
         />
       ) : null}
 
-      <div className={openId || isMultiple ? 'contents max-4xl:hidden' : 'contents'}>
+      <div className={(openId || isMultiple) && !revealingList ? 'contents max-4xl:hidden' : 'contents'}>
       {/* Above the page's top: the header is stuck once it's scrolled past. */}
       <span ref={headerSentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px" aria-hidden="true" />
 
@@ -1944,7 +1987,7 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
           takes the section's top padding inside (a negative margin back), so
           it keeps it when stuck: at 4xl 33px, level with the reader's
           toolbar (the panel's 12px inset, 1px border and 20px padding). */}
-      <div className={`gd-header mail-list-header ${hasOpenedMail ? 'mail-pop-in' : ''} sticky top-[var(--status-bar)] z-20 -mx-6 -mt-4 grid gap-4 px-6 pt-4 pb-4 max-md:-mx-3 max-md:-mt-5 max-md:px-3 max-md:pt-5 4xl:mt-0 4xl:pt-[33px] ${isHeaderStuck ? 'is-stuck' : ''}`}>
+      <div className={`gd-header mail-list-header ${hasOpenedMail && !swipedBack ? 'mail-pop-in' : ''} sticky top-[var(--status-bar)] z-20 -mx-6 -mt-4 grid gap-4 px-6 pt-4 pb-4 max-md:-mx-3 max-md:-mt-5 max-md:px-3 max-md:pt-5 4xl:mt-0 4xl:pt-[33px] ${isHeaderStuck ? 'is-stuck' : ''}`}>
       {/* The other pages' tinted top, its own layer behind (as the
           planning's): the band clips its spread to its height, which would
           cut the pills' tooltips hanging under it. */}

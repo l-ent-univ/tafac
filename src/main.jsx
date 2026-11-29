@@ -16,6 +16,7 @@ import { enableIosStatusBar } from './iosApp'
 import { enableIosGlass } from './iosGlass'
 import { enableIosPullRefresh } from './iosRefresh'
 import { enableIosPageTop } from './iosPageTop'
+import { enableIosSwipeBack } from './iosSwipeBack'
 import { holdIosPage } from './iosEnter'
 import { blockNativeContextMenu } from './contextMenuEvents'
 import { getDesktopUpdate, loadDesktopUpdate, subscribeDesktopUpdate } from './desktopUpdate'
@@ -30,6 +31,7 @@ enableIosStatusBar()
 enableIosGlass()
 enableIosPullRefresh()
 enableIosPageTop()
+enableIosSwipeBack()
 if (isMacDesktopApp()) enableWindowMoveBand(window)
 
 // App and everything it imports (the landing and its copy too) read the

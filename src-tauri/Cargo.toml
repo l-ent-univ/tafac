@@ -84,6 +84,8 @@ tauri-plugin-menu = { path = "plugins/menu" }
 tauri-plugin-glass = { path = "plugins/glass" }
 # The system's pull to refresh on the page (plugins/refresh).
 tauri-plugin-refresh = { path = "plugins/refresh" }
+# The swipe from the left edge back to where a view came from (plugins/swipeback).
+tauri-plugin-swipeback = { path = "plugins/swipeback" }
 # Moodle's own web view over the page (plugins/moodle, in Swift).
 tauri-plugin-moodle = { path = "plugins/moodle" }
 # The system's share sheet for a file downloaded (plugins/share).
