@@ -10,6 +10,7 @@
     "build:all": "npm run build",
     "lint": "eslint .",
     "icons": "node scripts/build-icon-bundle.mjs",
+    "licenses": "node scripts/build-licenses.mjs",
     "test": "node --test tests/*.test.js tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
