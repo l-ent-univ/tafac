@@ -236,6 +236,39 @@ pub fn server_route(method: &Method, path: &str) -> Option<Servers> {
     }
 }
 
+// What a session signed in to read only may ask (`scope: "read"` at the
+// sign-in, session/cookie.rs: Tafac's MCP server, mcp/tafac-mcp.js). Every
+// route is named here, so that one added to the table is refused such a
+// session until it is put on one side: what the student is and what the
+// university says of them, read; the sign-out. Not the mail, the launch
+// relay and what it opens, Moodle's view, the icons, the portal's pages, a
+// path that is no route: 403 (gateway/mod.rs, Gateway::read_only_refused).
+// A route already answers one method alone (HEAD with GET): the sign-out is
+// a POST, the rest GETs.
+pub fn read_only_may_ask(route: Moved) -> bool {
+    match route {
+        Moved::Session
+        | Moved::Account
+        | Moved::Apps
+        | Moved::MoodleDeadlines
+        | Moved::Grades
+        | Moved::GradesSemester
+        | Moved::GradesMessage
+        | Moved::GradesDistribution
+        | Moved::GradesTranscript
+        | Moved::Timetable
+        | Moved::TimetableTree
+        | Moved::TimetableResources
+        | Moved::StudentPicture
+        | Moved::Certificate
+        | Moved::CertificateStatus
+        | Moved::Logout => true,
+        // Answered whoever asks, with a session or without: as for anyone.
+        Moved::Login | Moved::Universities | Moved::UniversityLogo | Moved::Analytics => true,
+        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::AppIcons | Moved::PortalProxy | Moved::NotFound => false,
+    }
+}
+
 fn line_of(moved: Moved) -> Option<&'static Route> {
     ROUTES.iter().find(|route| route.backend == Backend::TonApi(moved))
 }
@@ -368,6 +401,35 @@ mod tests {
         for path in ["/assets/index.js", "/sw.js", "/icon.png", "/__ent_authx", "/desktop", "/app/other.json", "/univ-rennes"] {
             assert_eq!(server_route(&Method::GET, path), Some(Servers::BuiltFile), "{path}");
             assert_eq!(moved_route(&Method::GET, path), None);
+        }
+    }
+
+    #[test]
+    fn a_read_only_session_may_ask_what_reads() {
+        for (method, path) in [
+            (Method::GET, "/__ent_auth/session"),
+            (Method::HEAD, "/__ent_auth/account"),
+            (Method::GET, "/__ent_auth/grades/semester/1234"),
+            (Method::GET, "/__ent_auth/grades/report.pdf"),
+            (Method::GET, "/__ent_auth/timetable/resources"),
+            (Method::GET, "/__ent_auth/documents/school-certificate"),
+            (Method::POST, "/__ent_auth/logout"),
+        ] {
+            assert!(moved_route(&method, path).is_some_and(read_only_may_ask), "{method} {path}");
+        }
+        for (method, path) in [
+            (Method::GET, "/__ent_auth/mail/recent"),
+            (Method::POST, "/__ent_auth/mail/send"),
+            (Method::GET, "/__ent_auth/launch"),
+            (Method::GET, "/__ent_auth/launch-preview"),
+            (Method::GET, "/__ent_auth/moodle/view"),
+            (Method::POST, "/__ent_auth/app-icons"),
+            (Method::GET, "/__ent_proxy/f/welcome"),
+            (Method::POST, "/__ent_auth/grades"),
+            (Method::GET, "/__ent_auth/logout"),
+            (Method::GET, "/__ent_auth/something-new"),
+        ] {
+            assert!(!moved_route(&method, path).is_some_and(read_only_may_ask), "{method} {path}");
         }
     }
 

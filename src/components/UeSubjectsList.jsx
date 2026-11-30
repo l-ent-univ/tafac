@@ -13,6 +13,9 @@ import { useUeColor } from '../useUeColor'
 import { useContextMenu } from '../useContextMenu'
 import { r } from '../register.js'
 import SmoothSurface from './SmoothSurface'
+import { KEPT_PAGE_CLASS, settleAnimations } from '../keptPages'
+import { usePhoneViewport } from '../usePhoneViewport'
+import { useSwipeBack } from '../useSwipeBack'
 
 // UE tiles side by side, as many ≥320px as fit a row (one on a phone), in
 // UE order, a row's tiles at one height. Wrapping boxes, not grid columns:
@@ -377,6 +380,12 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
   const backButtonRef = useRef(null)
   // Where the tile sat in the window, to land back on it when the view closes.
   const tileTopRef = useRef(0)
+  // A swipe back to the tiles under way (useSwipeBack, below): the tiles
+  // shown, the view kept, hidden; then the step back, without the morph.
+  const isPhone = usePhoneViewport()
+  const [revealingTiles, setRevealingTiles] = useState(false)
+  const viewScrollRef = useRef(0)
+  const swipedRef = useRef(false)
   const headingId = useId()
   const showPromoStats = Boolean(report?.showPromoStats)
   const rowId = (key) => `${headingId}-row-${key}`
@@ -503,6 +512,16 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
   // it came from.
   const collapse = () => {
     const code = expandedCode
+    // Back by a swipe: the tiles are on screen already, where the morph
+    // would have put them.
+    if (swipedRef.current) {
+      swipedRef.current = false
+      closeSubject()
+      setExpandedCode(null)
+      setRevealingTiles(false)
+      tileOf(code)?.querySelector('[data-ue-open]')?.focus({ preventScroll: true })
+      return
+    }
     withViewTransition(() => {
       closeSubject()
       setExpandedCode(null)
@@ -533,6 +552,39 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
     if (readHistoryNav().ue === expandedCode) window.history.back()
     else collapse()
   }
+
+  // iOS app, on a phone: a swipe from the screen's left edge goes back to
+  // the tiles, following the finger (src/swipeBack.js). As the finger
+  // starts, the tiles and the page's other sections show under the app's
+  // picture of the view, the tile where it was when the view opened; the
+  // view is kept as it is, hidden. Let go: the step back, or the view again
+  // at its scroll. What shows again doesn't play its entrance: the app's
+  // motion is the way in.
+  const settlePage = () => settleAnimations(document.getElementById(viewId)?.closest(`.${KEPT_PAGE_CLASS}`))
+  useSwipeBack(Boolean(expanded) && isPhone, {
+    reveal: () => {
+      const code = expandedCode
+      viewScrollRef.current = window.scrollY
+      flushSync(() => {
+        setRevealingTiles(true)
+        onFocusChange(false)
+      })
+      settlePage()
+      scrollElementTo(tileOf(code), tileTopRef.current)
+    },
+    back: () => {
+      swipedRef.current = true
+      requestCollapse()
+    },
+    stay: () => {
+      flushSync(() => {
+        setRevealingTiles(false)
+        onFocusChange(true)
+      })
+      settlePage()
+      window.scrollTo(0, viewScrollRef.current)
+    },
+  })
 
   // Back and forward on the grades page: the entry's UE, or the tiles. Read
   // through a ref so the listener sees the current view and subject.
@@ -585,10 +637,12 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
     ]
   })
 
-  if (expanded) {
-    return (
+  // Both while a swipe back shows the tiles under the view (kept mounted,
+  // hidden); each always in its own place, so neither mounts again.
+  const fullView = expanded ? (
       <UeFullView
         id={viewId}
+        hidden={revealingTiles}
         ue={expanded}
         headingId={headingId}
         backButtonRef={backButtonRef}
@@ -615,10 +669,12 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
           )
         })}
       </UeFullView>
-    )
-  }
+  ) : null
 
   return (
+    <>
+      {fullView}
+      {!expanded || revealingTiles ? (
     <div className="@container">
       <div className={COLUMNS_CLASSES}>
         {groups.map((ue) => {
@@ -696,13 +752,16 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
         })}
       </div>
     </div>
+      ) : null}
+    </>
   )
 }
 
 // A UE over the whole page (its container: the sidebar stays), at least a
 // window tall: its header, bigger, then its subjects in a reading-width
 // column. The card is the tile's morph target.
-function UeFullView({ id, ue, headingId, backButtonRef, onClose, onKeyDown, hasNews, children }) {
+// `hidden`: out of sight, kept as it is (a swipe back showing the tiles).
+function UeFullView({ id, ue, headingId, backButtonRef, onClose, onKeyDown, hasNews, hidden = false, children }) {
   const color = useUeColor()(ue.color ?? '#341200')
   const titleId = `${headingId}-${ue.code}-full`
   return (
@@ -712,7 +771,7 @@ function UeFullView({ id, ue, headingId, backButtonRef, onClose, onKeyDown, hasN
       aria-describedby={`${headingId}-${ue.code}-full-state`}
       onKeyDown={onKeyDown}
       className="ue-full-view ue-vt-card relative isolate min-h-[calc(100dvh-24px)] scroll-mt-3 overflow-clip corners-[28px] glass-solid glass--quiet border text-text max-md:corners-[22px]"
-      style={morph('card', ue.code)}
+      style={hidden ? { ...morph('card', ue.code), display: 'none' } : morph('card', ue.code)}
     >
       {hasNews ? <span className="latest-grade-wash" style={{ background: color, height: '240px' }} aria-hidden="true" /> : null}
       <div className="mx-auto w-full max-w-[820px] px-6 pb-10 pt-4 max-md:px-3 max-md:pt-3">

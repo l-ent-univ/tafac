@@ -4,6 +4,8 @@ import { track } from '../analytics'
 import { useChangelog } from '../changelogStore'
 import { getMobileTabItems, openNavItemLink } from '../navItems'
 import { hasNativeTabBar, useIosTabBar } from '../iosTabBar'
+import { useIosQuickActions } from '../iosQuickActions'
+import { pressTabAgain } from '../iosPageTop'
 
 // How long the "unavailable" bubble stays above a greyed-out tab.
 const NOTICE_DURATION_MS = 3200
@@ -92,7 +94,10 @@ function MobileTabBar({ establishment, gradesSupported = true, demoAccount = fal
 
   const handleSelect = (event, item) => {
     if (item.selected) {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      // The system's bar: back to the page's first screen, or to its top,
+      // as UIKit's (src/iosPageTop.js).
+      if (isNative) pressTabAgain()
+      else window.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
 
@@ -125,8 +130,12 @@ function MobileTabBar({ establishment, gradesSupported = true, demoAccount = fal
       const item = items.find((candidate) => candidate.id === id)
       if (item) handleSelect({ preventDefault() {} }, item)
     },
+    onPressAgain: pressTabAgain,
     enabled: shortcuts.length > 0,
   })
+
+  // iOS app: the home screen's quick actions, from these same tabs.
+  useIosQuickActions(items)
 
   // The system's bar waits for its icons itself (src/iosTabBar.js).
   if (shortcuts.length === 0 || (!isNative && !areIconsReady)) {

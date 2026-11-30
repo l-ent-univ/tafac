@@ -404,6 +404,11 @@ impl Gateway {
         N: Fn(NodeRequest) -> Fut,
         Fut: Future<Output = NodeAnswer>,
     {
+        // Never a read-only session's, whatever the path (routes.rs).
+        if let Some(refused) = self.read_only_refused(crate::routes::Moved::Mail, &cookie) {
+            let head = asked.method == Method::HEAD;
+            return refused.map(|body| MailBody::Whole(if head { Vec::new() } else { body }));
+        }
         let Some((route, head)) = route(asked.method, asked.path) else {
             // Express's own 404, as JSON.
             return error(404, "Not found.");

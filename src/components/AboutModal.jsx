@@ -118,7 +118,11 @@ function AboutData({ onPrivacyClick }) {
           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${MUTED_FILL_CLASSES}`} aria-hidden="true">
             <Icon icon="ph:shield-check" className="h-[17px] w-[17px] text-[var(--color-text)]" />
           </span>
-          <p className="m-0 self-center font-body text-[14px] font-medium leading-[1.45] text-text-secondary">{about.disclaimer}</p>
+          <div className="flex flex-col gap-[6px] self-center">
+            <p className="m-0 font-body text-[14px] font-medium leading-[1.45] text-text-secondary">{about.disclaimer}</p>
+            {/* The university's names and logos the app shows are theirs. */}
+            <p className="m-0 font-body text-[13px] font-medium leading-[1.4] text-text-50">Les noms et logos des universités et de leurs services appartiennent à leurs propriétaires</p>
+          </div>
         </div>
       ) : null}
       {isAnalyticsAvailable ? (
@@ -255,11 +259,13 @@ function DemoButton({ label, onClick, className = '' }) {
 // `onPrivacyClick`: Réglages jumps to its Confidentialité section instead
 // of opening the privacy modal on top.
 // `updates`: the desktop app's « Mises à jour » (DesktopUpdateSettings),
-// right under the hero.
-export function AboutPage({ updates = null, leading = null, onPrivacyClick = null, demoLinkLabel = '', onDemoLinkClick = null }) {
+// right under the hero. `onLicensesClick`: Réglages' « Licences open
+// source » (LicensesPage), under the source code.
+// `advanced`: Réglages' « Paramètres avancés », under the people.
+export function AboutPage({ updates = null, leading = null, advanced = null, onPrivacyClick = null, onLicensesClick = null, demoLinkLabel = '', onDemoLinkClick = null }) {
   const shouldShowDemoLink = typeof onDemoLinkClick === 'function' && demoLinkLabel.trim()
   const repoSlug = readRepoSlug(about.repoUrl)
-  const hasLinks = Boolean(leading || about.repoUrl || papillonUrl || about.contactEmail)
+  const hasLinks = Boolean(leading || about.repoUrl || papillonUrl || about.contactEmail || onLicensesClick)
   // Two columns when its own width allows (the modal beyond a phone): the
   // intro and links, then the data and the people. One column otherwise (a
   // phone, Réglages' panel), in the same order.
@@ -276,7 +282,13 @@ export function AboutPage({ updates = null, leading = null, onPrivacyClick = nul
             <LinkRow href={`mailto:${about.contactEmail}`} external={false} icon="ph:envelope-simple" label="Contacter l’équipe" description={about.contactEmail} />
           ) : null}
           {about.repoUrl ? (
-            <LinkRow href={about.repoUrl} icon="ph:github-logo" label="Code source" description={repoSlug ? `${repoSlug} sur GitHub` : 'Sur GitHub'} />
+            <LinkRow href={about.repoUrl} icon="ph:github-logo" label="Code source" description={repoSlug ? `${repoSlug} sur GitHub · AGPL-3.0` : 'Sur GitHub · AGPL-3.0'} />
+          ) : null}
+          {typeof onLicensesClick === 'function' ? (
+            <button type="button" className={PRESSABLE_ROW_CLASSES} onClick={onLicensesClick}>
+              <RowText icon="ph:scroll" label="Licences open source" description="Polices, icônes, photos et bibliothèques" />
+              <Icon icon="ph:caret-right" className="h-4 w-4 shrink-0 text-text-60" aria-hidden="true" />
+            </button>
           ) : null}
           {/* Who makes it (branding.papillon). */}
           {papillonUrl ? (
@@ -302,6 +314,7 @@ export function AboutPage({ updates = null, leading = null, onPrivacyClick = nul
     <div className="flex min-w-0 flex-col gap-[18px]">
       <AboutData onPrivacyClick={onPrivacyClick} />
       <AboutPeople />
+      {advanced}
       {about.authorLine ? (
         <p className="m-0 px-1 font-body text-[13px] font-medium text-text-50">
           {about.authorUrl ? (

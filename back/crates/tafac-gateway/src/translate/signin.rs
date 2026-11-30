@@ -7,6 +7,8 @@
 //       session's cookie set: tonAPI signed in at the CAS: answered here,
 //       with the cookie written here (session/cookie.rs). `user` is the
 //       portal's name for the student, as Node takes it from the portal.
+//       Tafac's own, never Node's: `scope: 'read'` more, for a session
+//       signed in to read only (gateway/signin.rs).
 //   401 { error, code: 'login_refused' }: the CAS answered the form itself
 //       (a wrong password, a locked account). Answered here: tonAPI's
 //       `invalid_credentials`. The desktop app forgets the login it kept on
@@ -31,6 +33,8 @@
 //       to this login. Answered here (gateway/attempts.rs).
 //   400 { error }: no login or no password. Answered here
 //       (gateway/signin.rs).
+//   400 { error: 'Unknown scope.' }: a `scope` other than 'read'. Tafac's
+//       own (gateway/signin.rs).
 //   400 { error: 'Unknown university "<id>".' }: a university the gateway
 //       doesn't serve, Node's words for one it doesn't know. Answered here,
 //       Node never asked.
@@ -44,7 +48,7 @@ use http::header::{RETRY_AFTER, SET_COOKIE};
 use tonapi_providers::OtpTransport;
 
 use super::json_response;
-use crate::session::cookie::{clear_cookie, set_cookie};
+use crate::session::cookie::{clear_cookie, set_cookie, Scope};
 use crate::tonapi::signin::Ways;
 
 // Node's own sentences.
@@ -72,9 +76,15 @@ fn json(status: u16, body: &serde_json::Value) -> http::Response<Vec<u8>> {
     json_response(status, serde_json::to_vec(body).unwrap_or_default())
 }
 
-// Signed in: `cookie`, the new session's (its name and its value).
-pub fn signed_in(user: &str, university: &str, cookie: (&str, &str)) -> http::Response<Vec<u8>> {
-    let mut response = json(200, &serde_json::json!({ "authenticated": true, "user": user, "sessionMode": null, "university": university }));
+// Signed in: `cookie`, the new session's (its name and its value). A
+// session that is less than whole says so (`scope`); a whole one's answer
+// is Node's.
+pub fn signed_in(user: &str, university: &str, scope: Option<Scope>, cookie: (&str, &str)) -> http::Response<Vec<u8>> {
+    let mut body = serde_json::json!({ "authenticated": true, "user": user, "sessionMode": null, "university": university });
+    if let Some(scope) = scope {
+        body["scope"] = serde_json::json!(scope);
+    }
+    let mut response = json(200, &body);
     if let Ok(value) = set_cookie(cookie.0, cookie.1).parse() {
         response.headers_mut().append(SET_COOKIE, value);
     }
@@ -166,7 +176,7 @@ mod tests {
 
     #[test]
     fn a_sign_in_is_nodes_answer_with_the_sessions_cookie() {
-        let response = signed_in("jdoe", "univ-rennes-2", (PRODUCTION_COOKIE, "v1.a.b.c"));
+        let response = signed_in("jdoe", "univ-rennes-2", None, (PRODUCTION_COOKIE, "v1.a.b.c"));
         assert_eq!(response.status(), 200);
         assert_eq!(body(&response), serde_json::json!({ "authenticated": true, "user": "jdoe", "sessionMode": null, "university": "univ-rennes-2" }));
         assert_eq!(response.headers()[SET_COOKIE], "__Host-lent_session=v1.a.b.c; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Lax");

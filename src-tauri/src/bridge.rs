@@ -23,8 +23,15 @@
 // The page's built files (/assets/…) are read once and answered from
 // memory after that (assets.rs): WebKit keeps nothing from this scheme, and
 // reads a video a few bytes at a time.
+//
+// The iOS app also gives the page a head start (head_start.rs): its first
+// session check answered with the last one while it is made again behind,
+// and the questions it asked last time as it opened asked as the app
+// starts.
 
 use std::path::Path;
+#[cfg(any(target_os = "ios", test))]
+use std::sync::Arc;
 #[cfg(debug_assertions)]
 use std::time::Instant;
 
@@ -38,8 +45,13 @@ use tafac_gateway::session::cookie::clears_cookie;
 use tafac_gateway::{Asked, Gateway, NodeAnswer, Statistics};
 
 use crate::assets::{self, Assets};
+use crate::head_start::HeadStart;
+#[cfg(test)]
+use crate::head_start;
+#[cfg(any(target_os = "ios", test))]
+use crate::head_start::Question;
 use crate::jar::CookieJar;
-use crate::signin::{self, KeptLogin, Outcome, SignIn};
+use crate::signin::{self, AcceptedLogin, KeptLogin, Outcome, SignIn};
 
 pub struct Bridge {
     pub jar: CookieJar,
@@ -49,11 +61,33 @@ pub struct Bridge {
     pub gateway: Gateway,
     // The page and its built files.
     pub site: Site,
+    // The iOS app's (head_start.rs); none on the desktop.
+    pub head_start: Option<HeadStart>,
+    // The iOS app's: a login the university accepted, offered to the
+    // system to save (ios.rs). None on the desktop, where the page offers
+    // it itself (src/desktopPasswords.js).
+    offer_login: Option<Box<dyn Fn(AcceptedLogin) + Send + Sync>>,
 }
 
 impl Bridge {
     pub fn new(gateway: Gateway, site: Site, jar: CookieJar, signin: SignIn) -> Self {
-        Self { jar, signin, assets: Assets::default(), gateway, site }
+        Self { jar, signin, assets: Assets::default(), gateway, site, head_start: None, offer_login: None }
+    }
+
+    // Each login of the page's the university accepts, handed to `offer`
+    // as it is answered. Not the ones the app makes again with the kept
+    // login: the student saw those once already.
+    #[cfg(any(target_os = "ios", test))]
+    pub fn offering_logins(mut self, offer: impl Fn(AcceptedLogin) + Send + Sync + 'static) -> Self {
+        self.offer_login = Some(Box::new(offer));
+        self
+    }
+
+    // The head start, its last session and questions saved in `data_dir`.
+    #[cfg(any(target_os = "ios", test))]
+    pub fn with_head_start(mut self, data_dir: &Path) -> Self {
+        self.head_start = Some(HeadStart::load(data_dir, self.session_cookie().is_some()));
+        self
     }
 
     // The session's cookie, as the jar holds it now.
@@ -147,7 +181,113 @@ pub async fn forward(bridge: &Bridge, request: http::Request<Vec<u8>>) -> http::
     response
 }
 
+// The page's request, given its head start first when the app has one.
 async fn answer(bridge: &Bridge, request: http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    let Some(head_start) = &bridge.head_start else {
+        return answer_live(bridge, request).await;
+    };
+    let path_and_query = request.uri().path_and_query().map(|value| value.as_str()).unwrap_or("/").to_string();
+    let path = request.uri().path();
+    if request.method() != Method::GET {
+        if request.method() == Method::POST && (path == signin::LOGIN_PATH || path == signin::LOGOUT_PATH) {
+            head_start.forget();
+        }
+        return answer_live(bridge, request).await;
+    }
+    let headers = request.headers().clone();
+    let given = match bridge.session_cookie() {
+        Some(_) => head_start.answer(&path_and_query).await,
+        None => None,
+    };
+    let response = match given {
+        Some(response) => response,
+        None => {
+            // After the launch's session check, as the page asked before
+            // it had one at once (head_start.rs).
+            if HeadStart::waits_for_the_check(&path_and_query) {
+                head_start.after_the_check().await;
+            }
+            let generation = head_start.generation();
+            let response = answer_live(bridge, request).await;
+            head_start.answered(&path_and_query, generation, &response);
+            response
+        }
+    };
+    head_start.page_asked(&path_and_query, &headers, &response);
+    response
+}
+
+// As the app starts, with the session's cookie in the jar: the questions
+// the page asked last time as it opened, asked now (head_start.rs), the
+// session check and the account first, the others once they are answered;
+// without a session check to ask, the gateway's own early one. The tasks
+// asking, for the tests to wait on.
+#[cfg(any(target_os = "ios", test))]
+pub fn ask_ahead(bridge: &Arc<Bridge>) -> Vec<tauri::async_runtime::JoinHandle<()>> {
+    let Some(head_start) = bridge.head_start.as_ref().filter(|_| bridge.session_cookie().is_some()) else {
+        let bridge = bridge.clone();
+        return vec![tauri::async_runtime::spawn(async move { start_ahead(&bridge).await })];
+    };
+    let (check, others) = head_start.previous_questions();
+    let mut tasks = Vec::new();
+    if check.is_empty() {
+        let early = bridge.clone();
+        tasks.push(tauri::async_runtime::spawn(async move { start_ahead(&early).await }));
+    }
+    // The check and the account one after the other, as the page asks
+    // them: the account reads the profile the check got.
+    let mut chained = Vec::new();
+    for question in check {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        head_start.asking(&question, receiver);
+        chained.push((question, sender));
+    }
+    if !chained.is_empty() {
+        let bridge = bridge.clone();
+        tasks.push(tauri::async_runtime::spawn(async move {
+            for (question, sender) in chained {
+                let _ = sender.send(asked_ahead(&bridge, &question).await);
+            }
+            if let Some(head_start) = &bridge.head_start {
+                head_start.check_answered();
+            }
+        }));
+    }
+    for question in others {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        head_start.asking(&question, receiver);
+        let bridge = bridge.clone();
+        tasks.push(tauri::async_runtime::spawn(async move {
+            if let Some(head_start) = &bridge.head_start {
+                head_start.after_the_check().await;
+            }
+            let _ = sender.send(asked_ahead(&bridge, &question).await);
+        }));
+    }
+    tasks
+}
+
+// One question asked ahead, as the page would ask it.
+#[cfg(any(target_os = "ios", test))]
+async fn asked_ahead(bridge: &Bridge, question: &Question) -> http::Response<Vec<u8>> {
+    let head_start = bridge.head_start.as_ref().expect("asked ahead with a head start");
+    let generation = head_start.generation();
+    let response = answer_live(bridge, question.request()).await;
+    head_start.answered(&question.path, generation, &response);
+    response
+}
+
+// A question the app asks for itself, not the page's (the iOS app's
+// background check, ios_notifications.rs): answered as the page's, signed
+// in again with the kept login when the session is gone, but past the head
+// start, which is the page's.
+#[cfg(any(target_os = "ios", test))]
+pub async fn ask_for_the_app(bridge: &Bridge, path_and_query: &str) -> http::Response<Vec<u8>> {
+    let request = http::Request::builder().method(Method::GET).uri(format!("tafac://localhost{path_and_query}")).body(Vec::new()).unwrap();
+    answer_live(bridge, request).await
+}
+
+async fn answer_live(bridge: &Bridge, request: http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let (parts, body) = request.into_parts();
     let mut headers = parts.headers;
     // The WebView hands a request's body over whole, without saying its
@@ -176,6 +316,11 @@ async fn answer(bridge: &Bridge, request: http::Request<Vec<u8>>) -> http::Respo
         let response = ask(bridge, &outgoing, true).await;
         let university = header(&outgoing.headers, signin::UNIVERSITY_HEADER);
         bridge.signin.after_login(&outgoing.body, university, response.status().as_u16(), response.body()).await;
+        if let Some(offer) = &bridge.offer_login {
+            if let Some(login) = signin::accepted(&outgoing.body, university, response.status().as_u16(), response.body()) {
+                offer(login);
+            }
+        }
         return response;
     }
     if outgoing.method == Method::POST && path == signin::LOGOUT_PATH {
@@ -494,6 +639,50 @@ mod tests {
         assert_eq!(campus.posted_to("/cas/login"), 1);
     }
 
+    // The iOS app's offer to save a login (ios.rs): what it is handed.
+    fn offering_bridge(campus: &Campus, session_cookie: Option<&str>) -> (Bridge, Arc<std::sync::Mutex<Vec<AcceptedLogin>>>) {
+        let offered = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = offered.clone();
+        let bridge = bridge_with(campus, session_cookie).offering_logins(move |login| kept.lock().unwrap().push(login));
+        (bridge, offered)
+    }
+
+    #[test]
+    fn a_login_the_university_accepts_is_offered_once_with_its_university() {
+        let campus = campus();
+        let (bridge, offered) = offering_bridge(&campus, None);
+        assert_eq!(sign_in(&bridge, STUDENT, "not-the-password").status(), 401);
+        assert!(offered.lock().unwrap().is_empty());
+        assert_eq!(sign_in(&bridge, STUDENT, PASSWORD).status(), 200);
+        let expected = AcceptedLogin { username: STUDENT.into(), password: PASSWORD.into(), university: Some("univ-rennes".into()) };
+        assert_eq!(*offered.lock().unwrap(), [expected]);
+        // Other requests offer nothing.
+        ask(&bridge, "GET", "/__ent_auth/account");
+        assert_eq!(offered.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_login_with_a_code_is_offered_once_the_code_went_through() {
+        let campus = campus();
+        let (bridge, offered) = offering_bridge(&campus, None);
+        assert_eq!(sign_in(&bridge, STUDENT_WITH_CODE, PASSWORD).status(), 401);
+        assert!(offered.lock().unwrap().is_empty());
+        assert_eq!(sign_in_with(&bridge, STUDENT_WITH_CODE, PASSWORD, Some(CODE)).status(), 200);
+        assert_eq!(offered.lock().unwrap().iter().map(|login| login.username.as_str()).collect::<Vec<_>>(), [STUDENT_WITH_CODE]);
+    }
+
+    #[test]
+    fn signing_in_again_with_the_kept_login_offers_nothing() {
+        let campus = campus();
+        let (bridge, offered) = offering_bridge(&campus, Some(&campus.alive()));
+        let kept = serde_json::json!({ "username": STUDENT, "password": PASSWORD, "university": "univ-rennes" }).to_string();
+        block_on(bridge.signin.after_login(kept.as_bytes(), None, 200, br#"{"authenticated":true}"#));
+        campus.cas_forgets();
+        assert_eq!(ask(&bridge, "GET", "/__ent_auth/moodle/deadlines").status(), 200);
+        assert_eq!(campus.posted_to("/cas/login"), 1);
+        assert!(offered.lock().unwrap().is_empty());
+    }
+
     #[test]
     fn an_answer_about_a_session_gone_since_leaves_the_new_ones_cookie() {
         let campus = campus();
@@ -628,6 +817,160 @@ mod tests {
         assert!(by_tonapi(&ask(&bridge, "GET", "/__ent_auth/session")));
         assert!(by_tonapi(&ask(&bridge, "GET", "/__ent_auth/account")));
         assert_eq!(campus.paths().len(), portal);
+    }
+
+    // The app's first launch with a head start, signed in: the page asks
+    // its session check, its account and its grades, which are saved as
+    // the launch's questions, the check and the account as the last
+    // session. The folder they are saved in.
+    fn first_launch(campus: &Campus, cookie: &str) -> PathBuf {
+        let dir = scratch("head-start");
+        std::fs::create_dir_all(&dir).unwrap();
+        let bridge = Arc::new(bridge(campus, cookie).with_head_start(&dir));
+        for task in ask_ahead(&bridge) {
+            block_on(task).unwrap();
+        }
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], true);
+        assert_eq!(ask(&bridge, "GET", "/__ent_auth/account").status(), 200);
+        assert_eq!(ask(&bridge, "GET", "/__ent_auth/grades").status(), 200);
+        assert!(bridge.head_start.as_ref().unwrap().saved().contains(&"/__ent_auth/session".to_string()));
+        dir
+    }
+
+    // The app opened again: a gateway that holds nothing yet.
+    fn next_launch(campus: &Campus, cookie: &str, dir: &Path) -> (Arc<Bridge>, Vec<tauri::async_runtime::JoinHandle<()>>) {
+        let bridge = Arc::new(bridge(campus, cookie).with_head_start(dir));
+        let tasks = ask_ahead(&bridge);
+        (bridge, tasks)
+    }
+
+    #[test]
+    fn the_last_session_is_answered_at_once_while_it_is_checked_behind() {
+        let campus = campus();
+        let cookie = campus.alive();
+        let dir = first_launch(&campus, &cookie);
+
+        // The portal no longer knows its cookies and the CAS is down: the
+        // check behind can't answer, the page is answered all the same.
+        campus.portal_forgets();
+        campus.cas_is_down(true);
+        let (bridge, tasks) = next_launch(&campus, &cookie, &dir);
+        let session = ask(&bridge, "GET", "/__ent_auth/session");
+        assert_eq!((session.status(), json(&session)["authenticated"].clone(), json(&session)["user"].clone()), (http::StatusCode::OK, true.into(), "jdoe".into()));
+        assert_eq!(ask(&bridge, "GET", "/__ent_auth/account").status(), 200);
+        for task in tasks {
+            block_on(task).unwrap();
+        }
+        // A check that couldn't be made isn't an end: the last session stays.
+        assert!(bridge.head_start.as_ref().unwrap().saved().contains(&"/__ent_auth/session".to_string()));
+        // Answered at once the first time only: the page's next check is the
+        // one made behind.
+        assert_ne!(ask(&bridge, "GET", "/__ent_auth/session").status(), 200);
+    }
+
+    #[test]
+    fn the_questions_asked_last_time_are_asked_as_the_app_starts() {
+        let campus = campus();
+        let cookie = campus.alive();
+        let dir = first_launch(&campus, &cookie);
+        let before = campus.paths().len();
+
+        let (bridge, tasks) = next_launch(&campus, &cookie, &dir);
+        for task in tasks {
+            block_on(task).unwrap();
+        }
+        // The check went to the portal before the grades went to ScoDoc.
+        let asked: Vec<String> = campus.paths()[before..].to_vec();
+        let check = asked.iter().position(|path| path == "/api/v5-1/userinfo").unwrap();
+        let grades = asked.iter().position(|path| path.starts_with("/scodoc")).unwrap();
+        assert!(check < grades, "{asked:?}");
+
+        // All asked before the page asks anything: its questions are
+        // answered without asking the university again.
+        let asked = campus.paths().len();
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], true);
+        assert_eq!(ask(&bridge, "GET", "/__ent_auth/account").status(), 200);
+        // The grades: the last ones at once, marked old; the page's
+        // `?fresh=1` gets the ones asked ahead.
+        let old = ask(&bridge, "GET", "/__ent_auth/grades");
+        assert_eq!((old.status(), old.headers().get(head_start::REFRESHING_HEADER).map(|value| value.as_bytes())), (http::StatusCode::OK, Some(&b"1"[..])));
+        let fresh = ask(&bridge, "GET", "/__ent_auth/grades?fresh=1");
+        assert_eq!(fresh.status(), 200);
+        assert!(by_tonapi(&fresh));
+        assert!(fresh.headers().get(head_start::REFRESHING_HEADER).is_none());
+        assert_eq!(campus.paths().len(), asked);
+        // Taken once: the page's next question goes to the gateway (which
+        // has the grades just read, fresh).
+        assert!(by_tonapi(&ask(&bridge, "GET", "/__ent_auth/grades?fresh=1")));
+    }
+
+    #[test]
+    fn the_students_photo_is_given_at_once_as_it_was_last() {
+        let campus = campus();
+        campus.scodoc_has_a_photo(true);
+        let cookie = campus.alive();
+        let dir = scratch("head-start");
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = Arc::new(bridge(&campus, &cookie).with_head_start(&dir));
+        for task in ask_ahead(&first) {
+            block_on(task).unwrap();
+        }
+        assert_eq!(json(&ask(&first, "GET", "/__ent_auth/session"))["authenticated"], true);
+        let meta = ask(&first, "GET", "/__ent_auth/student-pic?meta=1&ts=1795680000000");
+        let photo = ask(&first, "GET", "/__ent_auth/student-pic?ts=1795680000001");
+        assert_eq!((meta.status(), photo.status()), (http::StatusCode::OK, http::StatusCode::OK));
+
+        // The next launch: the same photo and its type, before anything is
+        // asked, whatever ScoDoc says by then.
+        campus.scodoc_has_a_photo(false);
+        let (bridge, tasks) = next_launch(&campus, &cookie, &dir);
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], true);
+        let given_meta = ask(&bridge, "GET", "/__ent_auth/student-pic?meta=1&ts=1795680009000");
+        let given = ask(&bridge, "GET", "/__ent_auth/student-pic?ts=1795680009001");
+        assert_eq!(given_meta.body(), meta.body());
+        assert_eq!((given.body(), given.headers().get(CONTENT_TYPE)), (photo.body(), photo.headers().get(CONTENT_TYPE)));
+        assert!(given.headers().get(head_start::REFRESHING_HEADER).is_none());
+        for task in tasks {
+            block_on(task).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_check_behind_that_finds_the_session_over_forgets_the_last_one() {
+        let campus = campus();
+        let cookie = campus.alive();
+        let dir = first_launch(&campus, &cookie);
+
+        // The session ended at the CAS, and no login is kept to sign in
+        // again: the page is first answered with the last session, then
+        // with the end of it.
+        campus.portal_forgets();
+        campus.cas_forgets();
+        let (bridge, tasks) = next_launch(&campus, &cookie, &dir);
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], true);
+        for task in tasks {
+            block_on(task).unwrap();
+        }
+        assert!(bridge.head_start.as_ref().unwrap().saved().is_empty());
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], false);
+        // The launch after it asks the university again.
+        let (bridge, _) = next_launch(&campus, &cookie, &dir);
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], false);
+    }
+
+    #[test]
+    fn a_sign_out_forgets_the_last_session() {
+        let campus = campus();
+        let cookie = campus.alive();
+        let dir = first_launch(&campus, &cookie);
+        let (bridge, tasks) = next_launch(&campus, &cookie, &dir);
+        for task in tasks {
+            block_on(task).unwrap();
+        }
+        assert!(by_tonapi(&ask(&bridge, "POST", "/__ent_auth/logout")));
+        assert!(bridge.head_start.as_ref().unwrap().saved().is_empty());
+        // Nothing is answered for a session gone: no cookie, nobody.
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], false);
     }
 
     #[test]

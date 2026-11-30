@@ -10,9 +10,10 @@
 //   a file of the build, GET or HEAD
 //       200 the file, with how long it may be kept (Cache-Control: a year
 //       and immutable under /assets/, whose names are their content's;
-//       read again at each visit for /sw.js, /index.html and
-//       /manifest.webmanifest; a day for the rest), Accept-Ranges, its date
-//       (Last-Modified), a weak ETag of its size and time, its type.
+//       read again at each visit for /sw.js, /index.html,
+//       /manifest.webmanifest and /tafac-mcp.mjs; a day for the rest),
+//       Accept-Ranges, its date (Last-Modified), a weak ETag of its size
+//       and time, its type.
 //       304, the same headers but the type and the length, for a copy the
 //       browser holds that is still good (If-None-Match, If-Modified-Since,
 //       Cache-Control: no-cache asking for the file all the same).
@@ -23,7 +24,7 @@
 //       sitemap's address when the request's own address reads as one
 //       (X-Forwarded-Proto, X-Forwarded-Host or Host); its ETag, and 304.
 //   GET /.well-known/apple-app-site-association
-//       200 the desktop app's ids (APPLE_APP_IDS) as JSON, its ETag, and
+//       200 the apps' ids (APPLE_APP_IDS) as JSON, its ETag, and
 //       304; 404 empty without them.
 //   Still Node's: the page itself and the routes server.js has before its
 //       files (routes.rs: the sitemap, the desktop app's updates, the
@@ -89,7 +90,9 @@ const CONTENT_TYPES: &[(&str, &str)] = &[
 
 // server/staticFiles/index.ts.
 const HASHED_DIR: &str = "assets";
-const ALWAYS_FRESH: &[&str] = &["sw.js", "index.html", "manifest.webmanifest"];
+// And Tafac's own: the MCP server, whose sha256 the settings page shows
+// (its « Agents IA » tab); an older copy kept a day wouldn't match it.
+const ALWAYS_FRESH: &[&str] = &["sw.js", "index.html", "manifest.webmanifest", "tafac-mcp.mjs"];
 const FOR_GOOD: &str = "public, max-age=31536000, immutable";
 const EVERY_VISIT: &str = "public, max-age=0, must-revalidate";
 const A_DAY: &str = "public, max-age=86400";
@@ -367,6 +370,9 @@ mod tests {
         for case in fixture["cacheControl"].as_array().unwrap() {
             assert_eq!(cache_control(case[0].as_str().unwrap()), case[1].as_str().unwrap(), "{}", case[0]);
         }
+        // Tafac's own, which Node never served.
+        assert_eq!(cache_control("tafac-mcp.mjs"), EVERY_VISIT);
+        assert_eq!(cache_control("other/tafac-mcp.mjs"), A_DAY);
     }
 
     fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {

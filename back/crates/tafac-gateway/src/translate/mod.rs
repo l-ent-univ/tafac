@@ -121,6 +121,12 @@ pub(crate) fn answer(status: u16) -> http::response::Builder {
 }
 
 // A JSON answer made here, whatever its status.
+// A route a read-only session may not ask (routes::read_only_may_ask):
+// Tafac's own refusal, never Node's, whatever the route says otherwise.
+pub(crate) fn read_only() -> http::Response<Vec<u8>> {
+    json_response(403, br#"{"error":"read_only_session"}"#.to_vec())
+}
+
 pub(crate) fn json_response(status: u16, body: Vec<u8>) -> http::Response<Vec<u8>> {
     answer(status).header("content-type", "application/json; charset=utf-8").header("cache-control", "no-store").body(body).unwrap()
 }

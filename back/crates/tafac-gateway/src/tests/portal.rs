@@ -421,7 +421,7 @@ fn the_statistics_are_said_on_as_node_is_set_up_without_asking_it() {
 }
 
 fn node_session(user: &str) -> Session {
-    Session { id: "one-session".into(), university: UNIVERSITY.into(), user: user.into(), cookies: Vec::new() }
+    Session { id: "one-session".into(), university: UNIVERSITY.into(), user: user.into(), cookies: Vec::new(), scope: None }
 }
 
 #[test]
