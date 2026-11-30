@@ -19,7 +19,7 @@ RUN npm run build
 
 # --- The server: the gateway, built with tonAPI at the commit back/ pins ---
 # The same Rust as tonAPI's own image and toolchain.
-FROM rust:1.98.1-bookworm AS server
+FROM rust:1.100.0-bookworm AS server
 WORKDIR /src
 # What the gateway reads of the repository as it builds (include_str!):
 # the page's template, the universities' list and their mail logos.
