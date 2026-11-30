@@ -1112,7 +1112,6 @@ function AccountModal({
                 <SwitchRow
                   icon="ph:wrench"
                   label="Paramètres avancés"
-                  description="Affiche l’onglet Agents IA"
                   checked={advancedSettings}
                   onChange={(on) => {
                     setAdvancedSettings(on)
