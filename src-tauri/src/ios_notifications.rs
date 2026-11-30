@@ -1,5 +1,6 @@
-// The iOS app's notifications, the system's side: a new grade or a new mail
-// told while the app is closed (notifications.rs says what is told, and
+// The iOS app's notifications, the system's side: a new grade, absence,
+// mail or Moodle work, or a change in the timetable, told while the app is
+// closed (notifications.rs says what is told, and
 // what was seen).
 //
 // The check runs in the background, when iOS wakes the app for it
@@ -20,11 +21,16 @@
 // The page's route (Réglages › Notifications, src/iosNotifications.js):
 //
 //   POST /__ios/notifications  {}: what there is
-//                              { grades?: bool, mail?: bool }: a choice;
-//                              switched on, the system's permission is
-//                              asked first (its sheet, once), and the
-//                              choice stays off without it
-//   → 200 { available, secondFactor, permission, refresh, grades, mail }
+//                              { grades?, absences?, mail?, moodle?,
+//                              planning?: bool }: a choice; switched on,
+//                              the system's permission is asked first (its
+//                              sheet, once), and the choice stays off
+//                              without it
+//                              { planningResources: [id] }: the student's
+//                              groups, which the timetable is looked at for
+//                              (the page says them as it has them)
+//   → 200 { available, secondFactor, permission, refresh, grades,
+//           absences, mail, moodle, planning }
 //
 //   available     whether the app can check in the background: a login
 //                 kept to sign in again
@@ -33,7 +39,7 @@
 //   permission    "granted" | "denied" | "undetermined"
 //   refresh       the system's background refresh: "available" |
 //                 "denied" | "restricted"
-//   grades, mail  the student's choices
+//   grades, …     the student's choices
 //
 // Like the app's other routes (ios_chrome.rs), it asks for a header no
 // link, image or form can send.
@@ -48,7 +54,7 @@ use serde_json::json;
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::bridge::Bridge;
-use crate::notifications::{self, Checked, Kind, Notifications};
+use crate::notifications::{self, Checked, Chosen, Kind, Notifications};
 use crate::signin;
 
 type Plugin = tauri_plugin_notifications::Notifications<Wry>;
@@ -164,10 +170,11 @@ fn heard(app: &AppHandle, message: serde_json::Value) {
 }
 
 #[derive(Deserialize, Default)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 struct Asked {
-    grades: Option<bool>,
-    mail: Option<bool>,
+    #[serde(flatten)]
+    chosen: Chosen,
+    planning_resources: Option<Vec<String>>,
 }
 
 pub async fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
@@ -188,18 +195,19 @@ pub async fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::
 
 fn answer(app: &AppHandle, asked: Asked) -> serde_json::Value {
     let owner = owner(app);
-    let switching_on = owner.is_some() && (asked.grades == Some(true) || asked.mail == Some(true));
+    if let (Some(owner), Some(resources)) = (owner.as_deref(), asked.planning_resources) {
+        store(app).planning_resources(owner, resources);
+    }
+    let switching_on = owner.is_some() && asked.chosen.switches_on();
     let system = plugin(app).permission(switching_on).unwrap_or_else(|error| {
         eprintln!("[tafac] notifications: permission unknown: {error}");
         json!({})
     });
     let permission = system.get("permission").and_then(|value| value.as_str()).unwrap_or("undetermined").to_string();
     let mut choices = chosen(app);
-    if let Some(owner) = owner.as_deref().filter(|_| asked.grades.is_some() || asked.mail.is_some()) {
+    if let Some(owner) = owner.as_deref().filter(|_| asked.chosen.any()) {
         // Without the permission, a choice switched on stays off.
-        let granted = permission == "granted";
-        let allowed = |choice: Option<bool>| choice.map(|on| on && granted);
-        choices = store(app).choose(owner, allowed(asked.grades), allowed(asked.mail));
+        choices = store(app).choose(owner, asked.chosen.allowed(permission == "granted"));
         schedule(app, choices.any());
     }
     let signin = &bridge(app).signin;
@@ -209,7 +217,10 @@ fn answer(app: &AppHandle, asked: Asked) -> serde_json::Value {
         "permission": permission,
         "refresh": system.get("refresh").and_then(|value| value.as_str()).unwrap_or("available"),
         "grades": choices.grades,
+        "absences": choices.absences,
         "mail": choices.mail,
+        "moodle": choices.moodle,
+        "planning": choices.planning,
     })
 }
 
@@ -233,9 +244,12 @@ pub fn page_answered(app: &AppHandle, path_and_query: &str, response: &http::Res
     if !ACTIVE.load(Ordering::SeqCst) || response.status() != http::StatusCode::OK {
         return;
     }
-    let Some(kind) = Kind::of_question(path_and_query) else { return };
-    if let Some(owner) = owner(app) {
-        store(app).found(&owner, kind, response.body());
+    let Some(owner) = owner(app) else { return };
+    for kind in Kind::of_question(path_and_query) {
+        store(app).found(&owner, *kind, response.body());
+    }
+    if let Some((from, to, resources)) = notifications::timetable_question(path_and_query) {
+        store(app).timetable_found(&owner, (from, to, &resources), response.body(), chrono::Utc::now(), false);
     }
 }
 

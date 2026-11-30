@@ -32,6 +32,10 @@ tauri-plugin-opener = "2"
 # page's files, the remote settings. Without its HTTP server, which is
 # tafac.fr's.
 tafac-gateway = { path = "../back/crates/tafac-gateway", default-features = false, features = ["app"] }
+# The notifications' dates (src/notifications.rs: a class moved, a work's
+# due date), in the university's time; the gateway's own versions.
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+chrono-tz = { version = "0.10", default-features = false }
 
 # Desktop only: iOS has one window, and its updates are the App Store's.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]

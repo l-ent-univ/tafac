@@ -4544,6 +4544,8 @@ dependencies = [
  "base64 0.21.7",
  "block2",
  "bytes",
+ "chrono",
+ "chrono-tz",
  "cookie",
  "dirs 6.0.0",
  "http",

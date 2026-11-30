@@ -5,7 +5,7 @@ import { describeIosNotifications } from '../src/iosNotifications.js'
 const ready = { available: true, secondFactor: false, permission: 'granted', refresh: 'available', grades: false, mail: false }
 
 test('the switches move when the app can check in the background', () => {
-  assert.deepEqual(describeIosNotifications(ready), { disabled: false, note: 'Vérifiées en arrière-plan, quand iOS le permet' })
+  assert.deepEqual(describeIosNotifications(ready), { disabled: false, note: null })
   assert.equal(describeIosNotifications({ ...ready, permission: 'undetermined' }).disabled, false)
 })
 

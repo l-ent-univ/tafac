@@ -52,8 +52,8 @@ class NotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
   // identifier that isn't there stops the app.
   static let taskIdentifier = "fr.tafac.ios.check"
   static let every: TimeInterval = 30 * 60
-  // The tabs a notification may open (src/iosTabBar.js).
-  static let targets: Set<String> = ["grades", "mail"]
+  // The pages a notification may open (src/App.jsx, `tafac:open-page`).
+  static let targets: Set<String> = ["grades", "assiduity", "mail", "moodle", "planning"]
 
   private let lock = NSLock()
   private var channel: Channel?
@@ -243,8 +243,8 @@ class NotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
     completionHandler()
   }
 
-  // As the tab pressed, once the page shows its tabs (it may only be
-  // starting: the press launched the app). Tried for 15 s at most.
+  // Its page, once the page shows its tabs (it may only be starting: the
+  // press launched the app). Tried for 15 s at most.
   private func open() {
     guard let target = opening else { return }
     guard let page = webview, openTries < 30 else {
@@ -255,7 +255,7 @@ class NotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
     let script = """
       (() => {
         if (!document.querySelector('[data-native-bar]')) return false
-        window.dispatchEvent(new CustomEvent('tafac:tab', { detail: { id: '\(target)' } }))
+        window.dispatchEvent(new CustomEvent('tafac:open-page', { detail: { id: '\(target)' } }))
         return true
       })()
       """
