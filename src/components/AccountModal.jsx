@@ -776,6 +776,9 @@ function AccountModal({
   // { auto }: Réglages › Messagerie, with the in-app mail page (null
   // without); `auto` the automatic signature's lines.
   mailSignature = null,
+  // Réglages › Agents IA: what the student has for McpSettings (null: no
+  // such tab, the iOS app, the demo account).
+  mcp = null,
 }) {
   const [activeSectionId, setActiveSectionId] = useState(initialSectionId ?? 'account')
   const tabRefs = useRef({})
@@ -843,7 +846,7 @@ function AccountModal({
     canToggleWidgets ? { id: 'dashboard', label: 'Accueil', icon: 'ph:layout', iconActive: 'ph:layout-fill' } : null,
     hasAppearance ? { id: 'appearance', label: 'Apparence', icon: 'ph:image', iconActive: 'ph:image-fill' } : null,
     hasPrivacy ? { id: 'privacy', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
-    { id: 'mcp', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' },
+    mcp ? { id: 'mcp', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' } : null,
     { id: 'about', label: 'À propos', icon: 'ph:info', iconActive: 'ph:info-fill' },
   ].filter(Boolean)
   const activeSection = sections.find((section) => section.id === activeSectionId) ?? sections[0]
@@ -1094,7 +1097,7 @@ function AccountModal({
         )
 
       case 'mcp':
-        return <McpSettings />
+        return <McpSettings has={mcp} />
 
       case 'about':
         return (

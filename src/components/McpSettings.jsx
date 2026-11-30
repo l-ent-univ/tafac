@@ -1,10 +1,13 @@
+/* global __TAFAC_MCP_SHA256__ */
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import universityConfig from '@university'
+import { isDesktopApp } from '../desktopApp'
 import {
-  MCP_GROUPS,
+  availableMcpGroups,
   mcpClientCommand,
   mcpInstallCommand,
+  mcpLoginCommand,
   mcpLogoutCommand,
   mcpOrigin,
   readMcpGroups,
@@ -12,17 +15,22 @@ import {
 } from '../mcpSetup'
 import { r } from '../register.js'
 import { WELL_CLASSES } from '../settingsStyles'
+import { copyToClipboard } from '../useContextMenu'
 import SegmentedControl from './SegmentedControl'
 import SettingsGroup, { SwitchRow } from './SettingsGroup'
 
 // Réglages › Agents IA: Tafac's MCP server (mcp/tafac-mcp.js), which gives
 // an agent on the student's computer read access to their account. What it
-// may read (kept on this device), then the commands that install it, sign
-// in (in a terminal: the password never goes to the agent) and connect it.
+// may read (kept on this device), then the commands that install it
+// (checked against the sha256 the build gave the page), sign in (in a
+// terminal: the password never goes to the agent) and connect it.
+
+// The served file's sha256 (vite.config.js); null on a development server.
+const MCP_SHA256 = typeof __TAFAC_MCP_SHA256__ !== 'undefined' ? __TAFAC_MCP_SHA256__ : null
 
 const OS_CHOICES = [
   { value: 'unix', label: 'macOS / Linux' },
-  { value: 'windows', label: 'Windows' },
+  { value: 'windows', label: 'Windows (PowerShell)' },
 ]
 
 const CLIENT_CHOICES = [
@@ -30,42 +38,35 @@ const CLIENT_CHOICES = [
   { value: 'other', label: 'Autre agent' },
 ]
 
-// The groups this university has something to give for.
-const AVAILABLE_GROUPS = MCP_GROUPS.filter((group) => !group.feature || universityConfig.features?.[group.feature])
-
 const H4_CLASSES = 'm-0 px-1 font-body text-[13px] font-semibold leading-none text-text-60'
 const NOTE_CLASSES = 'm-0 px-1 font-body text-[13px] font-medium leading-[1.4] text-text-50'
 
-// A command in a well, copied in a tap (the icon a check for a moment).
+// A command in a well, copied in a tap: the icon a check for a moment, and
+// the screen reader hears it once.
 function CommandBlock({ command }) {
-  const [copied, setCopied] = useState(false)
+  const [state, setState] = useState(null)
   const timeoutRef = useRef(null)
   useEffect(() => () => window.clearTimeout(timeoutRef.current), [])
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(command)
-    } catch {
-      return
-    }
-    setCopied(true)
+    setState(await copyToClipboard(command) ? 'copied' : 'failed')
     window.clearTimeout(timeoutRef.current)
-    timeoutRef.current = window.setTimeout(() => setCopied(false), 1500)
+    timeoutRef.current = window.setTimeout(() => setState(null), 1500)
   }
 
   return (
-    <div className={`${WELL_CLASSES} modal-inner-corners flex items-start gap-2 py-[10px] pr-2 pl-3`}>
+    <div className={`${WELL_CLASSES} modal-inner-corners flex items-start gap-2 py-[10px] pr-[6px] pl-3`}>
       <code className="min-w-0 flex-1 font-mono text-[12.5px] leading-[1.5] break-all text-[var(--color-text)] select-all">{command}</code>
       <button
         type="button"
         onClick={() => void copy()}
-        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-text-60 transition-colors hover:text-text"
-        aria-label={copied ? 'Commande copiée' : 'Copier la commande'}
-        title={copied ? 'Copiée' : 'Copier'}
+        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-text-60 transition-colors hover:text-text"
+        aria-label="Copier la commande"
+        title="Copier"
       >
-        <Icon icon={copied ? 'ph:check' : 'ph:copy'} className={`size-4 ${copied ? 'text-brand' : ''}`} aria-hidden="true" />
+        <Icon icon={state === 'copied' ? 'ph:check' : 'ph:copy'} className={`size-4 ${state === 'copied' ? 'text-brand' : ''}`} aria-hidden="true" />
       </button>
-      <span className="sr-only" aria-live="polite">{copied ? 'Copiée' : ''}</span>
+      <span className="sr-only" aria-live="polite">{state === 'copied' ? 'Commande copiée' : state === 'failed' ? 'Copie impossible : sélectionnez la commande' : ''}</span>
     </div>
   )
 }
@@ -80,12 +81,15 @@ function Step({ title, children, note }) {
   )
 }
 
-export default function McpSettings() {
+// `has`: what the student has, for availableMcpGroups (App: their
+// establishment's planning and grades pages, the university's features).
+export default function McpSettings({ has }) {
+  const available = availableMcpGroups(has)
   const [groups, setGroups] = useState(readMcpGroups)
   const [os, setOs] = useState(() => (/windows/i.test(globalThis.navigator?.userAgent ?? '') ? 'windows' : 'unix'))
   const [client, setClient] = useState('claude-code')
   const origin = mcpOrigin()
-  const shown = groups.filter((id) => AVAILABLE_GROUPS.some((group) => group.id === id))
+  const clientCommand = mcpClientCommand({ os, client, groups, available })
 
   const toggle = (id, on) => {
     const next = on ? [...groups, id] : groups.filter((group) => group !== id)
@@ -97,16 +101,14 @@ export default function McpSettings() {
     <>
       <p className={NOTE_CLASSES}>
         {r(
-          'Donne à un agent IA (Claude, Cursor, Codex…) l’accès en lecture à ton compte, pour lui demander ton prochain cours, tes notes ou un devoir à rendre. Il tourne sur ton ordinateur ; ton mot de passe ne lui est jamais donné et ta messagerie n’est pas partagée.',
-          'Donnez à un agent IA (Claude, Cursor, Codex…) l’accès en lecture à votre compte, pour lui demander votre prochain cours, vos notes ou un devoir à rendre. Il tourne sur votre ordinateur ; votre mot de passe ne lui est jamais donné et votre messagerie n’est pas partagée.',
+          'Donne à un agent IA (Claude, Cursor, Codex…) l’accès en lecture aux données choisies ci-dessous. Il tourne sur ton ordinateur, mais ce qu’il lit part chez son fournisseur (Anthropic, OpenAI…) pour te répondre. Ton mot de passe ne lui est jamais donné, ta messagerie n’est pas partagée, et Tafac refuse à sa session tout ce qui n’est pas de la lecture.',
+          'Donnez à un agent IA (Claude, Cursor, Codex…) l’accès en lecture aux données choisies ci-dessous. Il tourne sur votre ordinateur, mais ce qu’il lit part chez son fournisseur (Anthropic, OpenAI…) pour vous répondre. Votre mot de passe ne lui est jamais donné, votre messagerie n’est pas partagée, et Tafac refuse à sa session tout ce qui n’est pas de la lecture.',
         )}
       </p>
+      <p className={`${NOTE_CLASSES} sm:hidden`}>À faire depuis un ordinateur.</p>
 
-      <SettingsGroup
-        title="Données partagées"
-        footer="Un changement s’applique une fois l’étape 2 relancée."
-      >
-        {AVAILABLE_GROUPS.map((group) => (
+      <SettingsGroup title="Données partagées" footer="Un changement s’applique une fois l’étape 3 relancée.">
+        {available.map((group) => (
           <SwitchRow
             key={group.id}
             icon={group.icon}
@@ -118,32 +120,59 @@ export default function McpSettings() {
         ))}
       </SettingsGroup>
 
-      <SegmentedControl options={OS_CHOICES} value={os} onChange={setOs} label="Système" size="sm" />
+      <div className="flex flex-col gap-[7px]">
+        <h4 className={H4_CLASSES}>Système</h4>
+        <SegmentedControl options={OS_CHOICES} value={os} onChange={setOs} label="Système" size="sm" />
+      </div>
 
       <Step
-        title="1. Installer et se connecter"
-        note={r(
-          'Dans un terminal. Il faut Node.js 20 ou plus (nodejs.org). Tu tapes ton mot de passe là, pas dans l’agent. Relance la commande pour mettre à jour.',
-          'Dans un terminal. Il faut Node.js 20 ou plus (nodejs.org). Vous tapez votre mot de passe là, pas dans l’agent. Relancez la commande pour mettre à jour.',
+        title="1. Installer ou mettre à jour"
+        note={(
+          <>
+            {os === 'windows' ? 'Dans PowerShell.' : 'Dans Terminal (macOS) ou un terminal (Linux).'}
+            {' Il faut '}
+            <a href="https://nodejs.org" target="_blank" rel="noreferrer" className="text-[var(--color-text)] underline">Node.js</a>
+            {r(' 20 ou plus (rouvre le terminal après l’avoir installé).', ' 20 ou plus (rouvrez le terminal après l’avoir installé).')}
+            {MCP_SHA256 ? ' Le fichier est vérifié avant d’être installé.' : ''}
+          </>
         )}
       >
-        <CommandBlock command={mcpInstallCommand({ os, origin })} />
+        <CommandBlock command={mcpInstallCommand({ os, origin, sha256: MCP_SHA256 })} />
       </Step>
 
       <Step
-        title="2. Brancher l’agent"
-        note={client === 'claude-code'
-          ? r('Puis demande à Claude « quel est mon prochain cours ? ».', 'Puis demandez à Claude « quel est mon prochain cours ? ».')
-          : r(
-            'Affiche la configuration à coller dans les serveurs MCP de ton agent (Claude Desktop, Cursor, Codex…).',
-            'Affiche la configuration à coller dans les serveurs MCP de votre agent (Claude Desktop, Cursor, Codex…).',
-          )}
+        title="2. Se connecter"
+        note={isDesktopApp()
+          ? r(
+            'Dans le terminal. Tu y tapes ton mot de passe, pas dans l’agent. Contrairement à l’appli, cette connexion passe par tafac.fr.',
+            'Dans le terminal. Vous y tapez votre mot de passe, pas dans l’agent. Contrairement à l’appli, cette connexion passe par tafac.fr.',
+          )
+          : r('Dans le terminal. Tu y tapes ton mot de passe, pas dans l’agent.', 'Dans le terminal. Vous y tapez votre mot de passe, pas dans l’agent.')}
       >
-        <SegmentedControl options={CLIENT_CHOICES} value={client} onChange={setClient} label="Agent" size="sm" />
-        <CommandBlock command={mcpClientCommand({ os, client, groups: shown })} />
+        <CommandBlock command={mcpLoginCommand({ os, origin, university: universityConfig.id })} />
       </Step>
 
-      <Step title="Couper l’accès">
+      <Step
+        title="3. Brancher l’agent"
+        note={!clientCommand
+          ? null
+          : client === 'claude-code'
+            ? r('Puis demande à Claude « quel est mon prochain cours ? ».', 'Puis demandez à Claude « quel est mon prochain cours ? ».')
+            : r(
+              'Affiche la configuration à coller dans les serveurs MCP de ton agent (Claude Desktop, Cursor, Codex…).',
+              'Affiche la configuration à coller dans les serveurs MCP de votre agent (Claude Desktop, Cursor, Codex…).',
+            )}
+      >
+        <SegmentedControl options={CLIENT_CHOICES} value={client} onChange={setClient} label="Agent" size="sm" />
+        {clientCommand
+          ? <CommandBlock command={clientCommand} />
+          : <p className={NOTE_CLASSES}>{r('Rien n’est partagé : coche au moins une donnée ci-dessus.', 'Rien n’est partagé : cochez au moins une donnée ci-dessus.')}</p>}
+      </Step>
+
+      <Step
+        title="Couper l’accès"
+        note={client === 'claude-code' ? 'Puis « claude mcp remove -s user tafac » pour retirer le serveur de Claude Code.' : null}
+      >
         <CommandBlock command={mcpLogoutCommand(os)} />
       </Step>
     </>

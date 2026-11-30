@@ -2067,6 +2067,15 @@ function App() {
   // school with the page and a relevé confirmed BUT (not while unknown, so
   // the pill doesn't come and go). Those about the Planning page, students
   // signed in at a school with it.
+  // Réglages › Agents IA: what the student has for the MCP server to read
+  // (src/mcpSetup.js). None in the iOS app (no terminal there) nor for the
+  // demo account (nobody the server knows).
+  const mcpHas = useMemo(() => (isIosApp() || isDemoAccount || !sessionState.authenticated ? null : {
+    planning: hasPlanningPage,
+    grades: hasGradesPage,
+    moodleDeadlines: universityConfig.features?.moodleDeadlines === true,
+    schoolCertificate: universityConfig.features?.schoolCertificate === true,
+  }), [hasGradesPage, hasPlanningPage, isDemoAccount, sessionState.authenticated])
   const hasConfirmedGradesPage = hasGradesPage && gradesFormation === 'BUT'
   const hasConfirmedPlanningPage = hasPlanningPage && sessionState.authenticated
   // And those about the Messagerie, students signed in at a school with its page.
@@ -3394,6 +3403,7 @@ function App() {
         anonymousAnalytics={anonymousAnalytics}
         onAnonymousAnalyticsChange={isAnalyticsAvailable ? handleAnonymousAnalyticsChange : null}
         mailSignature={hasMailPage && sessionState.authenticated ? { auto: mailSenderName ? mailSender.signature : null } : null}
+        mcp={mcpHas}
       />
       <WelcomeFromLent
         visible={welcomeFromLentOpen}
