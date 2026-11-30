@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { Icon } from '@iconify/react'
 import universityConfig from '@university'
 import { openChangelog, useChangelog } from '../changelogStore'
@@ -14,8 +15,10 @@ import { PrivacyContent } from './PrivacyModal'
 import Dropdown from './Dropdown'
 import LoadingDots from './LoadingDots'
 import CloseButton from './CloseButton'
+import SmoothSurface from './SmoothSurface'
 import Switch from './Switch'
 import MailSignatureSettings from './MailSignatureSettings'
+import LicensesPage from './LicensesPage'
 import HomeLayoutSetting from './HomeLayoutSetting'
 import SegmentedControl from './SegmentedControl'
 import { r } from '../register.js'
@@ -23,6 +26,7 @@ import { PALETTES } from '../theme'
 import PalettePicker from './PalettePicker'
 import WallpaperSwitchGlow from './WallpaperSwitchGlow'
 import { SIDEBAR_NEXT_CLASS_ENABLED, setSidebarNextClassShown, useSidebarNextClassShown } from '../sidebarNextClassPref'
+import { useSwipeBack } from '../useSwipeBack'
 
 // Also the debug menu's toggles (src/components/debug/).
 export { Switch }
@@ -327,13 +331,13 @@ function LogoSetting({ shown, onShownChange, establishmentLabel, source, onSourc
       />
       {establishmentLabel && typeof onSourceChange === 'function' ? (
         <div
-          className={`grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${shown ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+          className={`settings-unfold grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${shown ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
           inert={!shown}
         >
           <div className="min-h-0 overflow-hidden">
             {/* On a narrow phone the pill wraps under the label rather than
                 running over it. */}
-            <div className={`${ROW_CLASSES} flex-wrap border-t border-[var(--color-border)]`}>
+            <div className={`${ROW_CLASSES} flex-wrap`}>
               <span className="shrink-0 font-body text-[16px] font-medium leading-[1.2] tracking-[-0.3125px] text-[var(--color-text)]">Afficher</span>
               <SegmentedControl
                 className="ml-auto"
@@ -529,14 +533,22 @@ function WallpaperCaption({ caption }) {
   useLayoutEffect(() => {
     const tag = tagRef.current
     const content = measureRef.current
-    if (!tag || !content) return
+    if (!tag || !content) return undefined
     // Its stroke too (the tag's width is its border box), rounded up: a
-    // fraction short would clip the last letter.
-    setWidth(Math.ceil(content.getBoundingClientRect().width + (tag.offsetWidth - tag.clientWidth)))
+    // fraction short would clip the last letter. The copy's own size, not
+    // its box on screen: the card opens slightly scaled down.
+    const measure = (size = content.offsetWidth) => setWidth(Math.ceil(size + (tag.offsetWidth - tag.clientWidth)))
+    measure()
     if (shownRef.current.key !== key) {
       setLeaving(shownRef.current)
       shownRef.current = { key, caption }
     }
+    // Measured again as it changes: the face arriving after the first
+    // layout widens the words.
+    if (typeof ResizeObserver !== 'function') return undefined
+    const observer = new ResizeObserver(([entry]) => measure(entry.borderBoxSize?.[0]?.inlineSize ?? content.offsetWidth))
+    observer.observe(content)
+    return () => observer.disconnect()
   }, [key, caption])
 
   // Laid out, then free to move.
@@ -640,11 +652,11 @@ function WallpaperSetting({
         ) : null}
       {canChoose ? (
         <div
-          className={`grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${enabled ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+          className={`settings-unfold grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${enabled ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
           inert={!enabled}
         >
           <div className="min-h-0 overflow-hidden">
-            <div role="radiogroup" aria-label="Fond d’écran" className="flex flex-col gap-[18px] border-t border-[var(--color-border)] px-4 pb-4 pt-[14px]">
+            <div role="radiogroup" aria-label="Fond d’écran" className="flex flex-col gap-[18px] px-4 pb-4 pt-[14px]">
               {folders.map((folder) => (
                 <WallpaperCollection
                   key={folder.id}
@@ -729,7 +741,67 @@ function WallpaperSetting({
   )
 }
 
-// `initialSectionId`: the section shown on opening (else the last one).
+// The modal's phone shape (its `max-sm:` classes, below 600px): the
+// sections as a list, each opened as a screen of its own, as iOS's
+// Réglages; wider, the sections in a column beside the one shown.
+const PHONE_QUERY = '(max-width: 599.98px)'
+
+function subscribePhone(onChange) {
+  const query = window.matchMedia(PHONE_QUERY)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function usePhoneSettings() {
+  return useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false)
+}
+
+// The list's sections, in groups (ids of `sections`).
+const PHONE_GROUPS = [
+  ['planning', 'mail', 'notifications'],
+  ['dashboard', 'appearance'],
+  ['privacy', 'about'],
+]
+
+// The list's first row: the student, opening « Compte ».
+function ProfileRow({ photoSrc, displayInfo, onOpen }) {
+  const fullName = [displayInfo.firstName, displayInfo.lastName].filter(Boolean).join(' ')
+  return (
+    <SettingsGroup>
+      <button type="button" className={`${PRESSABLE_ROW_CLASSES} py-[14px]`} onClick={onOpen}>
+        <RowText
+          media={(
+            <span className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-[rgba(27,27,27,0.16)] ${MUTED_FILL_CLASSES} dark:border-[var(--color-border)]`} aria-hidden="true">
+              {photoSrc
+                ? <img className="h-full w-full object-cover" src={photoSrc} alt="" />
+                : <Icon icon="ph:user-circle-fill" className="h-7 w-7 text-[var(--color-text)]" />}
+            </span>
+          )}
+          label={fullName || 'Compte'}
+          description={displayInfo.email || 'Compte'}
+        />
+        <Icon icon="ph:caret-right" className="h-4 w-4 shrink-0 text-text-60" aria-hidden="true" />
+      </button>
+    </SettingsGroup>
+  )
+}
+
+// A section's row in the list: its icon, its name, what it's set to when
+// that fits (`value`).
+function SectionRow({ section, value = null, onOpen }) {
+  return (
+    <button type="button" className={PRESSABLE_ROW_CLASSES} onClick={onOpen}>
+      <RowText icon={section.icon} label={section.label} />
+      <span className="flex min-w-0 items-center gap-[6px]">
+        {value ? <span className="truncate font-body text-[15px] font-medium text-text-60">{value}</span> : null}
+        <Icon icon="ph:caret-right" className="h-4 w-4 shrink-0 text-text-60" aria-hidden="true" />
+      </span>
+    </button>
+  )
+}
+
+// `initialSectionId`: the section shown on opening (else the last one; on
+// a phone, else the list).
 function AccountModal({
   open,
   initialSectionId = null,
@@ -786,19 +858,48 @@ function AccountModal({
   // { auto }: Réglages › Messagerie, with the in-app mail page (null
   // without); `auto` the automatic signature's lines.
   mailSignature = null,
-  // { grades, mail, demo }: Réglages › Notifications, in the iOS app only
-  // (null elsewhere); `grades`, `mail`: what the university has.
+  // { grades, absences, mail, moodle, planning, demo }: Réglages ›
+  // Notifications, in the iOS app (and in development, simulated; null
+  // elsewhere); each kind, whether the university has it.
   notifications = null,
 }) {
   const [activeSectionId, setActiveSectionId] = useState(initialSectionId ?? 'account')
   const tabRefs = useRef({})
   // On opening, the section asked for (set while rendering, not after: no
   // frame on the previous one).
+  const isPhone = usePhoneSettings()
+  // Phone: the sections opened over the list, one over the other (none:
+  // the list; À propos › Licences: two), how the last move went ('push' in,
+  // 'pop' back, null: no motion), and the screen under the top one shown
+  // while a swipe back is under way.
+  const [phoneStack, setPhoneStack] = useState(() => (initialSectionId ? [initialSectionId] : []))
+  const [phoneMotion, setPhoneMotion] = useState(null)
+  const [revealingList, setRevealingList] = useState(false)
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open && initialSectionId) setActiveSectionId(initialSectionId)
+    if (open) {
+      setPhoneStack(initialSectionId ? [initialSectionId] : [])
+      setPhoneMotion(null)
+      setRevealingList(false)
+    }
   }
+
+  // From the list: a section over it. From a section: one more on top.
+  const openPhoneSection = (sectionId) => {
+    setPhoneMotion('push')
+    setPhoneStack([sectionId])
+  }
+  const pushPhoneSection = (sectionId) => {
+    setPhoneMotion('push')
+    setPhoneStack((stack) => [...stack, sectionId])
+  }
+  const phoneBack = () => {
+    setPhoneMotion('pop')
+    setPhoneStack((stack) => stack.slice(0, -1))
+  }
+  const inPhoneSection = isPhone && phoneStack.length > 0
 
   useEffect(() => {
     if (!open) {
@@ -806,9 +907,15 @@ function AccountModal({
     }
 
     function handleKeyDown(event) {
-      // An open dropdown takes its own Escape (and marks it handled).
+      // An open dropdown takes its own Escape (and marks it handled). On a
+      // phone, a section goes back to what it was opened from first.
       if (event.key === 'Escape' && !event.defaultPrevented) {
-        onClose()
+        if (inPhoneSection) {
+          setPhoneMotion('pop')
+          setPhoneStack((stack) => stack.slice(0, -1))
+        } else {
+          onClose()
+        }
       }
     }
 
@@ -817,7 +924,24 @@ function AccountModal({
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [onClose, open])
+  }, [onClose, open, inPhoneSection])
+
+  // iOS app: a swipe from the screen's left edge goes back to what the
+  // section was opened from, following the finger (src/swipeBack.js). As it
+  // starts, that shows where the section was, the section kept as it is
+  // out of sight; let go, the one or the other again. The app's motion is the slide: neither
+  // replays its own.
+  useSwipeBack(open && inPhoneSection, {
+    reveal: () => flushSync(() => {
+      setPhoneMotion(null)
+      setRevealingList(true)
+    }),
+    back: () => {
+      setRevealingList(false)
+      setPhoneStack((stack) => stack.slice(0, -1))
+    },
+    stay: () => flushSync(() => setRevealingList(false)),
+  })
 
   if (!open) {
     return null
@@ -858,23 +982,32 @@ function AccountModal({
     hasAppearance ? { id: 'appearance', label: 'Apparence', icon: 'ph:image', iconActive: 'ph:image-fill' } : null,
     hasPrivacy ? { id: 'privacy', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
     { id: 'about', label: 'À propos', icon: 'ph:info', iconActive: 'ph:info-fill' },
+    // Opened from À propos, not listed on its own.
+    { id: 'licenses', label: 'Licences open source', parent: 'about' },
   ].filter(Boolean)
+  // The sections listed (the column, the arrows' order).
+  const navSections = sections.filter((section) => !section.parent)
   const activeSection = sections.find((section) => section.id === activeSectionId) ?? sections[0]
 
-  // On phones the tabs scroll sideways: bring the picked one fully into view.
+  // From inside a section (À propos' Licences, its Confidentialité): on a
+  // phone, over it, the way back leading to it.
   const selectSection = (sectionId) => {
+    if (isPhone) {
+      pushPhoneSection(sectionId)
+      return
+    }
     setActiveSectionId(sectionId)
     tabRefs.current[sectionId]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
   }
 
   const focusSection = (index) => {
-    const section = sections[(index + sections.length) % sections.length]
+    const section = navSections[(index + navSections.length) % navSections.length]
     selectSection(section.id)
     tabRefs.current[section.id]?.focus()
   }
 
   const handleTabKeyDown = (event) => {
-    const index = sections.findIndex((section) => section.id === activeSection.id)
+    const index = navSections.findIndex((section) => section.id === (activeSection.parent ?? activeSection.id))
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowRight':
@@ -892,15 +1025,15 @@ function AccountModal({
         break
       case 'End':
         event.preventDefault()
-        focusSection(sections.length - 1)
+        focusSection(navSections.length - 1)
         break
       default:
         break
     }
   }
 
-  const renderSection = () => {
-    switch (activeSection.id) {
+  const renderSection = (sectionId) => {
+    switch (sectionId) {
       case 'account':
         return (
           <>
@@ -1004,7 +1137,7 @@ function AccountModal({
         return <MailSignatureSettings autoSignature={mailSignature.auto} />
 
       case 'notifications':
-        return <NotificationsSettings grades={notifications.grades} mail={notifications.mail} demo={notifications.demo} />
+        return <NotificationsSettings {...notifications} />
 
       case 'dashboard':
         return (
@@ -1115,12 +1248,120 @@ function AccountModal({
             updates={<DesktopUpdateSettings />}
             leading={<ChangelogRow />}
             onPrivacyClick={hasPrivacy ? () => selectSection('privacy') : null}
+            onLicensesClick={() => selectSection('licenses')}
           />
+        )
+
+      case 'licenses':
+        return (
+          <>
+            {/* Wider than a phone: the way back to À propos (a phone's is
+                its header's). */}
+            {isPhone ? null : (
+              <button
+                type="button"
+                className="-mt-1 inline-flex h-9 w-fit cursor-pointer items-center gap-[6px] rounded-full border-0 bg-transparent px-2 font-body text-[14px] font-medium text-text-60 hover:text-[var(--color-text)]"
+                onClick={() => selectSection('about')}
+              >
+                <Icon icon="ph:caret-left" className="size-4" aria-hidden="true" />
+                À propos
+              </button>
+            )}
+            <LicensesPage />
+          </>
         )
 
       default:
         return null
     }
+  }
+
+  if (isPhone) {
+    // The screens opened, bottom to top; the one shown: the top one, or
+    // while a swipe back is under way the one under it (-1: the list).
+    const screens = phoneStack.map((id) => sections.find((section) => section.id === id)).filter(Boolean)
+    const shownIndex = screens.length - 1 - (revealingList ? 1 : 0)
+    const shownSection = screens[shownIndex] ?? null
+    const listShown = !shownSection
+    const backLabel = shownIndex > 0 ? `Retour : ${screens[shownIndex - 1].label}` : 'Retour aux réglages'
+    const valueOf = (sectionId) => (sectionId === 'appearance' && typeof onThemeChange === 'function'
+      ? THEME_CHOICES.find((choice) => choice.id === theme)?.label ?? null
+      : null)
+    const groups = PHONE_GROUPS
+      .map((ids) => ids.map((id) => sections.find((section) => section.id === id)).filter(Boolean))
+      .filter((group) => group.length > 0)
+
+    return (
+      // The whole screen, as iOS's full-screen views: from the screen's top
+      // edge (below the status bar, its safe area) to its bottom one.
+      <div className="fixed inset-0 z-40" role="presentation">
+        <section
+          className="glass-solid glass--quiet modal-surface account-modal-card settings-screen-in flex h-full w-full flex-col overflow-hidden rounded-none border-0 [--modal-inset:14px] [--modal-inner-radius:20px] text-[var(--color-text)]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="account-modal-title"
+        >
+          {/* The list's header: its title. A section's: the way back to
+              the list (a round chevron, as iOS's), its name. */}
+          <div className="flex min-h-[38px] shrink-0 items-center gap-[10px] px-[14px] pb-[12px] pt-[calc(env(safe-area-inset-top,0px)+14px)]">
+            {listShown ? (
+              <h2 id="account-modal-title" className="m-0 flex-1 text-[26.4px] font-bold leading-[26.6px] text-[var(--color-text)]">
+                Réglages
+              </h2>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="material relative inline-flex size-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 p-0 text-text"
+                  aria-label={backLabel}
+                  onClick={phoneBack}
+                >
+                  <SmoothSurface />
+                  <Icon icon="ph:caret-left" className="size-[18px]" aria-hidden="true" />
+                </button>
+                <h2 id="account-modal-title" className="m-0 min-w-0 flex-1 truncate font-body text-[19px] font-semibold leading-[1.2] tracking-[-0.3125px] text-[var(--color-text)]">
+                  {shownSection.label}
+                </h2>
+              </>
+            )}
+            <CloseButton large label="Fermer les réglages" onClick={onClose} />
+          </div>
+
+          {/* The list stays mounted under a section, its scroll kept for the
+              way back. */}
+          <div
+            hidden={!listShown}
+            className={`flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto overscroll-contain px-[14px] pb-[calc(env(safe-area-inset-bottom,0px)+21px)] pt-1 [&>*]:shrink-0 ${phoneMotion === 'pop' ? 'settings-screen-pop' : ''}`}
+          >
+            {sections.some((section) => section.id === 'account') ? (
+              <ProfileRow photoSrc={profilePhotoSrc} displayInfo={displayInfo} onOpen={() => openPhoneSection('account')} />
+            ) : null}
+            {groups.map((group) => (
+              <SettingsGroup key={group[0].id}>
+                {group.map((section) => (
+                  <SectionRow key={section.id} section={section} value={valueOf(section.id)} onOpen={() => openPhoneSection(section.id)} />
+                ))}
+              </SettingsGroup>
+            ))}
+          </div>
+
+          {/* Each screen opened stays mounted under the one over it, as the
+              list: as it was on the way back. */}
+          {screens.map((section, index) => {
+            const motion = phoneMotion === 'push' && index === screens.length - 1 ? 'settings-screen-push' : phoneMotion === 'pop' ? 'settings-screen-pop' : ''
+            return (
+              <div
+                key={`${index}-${section.id}`}
+                hidden={index !== shownIndex}
+                className={`flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto overscroll-contain px-[14px] pb-[calc(env(safe-area-inset-bottom,0px)+21px)] pt-1 [&>*]:shrink-0 ${motion}`}
+              >
+                {renderSection(section.id)}
+              </div>
+            )
+          })}
+        </section>
+      </div>
+    )
   }
 
   return (
@@ -1154,8 +1395,8 @@ function AccountModal({
             aria-orientation="vertical"
             aria-label="Sections des réglages"
           >
-            {sections.map((section) => {
-              const isActive = section.id === activeSection.id
+            {navSections.map((section) => {
+              const isActive = section.id === (activeSection.parent ?? activeSection.id)
               return (
                 <button
                   key={section.id}
@@ -1189,13 +1430,13 @@ function AccountModal({
             key={activeSection.id}
             id="settings-panel"
             role="tabpanel"
-            aria-labelledby={`settings-tab-${activeSection.id}`}
+            aria-labelledby={`settings-tab-${activeSection.parent ?? activeSection.id}`}
             className="account-modal-layout-panel account-modal-layout-panel--compact flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto overscroll-contain pb-[21px] [&>*]:shrink-0 pl-[8px] pr-[21px] max-sm:px-[14px] max-sm:pt-1"
           >
             <h3 className="m-0 font-body text-[19px] font-semibold leading-[1.2] tracking-[-0.3125px] max-sm:hidden">
               {activeSection.label}
             </h3>
-            {renderSection()}
+            {renderSection(activeSection.id)}
           </div>
         </div>
       </section>

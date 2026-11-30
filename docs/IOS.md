@@ -531,17 +531,32 @@ saved login does for the app, tafac.fr in Safari and the desktop app.
   `docs/DESKTOP.md`); the iOS app doesn't open the desktop's sheet of saved
   passwords: the QuickType bar is where iOS offers them.
 
+## First launch
+
+The first time the app is opened, before anyone is signed in: a story of
+what Tafac does (a page per feature, the app's own cards over Tafac's
+renders), then, in a sheet, the university, the sign-in (the login page's
+own form) and the notifications. Once, in the iOS app only; an install
+from before it never sees it. Its frames, its motion, its states and how
+to see it in a browser: `docs/IOS-ONBOARDING.md`
+(`src/iosOnboarding.js`, `src/useIosOnboarding.js`,
+`src/components/IosOnboarding.jsx`).
+
 ## Notifications
 
-A notification when the student gets a new grade or a new mail, while the
-app is closed: a small plugin of the repository's
+A notification when the student gets a new grade, a new absence, a new
+mail or new Moodle work, or when a class of their next two weeks changes,
+while the app is closed: a small plugin of the repository's
 (`src-tauri/plugins/notifications`, Swift) for the system's side, the app's
 Rust for the rest (`src-tauri/src/ios_notifications.rs`,
 `src-tauri/src/notifications.rs`).
 
 - **Réglages › Notifications** (`src/components/NotificationsSettings.jsx`,
-  `src/iosNotifications.js`), in the iOS app only: « Nouvelles notes » and
-  « Nouveaux mails », each where the university has it. Switched on, the
+  `src/iosNotifications.js`), in the iOS app (and, simulated, in a
+  development build outside it): « Nouvelles notes », « Absences et
+  retards », « Emploi du temps », « Travaux Moodle », « Nouveaux mails »,
+  each where the university has it, under a lock screen showing what each
+  says. Switched on, the
   system's permission is asked (its sheet, once); refused, the choice stays
   off. The app keeps the choices and says what it can do through
   `POST /__ios/notifications`; the page only shows it.
@@ -555,21 +570,30 @@ Rust for the rest (`src-tauri/src/ios_notifications.rs`,
   off or in Low Power Mode, not once the app has been swiped away. So a
   notification may come late, never at the minute. Each wake-up asks for
   the next one.
-- **A check** asks the grades and the mail as the page would, through the
+- **A check** asks the report (its grades and its absences), the mail,
+  Moodle's upcoming work and the next 14 days of the timetable as the page
+  would, through the
   bridge, signed in again with the kept login when the CAS ended the
   session (`signin.rs`), and ends after 25 s whatever it got (iOS gives
-  about 30). What wasn't seen is posted.
+  about 30). What wasn't seen is posted. The timetable is the student's own
+  groups', as the page says them (`{ planningResources }`, from the group
+  picked in Réglages › Planning); a class moved, in another room,
+  cancelled, or added on a day already looked at is a change.
 - **Seen**: what a check found, and what the page was answered while the
   app was on screen (the page's own grades and inbox, not another folder,
-  a search or another semester). A wake-up starts the page too, in the
+  a search or another semester; Moodle's cards; the planning's week of the
+  student's groups, not a room's or a teacher's). A wake-up starts the page too, in the
   background: its answers then don't count, or the check would find
   nothing new. A choice switched on starts from what there is: nothing
   given before is told.
 - **What is said**, short and in French: « Nouvelle note en R5.07 », the
   evaluation's name under it, never the grade (it would show on the lock
-  screen); a mail, its sender and its subject. More than three at once:
-  one notification that counts them. Pressed, it opens « Mes notes » or the
-  Messagerie, as its tab would.
+  screen); an absence, its subject and when; a mail, its sender and its
+  subject; a Moodle work, its course, its name and when it's due; a change,
+  the class and what changed (« Cours déplacé : R5.07 »). More than three
+  of a kind at once: one notification that counts them. Pressed, it opens
+  its page (« Mes notes », « Assiduité », the Messagerie, « Moodle », the
+  planning: `tafac:open-page`), in the tab bar or not.
 - **Double authentication**: an account that signs in with a one-time code
   has no login kept, and only the student can sign in again, so it can't
   be checked. `signin.rs` marks a session made with a code (a file of the

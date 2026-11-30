@@ -23,7 +23,8 @@ import { appendPreviewToken, findProfilePhotoCandidate } from './profilePhoto'
 import { DEMO_CREDENTIALS, DEMO_SESSION_MODE, DEMO_SIGNATURE_LOGIN } from './demoAccount'
 import { onDemoSessionChange, readDemoSession } from './demoSession'
 import { isDesktopApp, isIosApp, isMacDesktopApp, isMicaDesktopApp, isNativeApp } from './desktopApp'
-import { hasIosNotifications } from './iosNotifications'
+import { hasIosNotifications, isSimulatedNotifications, tellIosPlanningGroups } from './iosNotifications'
+import { useIosOnboarding } from './useIosOnboarding'
 import { showIosPage } from './iosEnter'
 import { syncWindowTheme } from './desktopWindowTheme'
 import { syncIosAppearance } from './iosApp'
@@ -82,7 +83,7 @@ import MoodlePage from './components/MoodlePage'
 import { getHomeWidgets } from './dashboardWidgets'
 import { bindHistorySession, readHistoryNav, writeHistoryNav } from './appHistory'
 import { forgetShapes } from 'skullet'
-import { clearNextClassCache } from './upcomingClasses'
+import { clearNextClassCache, planningResources } from './upcomingClasses'
 import { clearMailReadCache } from './mailReadCache'
 import { clearMailSignatures } from './mailSignatureStore'
 import { clearMailSends, flushMailSends, takeBackMailSends } from './useMailSend'
@@ -2479,6 +2480,58 @@ function App() {
   const hasAssiduityPage = tabBarShortcuts.some((item) => item.page === 'assiduity')
   const hasMoodleTab = tabBarShortcuts.some((item) => item.id === 'moodle')
 
+  // iOS app: a notification pressed opens its page (the plugin's
+  // `tafac:open-page`, src-tauri/plugins/notifications), where the
+  // university has it; not only the tab bar's.
+  const notificationPages = useMemo(() => ({
+    grades: hasGradesPage,
+    assiduity: hasAssiduityPage,
+    mail: hasMailPage,
+    moodle: hasMoodlePage,
+    planning: hasPlanningPage,
+  }), [hasGradesPage, hasAssiduityPage, hasMailPage, hasMoodlePage, hasPlanningPage])
+  useEffect(() => {
+    const handleOpenPage = (event) => {
+      const page = event.detail?.id
+      if (notificationPages[page]) handleNavigatePage(page, 'notification')
+    }
+    window.addEventListener('tafac:open-page', handleOpenPage)
+    return () => window.removeEventListener('tafac:open-page', handleOpenPage)
+  }, [notificationPages, handleNavigatePage])
+
+  // iOS app: the notifications this student can have (Réglages ›
+  // Notifications, and the first launch's last step), where the university
+  // has their page.
+  const notificationKinds = useMemo(() => (
+    hasIosNotifications() && sessionState.authenticated && (hasGradesPage || universityConfig.features?.mail || hasPlanningPage)
+      ? {
+        grades: hasGradesPage,
+        absences: hasAssiduityPage,
+        mail: Boolean(universityConfig.features?.mail),
+        moodle: Boolean(universityConfig.features?.moodleDeadlines),
+        planning: hasPlanningPage,
+        demo: isDemoAccount,
+      }
+      : null
+  ), [sessionState.authenticated, hasGradesPage, hasAssiduityPage, hasPlanningPage, isDemoAccount])
+
+  // iOS app: the first launch (docs/IOS-ONBOARDING.md), before anything
+  // else of the page: the story, the university, the sign-in, the
+  // notifications. The demo account has no notifications (but in
+  // development's simulation, which is there to try them).
+  const iosOnboarding = useIosOnboarding({
+    checked: hasCheckedInitialSession,
+    authenticated: sessionState.authenticated,
+    skipNotifications: isDemoAccount && !isSimulatedNotifications(),
+  })
+
+  // iOS app: the student's groups, for the notifications' timetable look
+  // (src/iosNotifications.js), as the planning asks for them.
+  const planningGroupsKey = sessionState.authenticated && hasPlanningPage ? JSON.stringify(planningResources(selectedTp)) : null
+  useEffect(() => {
+    if (planningGroupsKey) tellIosPlanningGroups(JSON.parse(planningGroupsKey))
+  }, [planningGroupsKey])
+
   // `persist` false: live under the pointer, stored on release.
   const handleSidebarCompactChange = useCallback((compact, { persist = true } = {}) => {
     setSidebarCompact(compact)
@@ -3042,7 +3095,9 @@ function App() {
     keepMailFor(sessionState.user)
   }
 
-  const shouldHoldInitialRender = !hasCheckedInitialSession && sessionState.checking
+  // The iOS app's first launch: its screens come with a chunk of their own,
+  // waited for as the first session check is.
+  const shouldHoldInitialRender = (!hasCheckedInitialSession && sessionState.checking) || iosOnboarding.holding
   // The iOS app: its first view is there, the splash fades out over it
   // (src/iosEnter.js).
   useEffect(() => {
@@ -3124,14 +3179,16 @@ function App() {
         onCancelOtp: handleCancelOtp,
         onSubmit: handleLogin,
       }
-  const loginPage = (
-    <LoginPage
-      credentials={credentials}
-      {...loginCode}
-      onCredentialsChange={(field, value) => setCredentials((current) => ({ ...current, [field]: value }))}
-      onDemoLogin={() => void handleDemoLogin()}
-    />
-  )
+  // What the sign-in takes: the login page's, and the iOS app's first
+  // launch's (its sign-in step is the same form).
+  const login = {
+    credentials,
+    ...loginCode,
+    onCredentialsChange: (field, value) => setCredentials((current) => ({ ...current, [field]: value })),
+    onDemoLogin: () => void handleDemoLogin(),
+  }
+  const loginPage = <LoginPage {...login} />
+  const IosOnboarding = iosOnboarding.Screens
 
   return (
     // viewport-fit=cover (index.html): the page runs under the notch and the
@@ -3145,6 +3202,17 @@ function App() {
         loginPage
       ) : shouldHoldInitialRender ? (
         <div className="flex-1 min-h-0 bg-bg" aria-hidden="true" />
+      ) : iosOnboarding.step && IosOnboarding ? (
+        // The iOS app's first launch, in the page's place while it lasts:
+        // the app's own first set-up (the group to pick) comes after it.
+        <IosOnboarding
+          step={iosOnboarding.step}
+          login={login}
+          notifications={notificationKinds}
+          preview={iosOnboarding.preview}
+          onLeaveStory={iosOnboarding.leaveStory}
+          onFinish={iosOnboarding.finish}
+        />
       ) : isProfileSwitching ? (
         <div className="flex-1 min-h-0 bg-bg flex items-center justify-center p-8">
           {simpleLoadingDots}
@@ -3405,9 +3473,7 @@ function App() {
         anonymousAnalytics={anonymousAnalytics}
         onAnonymousAnalyticsChange={isAnalyticsAvailable ? handleAnonymousAnalyticsChange : null}
         mailSignature={hasMailPage && sessionState.authenticated ? { auto: mailSenderName ? mailSender.signature : null } : null}
-        notifications={hasIosNotifications() && sessionState.authenticated && (hasGradesPage || universityConfig.features?.mail)
-          ? { grades: hasGradesPage, mail: Boolean(universityConfig.features?.mail), demo: isDemoAccount }
-          : null}
+        notifications={notificationKinds}
       />
       <WelcomeFromLent
         visible={welcomeFromLentOpen}
