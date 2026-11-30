@@ -6,7 +6,7 @@ La messagerie n'est pas exposée : un mail reçu pourrait manipuler l'agent (lui
 
 ## Installation, depuis Tafac
 
-**Réglages › Agents IA** donne tout : les données à partager (une case par groupe, seulement ceux que l'étudiant a) et les commandes à copier, pour l'instance ouverte et le système choisi (macOS/Linux, ou Windows dans PowerShell). L'onglet n'est pas dans l'app iOS ni pour le compte de démonstration.
+**Réglages › Agents IA** donne tout : les données à partager (une case par groupe, seulement ceux que l'étudiant a) et les commandes à copier, pour l'instance ouverte et le système choisi (macOS/Linux, ou Windows dans PowerShell). L'onglet est caché tant que **Réglages › À propos › Paramètres avancés** n'est pas activé (gardé sur l'appareil), et il n'est pas dans l'app iOS ni pour le compte de démonstration.
 
 1. **Installer ou mettre à jour** (Node.js 20 ou plus) :
 

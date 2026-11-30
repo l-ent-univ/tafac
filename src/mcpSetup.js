@@ -94,3 +94,24 @@ export function writeMcpGroups(groups, storage = globalThis.localStorage) {
     // Storage blocked: the pick lasts while the page is open.
   }
 }
+
+// Réglages › À propos › « Paramètres avancés »: shows the Agents IA tab.
+// Off unless turned on, kept on this device.
+export const ADVANCED_SETTINGS_KEY = 'l-ent:advanced-settings'
+
+export function readAdvancedSettings(storage = globalThis.localStorage) {
+  try {
+    return storage?.getItem(ADVANCED_SETTINGS_KEY) === 'on'
+  } catch {
+    return false
+  }
+}
+
+export function writeAdvancedSettings(on, storage = globalThis.localStorage) {
+  try {
+    if (on) storage?.setItem(ADVANCED_SETTINGS_KEY, 'on')
+    else storage?.removeItem(ADVANCED_SETTINGS_KEY)
+  } catch {
+    // Storage blocked: the choice lasts while the page is open.
+  }
+}

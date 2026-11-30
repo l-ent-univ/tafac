@@ -30,7 +30,7 @@ Tafac est un **projet étudiant libre, indépendant et non officiel**, sans affi
 | **Simulateur** | Modification de notes et ajout d’évaluations fictives pour estimer leur effet sur les moyennes et la validation des UE (Pour B.U.T uniquement). La simulation reste dans l’interface et ne modifie pas ScoDoc. |
 | **Compte** | Réglage du groupe TD/TP, quels widgets à afficher, changement du thème clair/sombre/automatique, fond personnalisé, couleurs et certificat de scolarité lorsque l’intégration est disponible. |
 | **Application installable** | PWA avec installation sur l’écran d’accueil et proposition des mises à jour. Les services universitaires nécessitent une connexion réseau. |
-| **Agents IA (MCP)** | Serveur MCP local qui donne à un agent (Claude, Cursor…) un accès en lecture à son propre compte : planning, notes, absences, Moodle, documents (pas la messagerie). Installation depuis Réglages › Agents IA. Voir [`docs/MCP.md`](docs/MCP.md). |
+| **Agents IA (MCP)** | Serveur MCP local qui donne à un agent (Claude, Cursor…) un accès en lecture à son propre compte : planning, notes, absences, Moodle, documents (pas la messagerie). Installation depuis Réglages › Agents IA (après Réglages › À propos › Paramètres avancés). Voir [`docs/MCP.md`](docs/MCP.md). |
 
 Les moyennes recalculées et les simulations sont indicatives : les résultats publiés par l’établissement restent la référence. La page de notes est conçue pour les relevés **BUT** de ScoDoc ; elle ne prend pas en charge tous les formats de cursus.
 

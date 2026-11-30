@@ -16,6 +16,7 @@ import CloseButton from './CloseButton'
 import Switch from './Switch'
 import MailSignatureSettings from './MailSignatureSettings'
 import McpSettings from './McpSettings'
+import { readAdvancedSettings, writeAdvancedSettings } from '../mcpSetup'
 import HomeLayoutSetting from './HomeLayoutSetting'
 import SegmentedControl from './SegmentedControl'
 import { r } from '../register.js'
@@ -781,6 +782,8 @@ function AccountModal({
   mcp = null,
 }) {
   const [activeSectionId, setActiveSectionId] = useState(initialSectionId ?? 'account')
+  // À propos › « Paramètres avancés »: the Agents IA tab, hidden until on.
+  const [advancedSettings, setAdvancedSettings] = useState(readAdvancedSettings)
   const tabRefs = useRef({})
   // On opening, the section asked for (set while rendering, not after: no
   // frame on the previous one).
@@ -846,7 +849,7 @@ function AccountModal({
     canToggleWidgets ? { id: 'dashboard', label: 'Accueil', icon: 'ph:layout', iconActive: 'ph:layout-fill' } : null,
     hasAppearance ? { id: 'appearance', label: 'Apparence', icon: 'ph:image', iconActive: 'ph:image-fill' } : null,
     hasPrivacy ? { id: 'privacy', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
-    mcp ? { id: 'mcp', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' } : null,
+    mcp && advancedSettings ? { id: 'mcp', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' } : null,
     { id: 'about', label: 'À propos', icon: 'ph:info', iconActive: 'ph:info-fill' },
   ].filter(Boolean)
   const activeSection = sections.find((section) => section.id === activeSectionId) ?? sections[0]
@@ -1104,6 +1107,20 @@ function AccountModal({
           <AboutPage
             updates={<DesktopUpdateSettings />}
             leading={<ChangelogRow />}
+            advanced={mcp ? (
+              <SettingsGroup>
+                <SwitchRow
+                  icon="ph:wrench"
+                  label="Paramètres avancés"
+                  description="Affiche l’onglet Agents IA"
+                  checked={advancedSettings}
+                  onChange={(on) => {
+                    setAdvancedSettings(on)
+                    writeAdvancedSettings(on)
+                  }}
+                />
+              </SettingsGroup>
+            ) : null}
             onPrivacyClick={hasPrivacy ? () => selectSection('privacy') : null}
           />
         )
