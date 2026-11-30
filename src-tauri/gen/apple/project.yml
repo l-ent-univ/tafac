@@ -52,11 +52,6 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UISupportedInterfaceOrientations~ipad:
-          - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationPortraitUpsideDown
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
         # French: what iOS adds itself (the keyboard's bar, the text menu,
         # the browser sheet's buttons) follows the app's language.
         CFBundleDevelopmentRegion: fr
@@ -84,6 +79,8 @@ targets:
         RUST_LOG: info
     settings:
       base:
+        # iPhone only: no iPad version on the App Store.
+        TARGETED_DEVICE_FAMILY: "1"
         ENABLE_BITCODE: false
         ARCHS: [arm64]
         VALID_ARCHS: arm64 
@@ -149,7 +146,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: fr.tafac.ios.widget
         DEVELOPMENT_TEAM: P8XRQT7Z4K
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: true
         ENABLE_BITCODE: false
         # As the app: Apple silicon only.

@@ -83,6 +83,7 @@
 		5E2CF90403B1C15033BA61CF /* SNPro-600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SNPro-600.ttf"; sourceTree = "<group>"; };
 		5F413036D293654B021A4755 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		60F23CF1499D056DD68B69A5 /* jar.rs */ = {isa = PBXFileReference; path = jar.rs; sourceTree = "<group>"; };
+		627BF3A2D014E6A043C53981 /* notifications.rs */ = {isa = PBXFileReference; path = notifications.rs; sourceTree = "<group>"; };
 		64A2E9A2689A0B949C1D0665 /* assets.rs */ = {isa = PBXFileReference; path = assets.rs; sourceTree = "<group>"; };
 		694801C7D9F2EA759C24E7A0 /* moodle_style.rs */ = {isa = PBXFileReference; path = moodle_style.rs; sourceTree = "<group>"; };
 		6BE42ED4155F809AD1F5989C /* app.rs */ = {isa = PBXFileReference; path = app.rs; sourceTree = "<group>"; };
@@ -100,9 +101,11 @@
 		9933E35B87AB59FC1047A4CE /* ios_chrome.rs */ = {isa = PBXFileReference; path = ios_chrome.rs; sourceTree = "<group>"; };
 		9D7C392C1AE8D3B9B4D2FBFE /* tafac-desktop_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "tafac-desktop_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		9E261BF4FBD3FEA1FA581CCF /* Sample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sample.swift; sourceTree = "<group>"; };
+		A1C1BDED955D0C140988B159 /* quick_actions.rs */ = {isa = PBXFileReference; path = quick_actions.rs; sourceTree = "<group>"; };
 		A56C9D0EC200B4E5051E24CB /* passwords.rs */ = {isa = PBXFileReference; path = passwords.rs; sourceTree = "<group>"; };
 		A5E1513C0D7004919B965AD5 /* ios_windows.rs */ = {isa = PBXFileReference; path = ios_windows.rs; sourceTree = "<group>"; };
 		AD455F5958EE5428D3C45C3E /* ios_widget.rs */ = {isa = PBXFileReference; path = ios_widget.rs; sourceTree = "<group>"; };
+		AE238317E84F384FC7CF2B52 /* ios_quick_actions.rs */ = {isa = PBXFileReference; path = ios_quick_actions.rs; sourceTree = "<group>"; };
 		AE23E54D2BB998DF0FC7E4DE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BD5C7252C7D2D5BAEBA8816C /* SNPro-700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SNPro-700.ttf"; sourceTree = "<group>"; };
 		C15C1209195246E37F40A8F6 /* signin.rs */ = {isa = PBXFileReference; path = signin.rs; sourceTree = "<group>"; };
@@ -118,6 +121,7 @@
 		E52EE9D08ACC57D46F91C891 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		E733DE340264AB07B8F2CC75 /* bridge.rs */ = {isa = PBXFileReference; path = bridge.rs; sourceTree = "<group>"; };
 		EA1AADE522532B58D8949C1B /* window.rs */ = {isa = PBXFileReference; path = window.rs; sourceTree = "<group>"; };
+		EEE1209FD30FED80F28675F6 /* ios_notifications.rs */ = {isa = PBXFileReference; path = ios_notifications.rs; sourceTree = "<group>"; };
 		F43DA4DA5FB785E356F69352 /* NextClassesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextClassesWidget.swift; sourceTree = "<group>"; };
 		F4F5EE62A72673201615FD36 /* moodle_native_windows.rs */ = {isa = PBXFileReference; path = moodle_native_windows.rs; sourceTree = "<group>"; };
 		FC462FE777777C8AC2E17CB4 /* ios.rs */ = {isa = PBXFileReference; path = ios.rs; sourceTree = "<group>"; };
@@ -236,6 +240,8 @@
 				6CDFCC5B434924B392463EB1 /* head_start.rs */,
 				9933E35B87AB59FC1047A4CE /* ios_chrome.rs */,
 				D72C2740532B97ACD486A9FD /* ios_downloads.rs */,
+				EEE1209FD30FED80F28675F6 /* ios_notifications.rs */,
+				AE238317E84F384FC7CF2B52 /* ios_quick_actions.rs */,
 				AD455F5958EE5428D3C45C3E /* ios_widget.rs */,
 				A5E1513C0D7004919B965AD5 /* ios_windows.rs */,
 				FC462FE777777C8AC2E17CB4 /* ios.rs */,
@@ -252,7 +258,9 @@
 				C97158B6C7849F7C3566F759 /* moodle_style.js */,
 				694801C7D9F2EA759C24E7A0 /* moodle_style.rs */,
 				708C957F345AA8B369E2A5E5 /* moodle.rs */,
+				627BF3A2D014E6A043C53981 /* notifications.rs */,
 				A56C9D0EC200B4E5051E24CB /* passwords.rs */,
+				A1C1BDED955D0C140988B159 /* quick_actions.rs */,
 				CF2EBDC95A82F99DDC1B0CAC /* remote_settings.rs */,
 				D37D72EF1075CE66754B321F /* secret.rs */,
 				C15C1209195246E37F40A8F6 /* signin.rs */,
@@ -290,14 +298,14 @@
 			path = "tafac-desktop";
 			sourceTree = "<group>";
 		};
-		"TEMP_77B1890E-A393-4FC0-A745-A08029F51886" /* x86_64 */ = {
+		"TEMP_9E08DC91-47F3-4EEC-A237-973EBCE858C0" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
 			sourceTree = "<group>";
 		};
-		"TEMP_D3166D26-BA74-4298-9204-6890E2E3FAB6" /* arm64 */ = {
+		"TEMP_A7E45C23-E09F-444D-AF5D-C2A6CD73842F" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
@@ -507,7 +515,7 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = debug;
 		};
@@ -593,7 +601,7 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = release;
 		};
@@ -607,7 +615,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "tafac-desktop_iOS/tafac-desktop_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = "P8XRQT7Z4K";
+				DEVELOPMENT_TEAM = P8XRQT7Z4K;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -622,9 +630,9 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = fr.tafac.ios;
-				PRODUCT_NAME = "Tafac";
+				PRODUCT_NAME = Tafac;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				VALID_ARCHS = arm64;
 			};
 			name = release;
@@ -695,7 +703,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "tafac-desktop_iOS/tafac-desktop_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = "P8XRQT7Z4K";
+				DEVELOPMENT_TEAM = P8XRQT7Z4K;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -710,9 +718,9 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = fr.tafac.ios;
-				PRODUCT_NAME = "Tafac";
+				PRODUCT_NAME = Tafac;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				VALID_ARCHS = arm64;
 			};
 			name = debug;

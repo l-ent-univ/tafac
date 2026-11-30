@@ -769,6 +769,10 @@ there gets it once Apple has processed it (some minutes), with no review.
   the anonymous statistics, and the system APIs the app's binary uses that
   need a reason). `project.yml` is the project's source: after a
   change there, `xcodegen generate` in that folder.
+- **iPhone only** (`TARGETED_DEVICE_FAMILY: "1"`, the app and the widget):
+  no iPad version on the App Store, so no iPad screenshots. An iPad can
+  still run it at an iPhone's size, where it reads as a phone; the code's
+  tablet paths stay for the web app's layout.
 - **In App Store Connect, by hand, once**: the app (`fr.tafac.ios`), the
   internal testers' group, and the App Privacy answers, which must say the
   same as the manifest (usage data, not linked to the student, no
