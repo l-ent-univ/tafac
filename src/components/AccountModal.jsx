@@ -9,7 +9,7 @@ import { usePlanningExport } from '../usePlanningExport'
 import { AboutPage } from './AboutModal'
 import DesktopUpdateSettings from './DesktopUpdateSettings'
 import NotificationsSettings from './NotificationsSettings'
-import SettingsGroup, { RowText } from './SettingsGroup'
+import SettingsGroup, { RowText, SwitchRow } from './SettingsGroup'
 import { CARD_CLASSES, MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { PrivacyContent } from './PrivacyModal'
 import Dropdown from './Dropdown'
@@ -19,6 +19,8 @@ import SmoothSurface from './SmoothSurface'
 import Switch from './Switch'
 import MailSignatureSettings from './MailSignatureSettings'
 import LicensesPage from './LicensesPage'
+import McpSettings from './McpSettings'
+import { readAdvancedSettings, writeAdvancedSettings } from '../mcpSetup'
 import HomeLayoutSetting from './HomeLayoutSetting'
 import SegmentedControl from './SegmentedControl'
 import { r } from '../register.js'
@@ -59,16 +61,6 @@ function AccountModalLoadingDots({ label }) {
 }
 
 const SETTING_BUTTON_CLASSES = `inline-flex h-9 items-center justify-center gap-[6px] rounded-full border-0 ${MUTED_FILL_CLASSES} px-3 font-body text-[14px] font-medium text-[var(--color-text)] transition-colors duration-[120ms] ease-in-out hover:bg-[#edebe5] cursor-pointer disabled:cursor-wait disabled:opacity-60 dark:hover:bg-[var(--color-bg-subtle)]`
-
-// A row whose whole surface toggles the switch.
-function SwitchRow({ icon, label, description, checked, onChange }) {
-  return (
-    <label className={`${ROW_CLASSES} cursor-pointer`}>
-      <RowText icon={icon} label={label} description={description} />
-      <Switch checked={checked} onChange={onChange} />
-    </label>
-  )
-}
 
 // « Prochain cours » in the sidebar (SidebarNextClass), on or off: the same
 // choice as its right-click « Masquer ».
@@ -760,7 +752,7 @@ function usePhoneSettings() {
 const PHONE_GROUPS = [
   ['planning', 'mail', 'notifications'],
   ['dashboard', 'appearance'],
-  ['privacy', 'about'],
+  ['privacy', 'mcp', 'about'],
 ]
 
 // The list's first row: the student, opening « Compte ».
@@ -862,8 +854,13 @@ function AccountModal({
   // Notifications, in the iOS app (and in development, simulated; null
   // elsewhere); each kind, whether the university has it.
   notifications = null,
+  // Réglages › Agents IA: what the student has for McpSettings (null: no
+  // such tab, the iOS app, the demo account).
+  mcp = null,
 }) {
   const [activeSectionId, setActiveSectionId] = useState(initialSectionId ?? 'account')
+  // À propos › « Paramètres avancés »: the Agents IA tab, hidden until on.
+  const [advancedSettings, setAdvancedSettings] = useState(readAdvancedSettings)
   const tabRefs = useRef({})
   // On opening, the section asked for (set while rendering, not after: no
   // frame on the previous one).
@@ -981,6 +978,7 @@ function AccountModal({
     canToggleWidgets ? { id: 'dashboard', label: 'Accueil', icon: 'ph:layout', iconActive: 'ph:layout-fill' } : null,
     hasAppearance ? { id: 'appearance', label: 'Apparence', icon: 'ph:image', iconActive: 'ph:image-fill' } : null,
     hasPrivacy ? { id: 'privacy', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
+    mcp && advancedSettings ? { id: 'mcp', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' } : null,
     { id: 'about', label: 'À propos', icon: 'ph:info', iconActive: 'ph:info-fill' },
     // Opened from À propos, not listed on its own.
     { id: 'licenses', label: 'Licences open source', parent: 'about' },
@@ -1242,11 +1240,27 @@ function AccountModal({
           />
         )
 
+      case 'mcp':
+        return <McpSettings has={mcp} />
+
       case 'about':
         return (
           <AboutPage
             updates={<DesktopUpdateSettings />}
             leading={<ChangelogRow />}
+            advanced={mcp ? (
+              <SettingsGroup>
+                <SwitchRow
+                  icon="ph:wrench"
+                  label="Paramètres avancés"
+                  checked={advancedSettings}
+                  onChange={(on) => {
+                    setAdvancedSettings(on)
+                    writeAdvancedSettings(on)
+                  }}
+                />
+              </SettingsGroup>
+            ) : null}
             onPrivacyClick={hasPrivacy ? () => selectSection('privacy') : null}
             onLicensesClick={() => selectSection('licenses')}
           />

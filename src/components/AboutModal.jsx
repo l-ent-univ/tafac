@@ -261,7 +261,8 @@ function DemoButton({ label, onClick, className = '' }) {
 // `updates`: the desktop app's « Mises à jour » (DesktopUpdateSettings),
 // right under the hero. `onLicensesClick`: Réglages' « Licences open
 // source » (LicensesPage), under the source code.
-export function AboutPage({ updates = null, leading = null, onPrivacyClick = null, onLicensesClick = null, demoLinkLabel = '', onDemoLinkClick = null }) {
+// `advanced`: Réglages' « Paramètres avancés », under the people.
+export function AboutPage({ updates = null, leading = null, advanced = null, onPrivacyClick = null, onLicensesClick = null, demoLinkLabel = '', onDemoLinkClick = null }) {
   const shouldShowDemoLink = typeof onDemoLinkClick === 'function' && demoLinkLabel.trim()
   const repoSlug = readRepoSlug(about.repoUrl)
   const hasLinks = Boolean(leading || about.repoUrl || papillonUrl || about.contactEmail || onLicensesClick)
@@ -313,6 +314,7 @@ export function AboutPage({ updates = null, leading = null, onPrivacyClick = nul
     <div className="flex min-w-0 flex-col gap-[18px]">
       <AboutData onPrivacyClick={onPrivacyClick} />
       <AboutPeople />
+      {advanced}
       {about.authorLine ? (
         <p className="m-0 px-1 font-body text-[13px] font-medium text-text-50">
           {about.authorUrl ? (

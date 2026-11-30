@@ -1,5 +1,5 @@
 import { execSync, spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -212,9 +212,32 @@ const legacyFontFilesPlugin = {
   },
 }
 
+// Tafac's MCP server in one file (scripts/build-mcp.mjs, run before the
+// build): served at /tafac-mcp.mjs, and its sha256 given to the page, which
+// Réglages › Agents IA checks the download against. A development server
+// has neither (no check: it serves no such file).
+const MCP_BUNDLE = fileURLToPath(new URL('./node_modules/.cache/tafac-mcp/tafac-mcp.mjs', import.meta.url))
+
+const mcpBundle = (() => {
+  try {
+    return readFileSync(MCP_BUNDLE)
+  } catch {
+    return null
+  }
+})()
+const mcpSha256 = mcpBundle ? createHash('sha256').update(mcpBundle).digest('hex') : null
+
+const mcpBundlePlugin = {
+  name: 'tafac-mcp',
+  apply: 'build',
+  generateBundle() {
+    if (mcpBundle) this.emitFile({ type: 'asset', fileName: 'tafac-mcp.mjs', source: mcpBundle })
+  },
+}
+
 // `isSsrBuild`: the landing page's build-time render (scripts/prerender-landing.mjs),
 // which needs no service worker.
-export default defineConfig(({ isSsrBuild }) => ({
+export default defineConfig(({ command, isSsrBuild }) => ({
   resolve: {
     alias: {
       // The config of the university the page runs for, filled at boot
@@ -224,12 +247,14 @@ export default defineConfig(({ isSsrBuild }) => ({
   },
   define: {
     __BUILD_HASH__: JSON.stringify(gitHash),
+    __TAFAC_MCP_SHA256__: JSON.stringify(command === 'build' ? mcpSha256 : null),
   },
   plugins: [
     tailwindcss(),
     react(),
     entDevAuthPlugin,
     isSsrBuild ? null : legacyFontFilesPlugin,
+    isSsrBuild ? null : mcpBundlePlugin,
     isSsrBuild ? null : VitePWA({
       registerType: 'prompt',
       includeAssets: ['icon.png', 'apple-touch-icon.png'],

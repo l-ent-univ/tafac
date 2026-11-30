@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node --disable-warning=ExperimentalWarning scripts/prerender-landing.mjs",
+    "build": "node scripts/build-mcp.mjs && vite build && node --disable-warning=ExperimentalWarning scripts/prerender-landing.mjs",
     "build:all": "npm run build",
     "lint": "eslint .",
     "icons": "node scripts/build-icon-bundle.mjs",

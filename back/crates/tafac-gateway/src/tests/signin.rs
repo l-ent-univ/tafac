@@ -1,12 +1,13 @@
 // POST /__ent_auth/login and /logout on the made-up campus: the session
 // made by tonAPI's sign-in and written here, what the CAS refuses, what
 // waits, the one-time code the CAS asks some students for, what is Node's,
-// and the session ended.
+// the session ended, and a session signed in to read only.
 
-use http::header::{CONTENT_TYPE, RETRY_AFTER};
+use http::header::{CONTENT_TYPE, RETRY_AFTER, SET_COOKIE};
 use http::HeaderMap;
 
-use super::{ask, asked, body_of, cookie_set, never, Node, ACCOUNT, LOGIN, LOGOUT, POST, SESSION};
+use super::{ask, asked, body_of, cookie_set, never, Node, ACCOUNT, GET, LOGIN, LOGOUT, NO_HEADERS, POST, SESSION};
+use crate::session::cookie::Scope;
 use crate::testing::*;
 use crate::{Gateway, ANSWERED_BY, UNIVERSITY_HEADER};
 
@@ -430,4 +431,110 @@ fn a_sign_out_without_a_session_held_here_is_answered_as_nodes() {
     // The session without its ticket ended with it.
     assert!(gateway.memory.ended(&crate::session::cookie::Codec::new(SECRET).read(&without_ticket, crate::gateway::now_ms()).unwrap().id).is_some());
     assert!(campus.seen.lock().unwrap().is_empty());
+}
+
+// Tafac's MCP server signs in from a terminal for a session that reads
+// only (`scope: "read"`): its cookie, which an agent may read where it
+// lies, gets the student's own data and the sign-out, nothing else. What
+// it may not ask is refused before anything is asked, and the session goes
+// on.
+#[test]
+fn a_session_signed_in_to_read_only_reads_and_nothing_more() {
+    let campus = campus();
+    let gateway = campus.gateway();
+    let node = Node::default();
+    let response = sign_in(&gateway, &node, &login_with(STUDENT, serde_json::json!({ "scope": "read" }))).unwrap();
+    assert_eq!(response.status(), 200);
+    // Said in the answer: the client knows this server holds it to that.
+    assert_eq!(body_of(&response), serde_json::json!({ "authenticated": true, "user": "jdoe", "sessionMode": null, "university": UNIVERSITY, "scope": "read" }));
+    let cookie = cookie_set(&response).unwrap();
+    assert_eq!(gateway.signed_in(Some(&cookie)).unwrap().session.scope, Some(Scope::Read));
+
+    // What reads.
+    assert_eq!(ask(&gateway, SESSION, &cookie).unwrap()["user"], "jdoe");
+    assert_eq!(ask(&gateway, "/__ent_auth/grades", &cookie).unwrap()["authenticated"], true);
+    assert!(ask(&gateway, "/__ent_auth/timetable?from=2026-11-23&to=2026-11-29", &cookie).unwrap()["data"].is_array());
+
+    // What doesn't: the mail, the launch relay and what it opens, Tafac's
+    // icons, the portal's pages, a path that is no route.
+    let asked_before = campus.paths().len();
+    let icons_body = br#"{"apps":[]}"#;
+    for (method, target, body) in [
+        (&GET, "/__ent_auth/mail/recent", &[][..]),
+        (&POST, "/__ent_auth/mail/send", br#"{"to":"someone@exemple.test"}"#),
+        (&GET, "/__ent_auth/launch?target=https%3A%2F%2Fmoodle.exemple.test%2F", &[]),
+        (&GET, "/__ent_auth/launch-preview?target=https%3A%2F%2Fmoodle.exemple.test%2F", &[]),
+        (&GET, "/__ent_auth/moodle/view", &[]),
+        (&POST, "/__ent_auth/app-icons", icons_body),
+        (&GET, "/__ent_proxy/f/welcome", &[]),
+        (&GET, "/__ent_auth/something-new", &[]),
+    ] {
+        let response = block_on(gateway.answer(&asked(method, target, &json_headers(), body), || Some(cookie.clone()), never)).unwrap();
+        assert_eq!((response.status().as_u16(), body_of(&response)), (403, serde_json::json!({ "error": "read_only_session" })), "{method} {target}");
+        assert_eq!(response.headers()[ANSWERED_BY], "tonapi");
+        assert!(response.headers().get(SET_COOKIE).is_none() && response.headers().get("x-tafac-session").is_none(), "{target}");
+    }
+    // The mail as tafac.fr's server asks it, its body streamed: the same.
+    let send = asked(&POST, "/__ent_auth/mail/send", &NO_HEADERS, &[]);
+    let streamed = block_on(gateway.mail(&send, crate::MailBody::Whole(Vec::new()), || Some(cookie.clone()), never));
+    assert_eq!(streamed.status(), 403);
+    // The university was asked nothing for them, and the session goes on.
+    assert_eq!(campus.paths().len(), asked_before);
+    assert_eq!(ask(&gateway, ACCOUNT, &cookie).unwrap()["account"]["email"], "jeanne.doe@exemple.test");
+
+    // The sign-out is its own.
+    let out = sign_out(&gateway, &node, &cookie).unwrap();
+    assert_eq!((out.status().as_u16(), cookie_set(&out).as_deref()), (200, Some("cleared")));
+    assert!(gateway.signed_in(Some(&cookie)).is_none());
+}
+
+// With a second factor, the code's request says the scope as the first did.
+#[test]
+fn a_read_only_session_through_a_second_factor_is_read_only_too() {
+    let campus = campus();
+    let gateway = campus.gateway();
+    let node = Node::default();
+    let with_code = login_with(STUDENT_WITH_CODE, serde_json::json!({ "otp": CODE, "scope": "read" }));
+    let response = sign_in(&gateway, &node, &with_code).unwrap();
+    assert_eq!((response.status().as_u16(), &body_of(&response)["scope"]), (200, &serde_json::json!("read")));
+    let cookie = cookie_set(&response).unwrap();
+    let refused = block_on(gateway.answer(&asked(&GET, "/__ent_auth/mail/recent", &NO_HEADERS, &[]), || Some(cookie.clone()), never)).unwrap();
+    assert_eq!(refused.status(), 403);
+}
+
+// A scope this server doesn't know: refused before the CAS is asked, and
+// no failed attempt.
+#[test]
+fn an_unknown_scope_is_refused_and_not_counted() {
+    let campus = campus();
+    let gateway = campus.gateway();
+    let node = Node::default();
+    for scope in [serde_json::json!("write"), serde_json::json!("full"), serde_json::json!(""), serde_json::json!(true)] {
+        for _ in 0..3 {
+            let response = sign_in(&gateway, &node, &login_with(STUDENT, serde_json::json!({ "scope": scope }))).unwrap();
+            assert_eq!((response.status().as_u16(), body_of(&response)), (400, serde_json::json!({ "error": "Unknown scope." })), "{scope}");
+            assert!(cookie_set(&response).is_none());
+        }
+    }
+    assert_eq!(campus.posted_to("/cas/login"), 0);
+    // Twelve refusals, past the login's limit of failures: none counted.
+    assert_eq!(sign_in(&gateway, &node, &login(STUDENT, PASSWORD)).unwrap().status(), 200);
+}
+
+// No scope, or a null one: the whole session, its answer and its cookie as
+// ever (session/cookie.rs holds the cookie to Node's format).
+#[test]
+fn without_a_scope_the_session_is_whole() {
+    let campus = campus();
+    let gateway = campus.gateway();
+    let node = Node::default();
+    for body in [login(STUDENT, PASSWORD), login_with(STUDENT, serde_json::json!({ "scope": null }))] {
+        let response = sign_in(&gateway, &node, &body).unwrap();
+        assert!(body_of(&response).get("scope").is_none());
+        let cookie = cookie_set(&response).unwrap();
+        assert_eq!(gateway.signed_in(Some(&cookie)).unwrap().session.scope, None);
+        // The mail is its own.
+        let mail = block_on(gateway.answer(&asked(&GET, "/__ent_auth/mail/recent", &NO_HEADERS, &[]), || Some(cookie.clone()), never)).unwrap();
+        assert_eq!(mail.status(), 200);
+    }
 }

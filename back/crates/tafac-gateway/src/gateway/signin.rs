@@ -36,6 +36,14 @@
 //   `otp`        the password is posted again, then the code: signed in, or
 //                the code refused
 //
+// A sign-in may ask for less than a whole session: `scope: "read"` (Tafac's
+// MCP server, signing in from a terminal) makes one that reads only
+// (routes::read_only_may_ask), said in its cookie and in the answer
+// (`scope: "read"`), so that the client knows this server holds it to that.
+// Absent or null: the whole session, as ever. Any other: 400 { error:
+// 'Unknown scope.' }, no attempt counted, the CAS never asked. With a
+// second factor, each of the three requests says it.
+//
 // Nothing of the first request is kept for the next: the code the
 // university sent stays good for the sign-in that follows. The codes sent
 // to one login are counted (attempts.rs): past the limit none leaves
@@ -53,7 +61,7 @@ use tonapi_session::SessionData;
 use super::attempts::{requester, Who};
 use super::{now_ms, Asked, Gateway};
 use crate::node::{NodeAnswer, NodeRequest, UNIVERSITY_HEADER};
-use crate::session::cookie::NewSession;
+use crate::session::cookie::{NewSession, Scope};
 use crate::session::memory::{self, Ended, Snapshot};
 use crate::session::{handed, Held};
 use crate::tonapi::signin::{Code, SignIn, Waiting, Ways};
@@ -78,6 +86,9 @@ struct Login {
     send: Option<OtpTransport>,
     // A sign-in the student doesn't see: no code leaves unasked.
     quiet: bool,
+    // The session asked for: None, a whole one. Err: a scope this server
+    // doesn't know.
+    scope: Result<Option<Scope>, ()>,
 }
 
 // A one-time code is four to ten digits (Node's own check).
@@ -138,12 +149,21 @@ fn read_login(asked: &Asked<'_>) -> Option<Login> {
     let quiet = body.get("quiet").and_then(|quiet| quiet.as_bool()) == Some(true);
     // findUniversityId reads text only.
     let university = body.get("university").and_then(|university| university.as_str()).map(str::to_string);
-    Some(Login { username, password, university, code, send, quiet })
+    let scope = match body.get("scope") {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(scope) => serde_json::from_value(scope.clone()).map(Some).map_err(drop),
+    };
+    Some(Login { username, password, university, code, send, quiet, scope })
 }
 
 // Node's answer to a login without a login or a password.
 fn no_login() -> http::Response<Vec<u8>> {
     crate::translate::json_response(400, br#"{"error":"Username and password are required."}"#.to_vec())
+}
+
+// A scope asked for that this server doesn't know: Tafac's own words.
+fn unknown_scope() -> http::Response<Vec<u8>> {
+    crate::translate::json_response(400, br#"{"error":"Unknown scope."}"#.to_vec())
 }
 
 // A university named that isn't served: Node's words for an unknown one
@@ -192,6 +212,7 @@ impl Gateway {
     // would be a login like any other.
     pub(super) async fn sign_in(&self, asked: &Asked<'_>) -> Option<http::Response<Vec<u8>>> {
         let Some(login) = read_login(asked) else { return Some(no_login()) };
+        let Ok(scope) = login.scope else { return Some(unknown_scope()) };
         let university = match self.chosen(&login, asked) {
             Ok(university) => university,
             Err(named) => return Some(unknown_university(&named)),
@@ -215,10 +236,10 @@ impl Gateway {
         }
         Some(match tonapi::signin::sign_in(university, &login.username, &login.password, self.net).await {
             // No code asked for this time, whatever the page sent.
-            SignIn::Done(session) => self.session_made(university, *session, &who).await,
+            SignIn::Done(session) => self.session_made(university, *session, scope, &who).await,
             SignIn::Refused(words) => self.failed(&who, said::refused(words.as_deref())),
             SignIn::SecondFactor(waiting) => match &login.code {
-                Some(code) => self.code_given(university, *waiting, code, &who).await,
+                Some(code) => self.code_given(university, *waiting, code, scope, &who).await,
                 // None leaves unasked past the limit, nor for a sign-in the
                 // student doesn't see.
                 None => self.code_wanted(university, &waiting, login.send, codes_wait.is_none() && !login.quiet, &who).await,
@@ -259,9 +280,9 @@ impl Gateway {
     }
 
     // The student's code, posted to the CAS after the password.
-    async fn code_given(&self, university: &University, waiting: Waiting, code: &str, who: &Who) -> http::Response<Vec<u8>> {
+    async fn code_given(&self, university: &University, waiting: Waiting, code: &str, scope: Option<Scope>, who: &Who) -> http::Response<Vec<u8>> {
         match tonapi::signin::give_code(university, waiting, code, self.net).await {
-            Code::Done(session) => self.session_made(university, *session, who).await,
+            Code::Done(session) => self.session_made(university, *session, scope, who).await,
             Code::Refused => self.failed(who, said::code_refused()),
             Code::StartedOver => self.failed(who, said::started_over()),
             Code::Unreachable(why) => {
@@ -272,8 +293,8 @@ impl Gateway {
     }
 
     // tonAPI signed in: the portal says who the student is, and the session
-    // is made of what tonAPI holds.
-    async fn session_made(&self, university: &University, mut signed_in: SessionData, who: &Who) -> http::Response<Vec<u8>> {
+    // is made of what tonAPI holds, with the scope asked for.
+    async fn session_made(&self, university: &University, mut signed_in: SessionData, scope: Option<Scope>, who: &Who) -> http::Response<Vec<u8>> {
         // The portal's own name for the student, as Node takes it from the
         // portal: what the session check compares each answer of the portal
         // with from then on.
@@ -287,7 +308,7 @@ impl Gateway {
         let user = session_user(university, &profile.username, who);
 
         let (ticket, others) = handed::for_the_cookie(university, &signed_in.cookies);
-        let new = NewSession { university: &university.settings.university.id, user, ticket: &ticket, others: &others, secure: university.asked_over_https() };
+        let new = NewSession { university: &university.settings.university.id, user, ticket: &ticket, others: &others, secure: university.asked_over_https(), scope };
         let Some((cookie, session)) = self.codec.write(&new, now_ms()) else {
             eprintln!("[tafac] sign-in: no session made (the system gave no random bytes)");
             return said::unreachable();
@@ -306,7 +327,7 @@ impl Gateway {
         }
         memory.keep_profile(&profile);
         self.attempts.signed_in(who);
-        let answer = said::signed_in(&session.user, &session.university, (&self.cookie_name, &cookie));
+        let answer = said::signed_in(&session.user, &session.university, session.scope, (&self.cookie_name, &cookie));
         // The home page's answers are asked from now, before the page asks.
         self.ask_ahead(&Held { session, university, memory });
         answer
@@ -363,6 +384,18 @@ mod tests {
         let quiet = read(JSON, r#"{"username":"jdoe","password":"p","quiet":true}"#).unwrap();
         assert!(quiet.university.is_none() && quiet.quiet);
         assert!(!read(JSON, r#"{"username":"jdoe","password":"p","quiet":"true"}"#).unwrap().quiet);
+    }
+
+    #[test]
+    fn a_scope_is_read_or_refused() {
+        let scope = |more: &str| read(JSON, &format!(r#"{{"username":"jdoe","password":"p"{more}}}"#)).unwrap().scope;
+        assert_eq!(scope(""), Ok(None));
+        assert_eq!(scope(r#","scope":null"#), Ok(None));
+        assert_eq!(scope(r#","scope":"read""#), Ok(Some(Scope::Read)));
+        for unknown in [r#","scope":"write""#, r#","scope":"READ""#, r#","scope":"""#, r#","scope":true"#, r#","scope":["read"]"#] {
+            assert_eq!(scope(unknown), Err(()), "{unknown}");
+        }
+        assert_eq!(body_of(&unknown_scope()), serde_json::json!({ "error": "Unknown scope." }));
     }
 
     #[test]
