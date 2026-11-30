@@ -507,6 +507,9 @@ export async function getRecentMail({ offset = 0, query = '', folder = null, fre
       webmailHref: payload.mail.webmailHref ?? null,
       messages: Array.isArray(payload.mail.messages) ? payload.mail.messages : [],
       hasMore: payload.mail.hasMore === true,
+      // An old list (the iOS app's, as it opens): ask again with `fresh`
+      // for the one that comes.
+      ...(isOldAnswer(response) ? { refreshing: true } : {}),
     }
   } catch (error) {
     // Aborted mid-answer too (its body unread, then « failed »): not an error.

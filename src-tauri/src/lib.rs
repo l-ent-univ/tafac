@@ -13,6 +13,7 @@
 
 mod assets;
 mod bridge;
+mod head_start;
 mod jar;
 mod links;
 mod secret;
@@ -47,8 +48,21 @@ mod ios;
 mod ios_chrome;
 #[cfg(target_os = "ios")]
 mod ios_downloads;
+// A new grade or mail told by a notification (ios_notifications.rs the
+// system's side; notifications.rs, tested on any system, what is told).
+#[cfg(target_os = "ios")]
+mod ios_notifications;
+#[cfg(any(target_os = "ios", test))]
+mod notifications;
 #[cfg(target_os = "ios")]
 mod ios_windows;
+#[cfg(target_os = "ios")]
+mod ios_quick_actions;
+#[cfg(any(target_os = "ios", test))]
+mod quick_actions;
+// The home screen's widget (« Prochains cours »): what it is given.
+#[cfg(any(target_os = "ios", test))]
+mod ios_widget;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

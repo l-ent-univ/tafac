@@ -24,12 +24,18 @@ http = "1"
 cookie = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# A photo among the last answers the iOS app saves (src/head_start.rs).
+base64 = "0.21"
 rand = "0.8"
 tauri-plugin-opener = "2"
 # The app's server (src/bridge.rs): the page's API through tonAPI, the
 # page's files, the remote settings. Without its HTTP server, which is
 # tafac.fr's.
 tafac-gateway = { path = "../back/crates/tafac-gateway", default-features = false, features = ["app"] }
+# The notifications' dates (src/notifications.rs: a class moved, a work's
+# due date), in the university's time; the gateway's own versions.
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+chrono-tz = { version = "0.10", default-features = false }
 
 # Desktop only: iOS has one window, and its updates are the App Store's.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
@@ -82,10 +88,27 @@ tauri-plugin-menu = { path = "plugins/menu" }
 tauri-plugin-glass = { path = "plugins/glass" }
 # The system's pull to refresh on the page (plugins/refresh).
 tauri-plugin-refresh = { path = "plugins/refresh" }
+# The swipe from the left edge back to where a view came from (plugins/swipeback).
+tauri-plugin-swipeback = { path = "plugins/swipeback" }
 # Moodle's own web view over the page (plugins/moodle, in Swift).
 tauri-plugin-moodle = { path = "plugins/moodle" }
 # The system's share sheet for a file downloaded (plugins/share).
 tauri-plugin-share = { path = "plugins/share" }
+# A login the university accepted, offered to be saved for tafac.fr
+# (plugins/passwords).
+tauri-plugin-passwords = { path = "plugins/passwords" }
+
+# The status bar's tap and the selected tab pressed again take the page's
+# part to its top (plugins/scrolltop).
+tauri-plugin-scrolltop = { path = "plugins/scrolltop" }
+
+# A new grade or mail told by a notification, checked in the background
+# (plugins/notifications).
+tauri-plugin-notifications = { path = "plugins/notifications" }
+
+# The home screen's widget: its classes, where the extension reads them
+# (plugins/widget).
+tauri-plugin-widget = { path = "plugins/widget" }
 
 # iOS: the Keychain, as on macOS.
 [target.'cfg(target_os = "ios")'.dependencies.keyring]

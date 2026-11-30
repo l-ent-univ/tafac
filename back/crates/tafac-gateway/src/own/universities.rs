@@ -221,6 +221,12 @@ impl Served {
         self.entries.iter().map(|entry| entry.id.as_str()).collect()
     }
 
+    // A served university's short name (« Rennes 2 »), for what the apps
+    // name outside the page: the iPhone app's saved passwords.
+    pub fn short_name(&self, id: &str) -> Option<&str> {
+        self.entries.iter().find(|entry| entry.id == id).map(|entry| entry.short_name.as_str())
+    }
+
     pub(crate) fn is_multi(&self) -> bool {
         self.multi
     }
@@ -385,6 +391,15 @@ mod tests {
         // An unknown university: Node doesn't start.
         assert!(Served::from_environment(variables(&[("UNIVERSITY", "univ-nowhere")]), false).is_err());
         assert!(Served::from_environment(variables(&[("UNIVERSITIES", "univ-rennes,../etc")]), false).is_err());
+    }
+
+    #[test]
+    fn a_served_universitys_short_name() {
+        let all = served(&[]);
+        assert_eq!((all.short_name("univ-rennes"), all.short_name("univ-rennes-2"), all.short_name("univ-sorbonne-nouvelle")), (Some("Rennes"), Some("Rennes 2"), Some("Sorbonne Nouvelle")));
+        assert_eq!(all.short_name("univ-nowhere"), None);
+        // One not served has none here.
+        assert_eq!(served(&[("UNIVERSITY", "univ-rennes")]).short_name("univ-rennes-2"), None);
     }
 
     #[test]

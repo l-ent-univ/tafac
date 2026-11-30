@@ -9,7 +9,9 @@
 // again with the kept login (signin.rs), as on the desktop. « Moodle » is a
 // page of the app here too (moodle.rs), its web view the app's own
 // (moodle_ios.rs). A file downloaded goes to the share sheet, where the
-// desktop has its Save panel (ios_downloads.rs). What else the desktop adds
+// desktop has its Save panel (ios_downloads.rs). A login the university
+// accepts is offered to the system to save for tafac.fr (offer_to_save),
+// for the QuickType bar of the next sign-in. What else the desktop adds
 // around the page isn't here: no menu bar, no updater (the App Store's), no
 // saved password sheet.
 
@@ -18,7 +20,7 @@ use std::sync::{Arc, OnceLock};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{bridge, ios_chrome, ios_downloads, jar, links, moodle, remote_settings, secret, signin};
+use crate::{bridge, ios_chrome, ios_downloads, ios_notifications, ios_quick_actions, ios_widget, jar, links, moodle, remote_settings, secret, signin};
 
 // The desktop app's own routes (desktop.rs): none of them here, but
 // Moodle's view's (moodle.rs).
@@ -75,15 +77,36 @@ pub fn open_new_window(url: Url) {
     }
 }
 
+// A login the university accepted (bridge.rs), offered to the system to save
+// for tafac.fr, named after its university (« Tafac · Rennes 2 »)
+// where Passwords shows a name: one student may have a login at two of
+// them, both for tafac.fr. Never the demo account's: the page signs in to
+// it by itself.
+fn offer_to_save(app: &AppHandle, login: signin::AcceptedLogin) {
+    let Some(passwords) = app.try_state::<tauri_plugin_passwords::Passwords<tauri::Wry>>() else { return };
+    let served = tafac_gateway::own::universities::Served::every();
+    let title = login.university.as_deref().and_then(|id| served.short_name(id)).map(|name| format!("Tafac · {name}"));
+    if let Err(error) = passwords.offer(&login.username, &login.password, title.as_deref()) {
+        eprintln!("[tafac] password not offered: {error}");
+    }
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_tabbar::init())
         .plugin(tauri_plugin_menu::init())
         .plugin(tauri_plugin_glass::init())
         .plugin(tauri_plugin_refresh::init())
+        .plugin(tauri_plugin_swipeback::init())
         .plugin(tauri_plugin_moodle::init())
         .plugin(tauri_plugin_share::init())
+        .plugin(tauri_plugin_passwords::init())
+        .plugin(tauri_plugin_scrolltop::init())
+        // Before the app has launched: the background check's handler is
+        // registered as the plugin is made (ios_notifications.rs).
+        .plugin(tauri_plugin_notifications::init())
+        .plugin(tauri_plugin_widget::init())
         .register_asynchronous_uri_scheme_protocol("tafac", |context, request, responder| {
             let app = context.app_handle().clone();
             let window_label = context.webview_label().to_string();
@@ -92,8 +115,15 @@ pub fn run() {
                 // was opened for, whatever in the page asked.
                 if matches!(request.uri().path(), "/__ent_auth/logout" | "/__ent_auth/login") {
                     moodle::close(&app);
+                    // The home screen's widget forgets the classes too.
+                    ios_widget::forget(&app);
                 }
-                let response = if request.uri().path().starts_with(ios_chrome::PREFIX) {
+                ios_notifications::before(&app, &request);
+                let response = if request.uri().path() == ios_notifications::PATH {
+                    ios_notifications::handle(&app, &request).await
+                } else if request.uri().path() == ios_widget::PATH {
+                    ios_widget::handle(&app, &request)
+                } else if request.uri().path().starts_with(ios_chrome::PREFIX) {
                     ios_chrome::handle(&app, &request)
                 } else if request.uri().path().starts_with(moodle::ROUTES) {
                     // The desktop's routes for Moodle's view, and its header.
@@ -106,7 +136,10 @@ pub fn run() {
                     http::Response::builder().status(404).body(Vec::new()).unwrap()
                 } else {
                     let bridge = app.state::<Arc<bridge::Bridge>>().inner().clone();
-                    bridge::forward(&bridge, request).await
+                    let asked = request.uri().path_and_query().map(|value| value.to_string()).unwrap_or_default();
+                    let response = bridge::forward(&bridge, request).await;
+                    ios_notifications::page_answered(&app, &asked, &response);
+                    response
                 };
                 responder.respond(response);
             });
@@ -121,15 +154,20 @@ pub fn run() {
                 bridge::gateway(&secret, &data_dir, remote_settings),
                 bridge::site(&app.path().resource_dir()?),
                 jar::CookieJar::load_for(data_dir.join("cookies.json"), &app.package_info().version.to_string()),
-                signin::SignIn::for_this_build(),
-            ));
+                signin::SignIn::for_this_build().with_code_mark(data_dir.join(ios_notifications::CODE_MARK)),
+            ).with_head_start(&data_dir).offering_logins({
+                let app = app.handle().clone();
+                move |login| offer_to_save(&app, login)
+            }));
             app.manage(bridge.clone());
-            // The page's first question, asked of the university now, while
-            // the page starts.
-            tauri::async_runtime::spawn(async move { bridge::start_ahead(&bridge).await });
+            // The page's first questions, asked of the university now, while
+            // the page starts (head_start.rs).
+            bridge::ask_ahead(&bridge);
             app.manage(Arc::new(moodle::Moodle::default()));
             let _ = APP.set(app.handle().clone());
             ios_downloads::clear();
+            ios_quick_actions::start(app.handle());
+            ios_notifications::start(app.handle(), &data_dir);
 
             let start_url: Url = bridge::app_url().parse()?;
             // Development: TAFAC_START_PATH=/rennes opens on that page
@@ -171,6 +209,10 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("Tafac could not start");
+    // The home screen's quick actions: tao's delegates are made (with the
+    // event loop, above), UIKit hasn't started yet.
+    ios_quick_actions::install();
+    app.run(|_, _| {});
 }

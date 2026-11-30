@@ -2349,6 +2349,124 @@
   animation-duration: 300ms;
 }
 
+/* Réglages › Notifications: the lock screen on top, Tafac's lake
+   wallpaper, the date and the time, and what each notification says in
+   the system's frosted banners. One switched off fades back, greyed and a
+   little smaller. */
+.notifications-stage {
+  font-family: -apple-system, system-ui, var(--font-body);
+}
+
+.notifications-stage__wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.06) 50%, rgb(0 0 0 / 0.16));
+}
+
+.notifications-stage__date,
+.notifications-stage__time {
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.2);
+}
+
+.notifications-stage__time {
+  font-family: var(--font-display);
+}
+
+.notification-banner {
+  background: rgb(246 246 246 / 0.74);
+  color: #111111;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.14);
+  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.notification-banner > * {
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:where([data-theme="dark"]) .notification-banner {
+  background: rgb(34 34 36 / 0.7);
+  color: #ffffff;
+}
+
+.notification-banner__when {
+  opacity: 0.55;
+}
+
+/* The app's icon in the picture's corner, ringed in the banner's frost. */
+.notification-banner__app {
+  box-shadow: 0 0 0 1.5px rgb(246 246 246 / 0.95), 0 1px 3px rgb(0 0 0 / 0.18);
+}
+
+:where([data-theme="dark"]) .notification-banner__app {
+  box-shadow: 0 0 0 1.5px rgb(34 34 36 / 0.95), 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+/* Its frost kept (the wallpaper stays behind it), what it says faded. */
+.notification-banner:not([data-on]) {
+  background: rgb(246 246 246 / 0.5);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  transform: scale(0.965);
+}
+
+:where([data-theme="dark"]) .notification-banner:not([data-on]) {
+  background: rgb(34 34 36 / 0.5);
+}
+
+.notification-banner:not([data-on]) > * {
+  opacity: 0.4;
+  filter: saturate(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-banner,
+  .notification-banner > * {
+    transition: none;
+  }
+}
+
+/* Réglages on a phone: the whole screen, rising from the bottom edge as
+   it opens; then a section slides in from the right over the list, the
+   list back in from the left, as iOS's screens. */
+.settings-screen-in {
+  animation: settings-screen-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes settings-screen-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.settings-screen-push {
+  animation: settings-screen-push 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.settings-screen-pop {
+  animation: settings-screen-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes settings-screen-push {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes settings-screen-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
 .onboarding-td-card-enter {
   animation: onboarding-td-card-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -2617,6 +2735,9 @@
   .page-switch-veil,
   .sidebar-panel,
   .account-modal-layout-panel,
+  .settings-screen-in,
+  .settings-screen-push,
+  .settings-screen-pop,
   .onboarding-step-panel,
   .onboarding-step-panel--back,
   .onboarding-td-card,
@@ -10271,6 +10392,17 @@ li.inset-separator:last-child::after {
 
 :where([data-theme="dark"]) .settings-rows > * + *::before {
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.55) 50%, rgb(255 255 255 / 0.05) 50%);
+}
+
+/* A part of a group that unfolds with its switch (.settings-unfold: the
+   wallpapers, the logo's choice, the signature's): its hairline only
+   while unfolded, so none is left at the card's bottom edge. */
+.settings-rows > .settings-unfold::before {
+  transition: opacity 200ms ease;
+}
+
+.settings-rows > .settings-unfold[inert]::before {
+  opacity: 0;
 }
 
 /* Réglages' sections: under the pointer, white with a hairline (as a

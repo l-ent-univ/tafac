@@ -4541,8 +4541,11 @@ dependencies = [
 name = "tafac-desktop"
 version = "0.0.0"
 dependencies = [
+ "base64 0.21.7",
  "block2",
  "bytes",
+ "chrono",
+ "chrono-tz",
  "cookie",
  "dirs 6.0.0",
  "http",
@@ -4565,11 +4568,16 @@ dependencies = [
  "tauri-plugin-glass",
  "tauri-plugin-menu",
  "tauri-plugin-moodle",
+ "tauri-plugin-notifications",
  "tauri-plugin-opener",
+ "tauri-plugin-passwords",
  "tauri-plugin-refresh",
+ "tauri-plugin-scrolltop",
  "tauri-plugin-share",
+ "tauri-plugin-swipeback",
  "tauri-plugin-tabbar",
  "tauri-plugin-updater",
+ "tauri-plugin-widget",
  "tauri-plugin-window-state",
  "tokio",
  "webview2-com",
@@ -4854,6 +4862,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-notifications"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
 name = "tauri-plugin-opener"
 version = "2.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4876,7 +4894,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-passwords"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
 name = "tauri-plugin-refresh"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-scrolltop"
 version = "0.0.0"
 dependencies = [
  "serde",
@@ -4889,6 +4926,16 @@ dependencies = [
 name = "tauri-plugin-share"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-swipeback"
+version = "0.0.0"
+dependencies = [
+ "serde",
  "serde_json",
  "tauri",
  "tauri-plugin",
@@ -4936,6 +4983,15 @@ dependencies = [
  "url",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "tauri-plugin-widget"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

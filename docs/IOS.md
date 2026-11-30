@@ -31,8 +31,8 @@ What is shared with the desktop app: the bridge, the cookie jar, the kept
 login, the session secret, the rules for where a link goes (`links.rs`),
 « Moodle » (`moodle.rs`). `src-tauri/src/lib.rs` is the app; `app.rs` is the
 desktop's (what `main.rs` was), `ios.rs` the phone's. What else the desktop
-adds around the page is not built for iOS: menu bar, updater, saved
-passwords, window state.
+adds around the page is not built for iOS: menu bar, updater, the sheet
+of saved passwords, window state.
 
 ## No Node
 
@@ -129,7 +129,7 @@ same build with every route left to Node). Not measured since:
   - **Scroll**: each page's is saved as it's left and put back as it shows
     again (the document's on a phone, the column's on a wide screen). A
     first visit starts at the top, the selected tab pressed again still
-    goes to the top, a day opened from « Prochains cours » shows the
+    goes to the top (« The page's top »), a day opened from « Prochains cours » shows the
     planning from its top.
   - **A hidden page is quiet**: out of the layout (`hidden`), so nothing in
     it is drawn or animated; its clocks and refreshes stop and « Accueil »'s
@@ -191,6 +191,72 @@ Swift (`src-tauri/plugins/tabbar`).
   `MobileTabBar`) where the bar is: along the screen's bottom edge, lower
   than the page's own bar was. Higher, it took the presses meant for what
   the page puts just over the bar (the mail reader's toolbar).
+
+## Quick actions
+
+A long press on the app's icon on the home screen offers « Planning »,
+« Messagerie » and « Mes notes » (`UIApplicationShortcutItem`), each opening
+its tab (`src-tauri/src/ios_quick_actions.rs`, `quick_actions.rs`).
+
+- **The page says which** (`src/iosQuickActions.js`, from `MobileTabBar`),
+  from the tabs it shows this student, through `POST /__ios/quickactions`:
+  only tabs that are pages of the app (`src/iosQuickActionItems.js`), so a
+  university without grades never offers « Mes notes », a greyed « Mes
+  notes » isn't offered, and the webmail where mail isn't a page neither.
+  The full label (« Messagerie », not the bar's « Mail »).
+- **None while nobody is signed in**: the app starts without any, until the
+  page says them, and the page takes them away as its tab bar goes (signing
+  out).
+- **The tab bar's icons** (Phosphor's), in the asset catalog
+  (`Assets.xcassets/QuickAction*.imageset`, template SVGs), the tab bar's SF
+  Symbols should one be missing.
+- **Picked, it is a press on that tab of the system's bar**
+  (`TabBar::press`), as a finger's. The app open: at once, what it shows
+  over the page (the browser sheet, the share sheet) closed first; the tab
+  already shown, nothing. Opening the app: the tab waits for the bar's tabs,
+  and Tafac's splash stays over the page until it is pressed (two seconds
+  at most past the page's first view: a page with no tabs is on its
+  sign-in, and the action is dropped), so « Accueil » never shows on the
+  way.
+- **How UIKit hands it over**: to the app's delegate, or to the scene's on
+  the scene lifecycle (which iOS may run the app on without its Info.plist
+  asking). Both are tao's, made at run time, and know nothing of quick
+  actions; Tauri's iOS plugins hear of the web view only. So the app adds
+  the two methods UIKit asks for (`performActionForShortcutItem`, on each
+  delegate: added, nothing replaced) before UIApplicationMain, and wraps one
+  of tao's, the scene's `scene:willConnectToSession:options:`, where an
+  action that opened the app on the scene lifecycle comes and nowhere else:
+  it reads it, then calls tao's.
+
+## The page's top
+
+As in every app of the system's (`src/pageTop.js`, `src/iosPageTop.js`,
+`src-tauri/plugins/scrolltop`):
+
+- **The selected tab pressed again** goes back to that tab's first screen
+  (the Messagerie: from a mail open, or several picked, to the list); there,
+  to its top; at its top, nothing. The bar tells it apart from another tab
+  (`tafac:tab-again`). The website's own bar still only scrolls to the top.
+- **The status bar tapped** takes what is shown to its top: the content of
+  the sheet or dialog open over the page (never the page under it), else
+  the page.
+- **The page says what its first screen and its parts are**, while it is
+  the one shown (`usePageRoot`, `usePageScroller`, `src/usePageTop.js`): a
+  way back while it is elsewhere; what scrolls by itself where the document
+  doesn't (the column on a wide screen, the mail's reader beside the list).
+  A sheet says nothing: what scrolls in it is found as the bar is tapped.
+  On a phone every page scrolls the document.
+- **UIKit's own move**: WebKit gives the status bar's tap to the document
+  alone. The plugin takes it from the web view's scroll view (its
+  delegate's `scrollViewShouldScrollToTop`) and tells the page
+  (`tafac:status-bar`); the page picks the part, the first of them not at
+  its top (a part inside another first, the document last), and says its
+  box (`POST /__ios/top`). Each part of the page that scrolls by itself is
+  a scroll view of WebKit's in the app: the plugin finds it by that box and
+  its content's height and takes it up as UIKit takes a list
+  (`setContentOffset`, animated). Where none is found the page scrolls it
+  itself (`behavior: smooth`).
+- No haptic: the system gives none for either.
 
 ## Menus
 
@@ -290,6 +356,51 @@ A page's element can't be of that glass: only a native view can.
 - **Where it isn't**: before iOS 26 and on a tablet the app's route answers
   501, once, and the page keeps its own drawing.
 
+## Swipe back
+
+A swipe from the screen's left edge leaves a view for the one it was opened
+from, following the finger, as a navigation controller's does: the view
+slides off with a shadow along its edge, the one it came from slides in
+under it from a third of the way behind, in a light shade that lifts as it
+comes; let go past the middle or with speed it goes, otherwise it springs
+back. A small plugin of the repository's (`src-tauri/plugins/swipeback`),
+the page in charge (`src/swipeBack.js`, `src/iosSwipeBack.js`,
+`src/useSwipeBack.js`).
+
+- **Where**: a mail open on a phone (back to the list it came from, its row
+  in the middle), a UE opened full page (back to « Toutes les UE », its tile
+  where it was). Nowhere else: a tab's own page has no back (the swipe
+  isn't there at all), a sheet goes down as sheets do (a grade's, the
+  composer), « Réglages » is a sheet with its sections side by side.
+- **Not WebKit's swipe** (`allowsBackForwardNavigationGestures`, Moodle's
+  view has it), for what it is made of rather than for what was seen (it
+  wasn't tried in the app): it goes through the history, and here every
+  page switch is an entry (`src/appHistory.js`), so on a tab's page it
+  would go back to the previous tab; what it shows coming in is a picture
+  WebKit took of the entry as it was left, so the list would come in as it
+  was before the mail was read (its row unread, elsewhere in the list
+  than where the step back puts it) and change once the finger lets go;
+  and the page's own slide back to the list (`mail-pop-in`) would play
+  after WebKit's.
+- **How it is drawn**: one web view can't show two views live. As the finger
+  starts, the app takes a picture of the view shown (`snapshotView`, at
+  once) and lays it over the page; the page shows in its place, live, what
+  the view came from, as it will be once back, the view itself kept as it
+  is out of sight. The motion is the app's, on the finger's own frames;
+  the page changes what it shows once as the swipe starts, and once as it
+  ends (the history's step back, which changes nothing on screen, or the
+  view again at its scroll, under its picture until it is drawn).
+- **Frame for frame**: the page marks the frame that shows the view it came
+  from (its `theme-color`, `src/iosFrameMark.js`, the glass's mark); until
+  that frame is on screen, what is uncovered is the page's colour, not the
+  view's own frame.
+- **Nothing in the page is fought**: the swipe starts on the edge only, and
+  what scrolls in the page waits for it to fail (a touch elsewhere fails it
+  at once); once it has started the page's own touches are cancelled. The
+  system's tab bar stays where it is, over both views.
+- **Reduced motion**: the swipe still follows the finger (it is the finger's
+  own motion, as in every app).
+
 ## Moodle
 
 « Moodle » is a page of the app, as on the desktop (`docs/DESKTOP.md`):
@@ -374,12 +485,215 @@ Keychain and signs in again when the university's session dies; a debug
 build keeps it in memory for the run. The session secret goes to the
 Keychain too (`secret.rs`).
 
+## Saved passwords
+
+The sign-in's fields (`autocomplete="username"`, `"current-password"`,
+`LoginPage.jsx`) get the logins saved for tafac.fr in the QuickType bar,
+and a login the university accepts is offered to be saved for tafac.fr
+(Passwords, iCloud Keychain), as Safari does for tafac.fr itself: one
+saved login does for the app, tafac.fr in Safari and the desktop app.
+
+- **Apple lets it only when both sides name each other**: the app's
+  entitlement lists `webcredentials:tafac.fr`
+  (`tafac-desktop_iOS.entitlements`), and tafac.fr's
+  `/.well-known/apple-app-site-association` lists the app (`APPLE_APP_IDS`
+  in the server's environment: `own/statics.rs`). iOS reads that file
+  through Apple's own cache as the app is installed, and again now and
+  then. Without it, the QuickType bar offers nothing of tafac.fr's and the
+  system refuses to save.
+- **Saving is the app's**: iOS offers to save nothing typed in a web view
+  (Apple, WWDC 2018 « Automatic Strong Passwords and Security Code
+  AutoFill »). Once the university accepted a login the page sent, the
+  bridge hands it over (`signin::accepted`, `bridge.rs`) and the app asks
+  the system to offer it (`ios.rs`, `src-tauri/plugins/passwords`, in
+  Swift): `ASCredentialDataManager` from iOS 26.2, before it
+  `SecAddSharedWebCredential` (deprecated since). The system asks the
+  student. A login with a one-time code is offered too, once the code went
+  through; a sign-in the app makes again with the kept login is not.
+- **One login per university, all for tafac.fr**, as the web saves them:
+  the login is the university's own (no prefix: it would be filled into the
+  field as it is), and each is named after its university (« Tafac ·
+  Rennes 2 », the title iOS 26.2 takes, where a password manager shows
+  one). The university picked on the sign-in screen is where the login
+  goes.
+- **The password** goes from the bridge to the system and nowhere else: it
+  is kept nowhere new (the kept login is `signin.rs`' own, as before), and
+  only an error's domain and code are logged.
+- **To switch it on, once**: on tafac.fr's server,
+  `APPLE_APP_IDS=P8XRQT7Z4K.fr.tafac.desktop,P8XRQT7Z4K.fr.tafac.ios` and a
+  restart, checked at `https://tafac.fr/.well-known/apple-app-site-association`
+  and at Apple's cache (`https://app-site-association.cdn-apple.com/a/v1/tafac.fr`,
+  kept there up to 6 hours); the Associated Domains capability on the App
+  ID `fr.tafac.ios` (Certificates, Identifiers & Profiles), which the
+  provisioning profiles then carry. Before both, a build with the
+  entitlement installs and runs, with nothing to offer.
+- The desktop app does the same through the page (`src/desktopPasswords.js`,
+  `docs/DESKTOP.md`); the iOS app doesn't open the desktop's sheet of saved
+  passwords: the QuickType bar is where iOS offers them.
+
+## First launch
+
+The first time the app is opened, before anyone is signed in: a story of
+what Tafac does (a page per feature, the app's own cards over Tafac's
+renders), then, in a sheet, the university, the sign-in (the login page's
+own form) and the notifications. Once, in the iOS app only; an install
+from before it never sees it. Its frames, its motion, its states and how
+to see it in a browser: `docs/IOS-ONBOARDING.md`
+(`src/iosOnboarding.js`, `src/useIosOnboarding.js`,
+`src/components/IosOnboarding.jsx`).
+
+## Notifications
+
+A notification when the student gets a new grade, a new absence, a new
+mail or new Moodle work, or when a class of their next two weeks changes,
+while the app is closed: a small plugin of the repository's
+(`src-tauri/plugins/notifications`, Swift) for the system's side, the app's
+Rust for the rest (`src-tauri/src/ios_notifications.rs`,
+`src-tauri/src/notifications.rs`).
+
+- **Réglages › Notifications** (`src/components/NotificationsSettings.jsx`,
+  `src/iosNotifications.js`), in the iOS app (and, simulated, in a
+  development build outside it): « Nouvelles notes », « Absences et
+  retards », « Emploi du temps », « Travaux Moodle », « Nouveaux mails »,
+  each where the university has it, under a lock screen showing what each
+  says. Switched on, the
+  system's permission is asked (its sheet, once); refused, the choice stays
+  off. The app keeps the choices and says what it can do through
+  `POST /__ios/notifications`; the page only shows it.
+- **Checked in the background**, by the system's background refresh
+  (`BGAppRefreshTask`, `fr.tafac.ios.check` in `Info.plist` with the
+  `fetch` background mode). Its handler is registered as the plugin is
+  made, while Tauri builds the app, before `UIApplicationMain` (iOS wants
+  it before the app has finished launching). The app asks for a wake-up not before half an hour; iOS
+  decides when, from how often the student opens the app, the battery, the
+  network: often hours later, never with « Actualisation en arrière-plan »
+  off or in Low Power Mode, not once the app has been swiped away. So a
+  notification may come late, never at the minute. Each wake-up asks for
+  the next one.
+- **A check** asks the report (its grades and its absences), the mail,
+  Moodle's upcoming work and the next 14 days of the timetable as the page
+  would, through the
+  bridge, signed in again with the kept login when the CAS ended the
+  session (`signin.rs`), and ends after 25 s whatever it got (iOS gives
+  about 30). What wasn't seen is posted. The timetable is the student's own
+  groups', as the page says them (`{ planningResources }`, from the group
+  picked in Réglages › Planning); a class moved, in another room,
+  cancelled, or added on a day already looked at is a change.
+- **Seen**: what a check found, and what the page was answered while the
+  app was on screen (the page's own grades and inbox, not another folder,
+  a search or another semester; Moodle's cards; the planning's week of the
+  student's groups, not a room's or a teacher's). A wake-up starts the page too, in the
+  background: its answers then don't count, or the check would find
+  nothing new. A choice switched on starts from what there is: nothing
+  given before is told.
+- **What is said**, short and in French: « Nouvelle note en R5.07 », the
+  evaluation's name under it, never the grade (it would show on the lock
+  screen); an absence, its subject and when; a mail, its sender and its
+  subject; a Moodle work, its course, its name and when it's due; a change,
+  the class and what changed (« Cours déplacé : R5.07 »). More than three
+  of a kind at once: one notification that counts them. Pressed, it opens
+  its page (« Mes notes », « Assiduité », the Messagerie, « Moodle », the
+  planning: `tafac:open-page`), in the tab bar or not.
+- **Double authentication**: an account that signs in with a one-time code
+  has no login kept, and only the student can sign in again, so it can't
+  be checked. `signin.rs` marks a session made with a code (a file of the
+  app's data, `signed-in-with-code`, to be known at the next launch); the
+  section says « Incompatible avec la double authentification » and its
+  switches stay still. The demo account: « Indisponible avec le compte de
+  démonstration ».
+- **Per student**: the choices and what was seen (`notifications.json` in
+  the app's data) are the kept login's; another student finds them off.
+  The student's own sign-out forgets them and stops the wake-ups; an
+  expiry doesn't.
+- **In the simulator** there is no background refresh (the request is
+  refused). Debug builds: `SIMCTL_CHILD_TAFAC_NOTIFICATIONS_CHECK=1` runs a
+  check ten seconds in, as a wake-up would;
+  `SIMCTL_CHILD_TAFAC_NOTIFICATIONS_SAMPLE=1` asks the permission and posts
+  two made-up notifications the way a check posts its own. On a phone, a
+  wake-up can be asked from Xcode's debugger, the app paused:
+  `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"fr.tafac.ios.check"]`.
+
 ## Remote settings
 
 An update takes the App Store's review. Meanwhile the app reads a small
 signed file from tafac.fr, patches over its universities' settings for the
 page: a feature switched off, a setting of the page's. Data only, never
 code, never a new domain: `docs/REMOTE_SETTINGS.md`.
+
+## Widget
+
+« Prochains cours » on the home screen (small, medium) and the lock screen
+(rectangular, inline): a WidgetKit extension of the app's
+(`src-tauri/gen/apple/TafacWidget`, in Swift), the sibling of « Accueil »'s
+card (`WidgetNextClasses`).
+
+- **What it shows**: the card's day (today while a class of it isn't over,
+  else the next day with classes), in the card's notation (« 8h30 »,
+  « Aujourd’hui », « Demain », « Lun. 7 déc. »). Small: the next class,
+  its hour large (SN Pro), its title, its room, the card washed in its
+  course's colour. Medium: the card itself, its title row then two
+  classes, each its hours beside a tile of its colour; a day with one
+  class left shows the next day's first under it, or, with none after it,
+  grows its tile as the card's blocks grow. Lock screen: hour,
+  title, room, in the system's font and ink.
+- **States**: a class under way (« En cours »); no class in the window the
+  page asked (« Aucun cours à venir », « Rien de prévu jusqu’au 19 déc. »);
+  nothing saved, signed out or never loaded (« Aucun cours enregistré »,
+  « Disponibles après la connexion à Tafac »); past that window (« Cours
+  à actualiser », « Mis à jour à l’ouverture de Tafac »); classes saved
+  more than a day ago (« Mis à jour hier », « le 27 nov. »).
+- **Tinted and clear home screens**: no wash, the tiles in the system's
+  ink, the bars and the icon (an SF Symbol there) in its tint.
+- **Where the classes come from**: the page, each time it has fresh ones
+  from the planning (`persistNextClassCache`, `src/upcomingClasses.js`):
+  those to come of the window it asked (21 days), each with its course's
+  colour (`src/planningAccents.js`, the planning's), and the window's end
+  (`src/iosWidgetPayload.js`), through `POST /__ios/widget`
+  (`src/iosWidget.js`). The page has what the widget needs, the colours
+  above all, which the bridge, seeing only the timetable's answer, hasn't.
+- **The app** checks and trims what the page says (`src-tauri/src/ios_widget.rs`:
+  48 classes at most, the window two months at most, colours `#rrggbb`),
+  and a small plugin (`src-tauri/plugins/widget`) writes it into the App
+  Group's folder (`group.fr.tafac.ios`, `next-classes.json`) and asks
+  WidgetKit to draw again.
+- **Without the app**: the timeline is that file seen at each time what it
+  shows changes by itself (a class starting or ending, midnight, the
+  classes growing old, the window's end), so « next » moves on as classes
+  pass.
+- **Forgotten** on sign-out (the page's `clearNextClassCache`), and when the
+  app sees a sign-in or a sign-out (`ios.rs`).
+- **The faces** are the page's, converted from its `.woff2` (Collab Sans
+  Medium and SemiBold, cut to Latin; SN Pro SemiBold and Bold), in
+  `TafacWidget/Fonts` with their licences. Text follows the reader's size
+  up to « xxLarge » on the home screen (a card of a fixed size).
+- **Its version** is the app's, copied as it builds (a script of the
+  extension's target in `project.yml`): Tauri writes the app's only.
+- **iOS 17** at least (the widget's own background); the app still opens
+  on iOS 15.
+
+**On the Apple Developer account**, before a build for a phone or
+TestFlight (team `P8XRQT7Z4K`):
+
+1. An App Group `group.fr.tafac.ios` (Identifiers › App Groups).
+2. The App ID `fr.tafac.ios`: the App Groups capability, with that group.
+3. A new App ID `fr.tafac.ios.widget`: the App Groups capability, with the
+   same group.
+4. Profiles: Xcode's automatic signing makes them (the TestFlight
+   workflow's key too, with its role); made by hand, one for each App ID.
+
+A simulator needs none of it.
+
+**Seen so far** (29 November 2026, iPhone 18 Pro simulator, iOS 27): the
+widget's views drawn by SwiftUI (`ImageRenderer`) in a small app of their
+own, every state at the small, medium and lock screen sizes, both themes,
+and at « xxxLarge » (before the review's last fixes: the statuses'
+titles, the tinted home screens, the lone class's tile, the lock screen's
+fallbacks at large text sizes, not drawn); a debug build of the app with the extension, stopped
+once the extension was compiled, signed and the gateway's Rust built. Not
+seen: the widget on a home screen (WidgetKit drawing it, its timeline, the
+system's margins and corners, the tinted and clear home screens), the App
+Group in the simulator or on a phone, the plugin writing the file, the
+lock screen's accessories in the system's ink, VoiceOver.
 
 ## Commands
 
@@ -455,6 +769,10 @@ there gets it once Apple has processed it (some minutes), with no review.
   the anonymous statistics, and the system APIs the app's binary uses that
   need a reason). `project.yml` is the project's source: after a
   change there, `xcodegen generate` in that folder.
+- **iPhone only** (`TARGETED_DEVICE_FAMILY: "1"`, the app and the widget):
+  no iPad version on the App Store, so no iPad screenshots. An iPad can
+  still run it at an iPhone's size, where it reads as a phone; the code's
+  tablet paths stay for the web app's layout.
 - **In App Store Connect, by hand, once**: the app (`fr.tafac.ios`), the
   internal testers' group, and the App Privacy answers, which must say the
   same as the manifest (usage data, not linked to the student, no
@@ -623,6 +941,17 @@ shows, signing in, the Keychain keeping the login.
   replaced by the glass's; several animations at once over a control are
   played as one (a few points off for a third of a second, as a mail
   comes in).
+- **Swipe back, never run**: written, compiled for the simulator and
+  installed there (the app starts with it), never swiped: no finger went
+  along the edge, nothing was recorded. To be seen, frame by frame: the
+  picture taken by `snapshotView` (that it shows the page, glass
+  included, and not a blank view), how long the page's colour covers the
+  view coming in before the page's frame arrives, the mail and the UE let
+  go early and back as they were (their scroll, no slide or fade played
+  again), the history's step back once through, a wide table in a mail
+  scrolled sideways from near the edge, VoiceOver (its own gesture, not
+  this one), a phone at 120 Hz. The UE view coming back is not the same
+  tile morph as « Toutes les UE » pressed: the app's slide in its place.
 - **Moodle's toolbar on a phone** lies behind the status bar (the page is
   held to the screen's top edge): its buttons are under the clock. Not
   glass until it has its place.
@@ -647,8 +976,46 @@ shows, signing in, the Keychain keeping the login.
   through a page that posts itself), Tafac's look on Moodle's own pages, a
   file's share sheet, a new sign-in when Moodle's session runs out:
   unverified.
-- **Saved passwords** (the system's sheet for tafac.fr): the desktop's code
-  is AppKit's.
+- **Quick actions were built, not run** (« Quick actions »): the app built
+  for the simulator with them and started on its sign-in, nothing more. No
+  action was picked, from a long press or otherwise. Unverified: which
+  lifecycle iOS 27 runs the app on (the app's delegate or the scene's), so
+  which of the added methods UIKit calls; the menu's items and icons (the
+  template SVGs read as UIKit wants them); a cold launch keeping the splash
+  until the tab is pressed, with no « Accueil » on the way, and the two
+  seconds being enough for the tab bar's first tabs on a phone; a warm one
+  closing the browser sheet; none left once signed out.
+- **Saved passwords** (« Saved passwords », above): a debug build for the
+  simulator compiles with the plugin, and its binary carries the
+  entitlement (`P8XRQT7Z4K.fr.tafac.ios`, `webcredentials:tafac.fr`); the
+  bridge's handing over is tested (`bridge.rs`, `signin.rs`), Apple's file
+  too (`tests/own.rs`). Nothing was run in the app. The
+  QuickType bar and the offer to save need tafac.fr's file to list the app
+  (`APPLE_APP_IDS=P8XRQT7Z4K.fr.tafac.desktop,P8XRQT7Z4K.fr.tafac.ios`),
+  which a simulator can't stand in for. Unverified: that the QuickType bar
+  offers tafac.fr's logins on a page of the app's own scheme
+  (`tafac://localhost`: WebKit hands the keyboard the page's address, and
+  what iOS makes of one that isn't a web address is Apple's own); that the
+  system says nothing more when the login offered is the one it has
+  already (filled in from the QuickType bar); that iOS doesn't also offer
+  by itself, which would ask twice.
+- **The page's top was written without being run** (29 November 2026):
+  the plugin and the tab bar's change compile into a simulator build, the
+  page's choice is tested (`tests/pageTop.test.js`), nothing more. Not
+  seen: that WebKit asks the delegate the app sets on its scroll view
+  (`scrollViewShouldScrollToTop`) and takes its answer; that a scroll view
+  of WebKit's for a part of the page is found by its box and that moving it
+  from the app moves the page's part (its `scrollTop`, its scroll events);
+  how the move compares, frame by frame, with UIKit's own at the status
+  bar; the status bar over « Moodle » (its view's own scroll view may take
+  the tap, or not); a tablet's column and mail reader.
+- **Notifications were written and built, not run** (« Notifications »):
+  the simulator build compiled (the plugin's Swift too), nothing was
+  launched. The logic is tested (`notifications.rs`: the check on the
+  gateway's made-up campus, signed in again; what is told), the page's
+  lines too. Unverified: the handler's registration at launch, the
+  permission's sheet, a notification posted and pressed, a real wake-up
+  on a phone, the page's answers counted only on screen.
 - **Updates**: the App Store's. Remote settings mend what settings can
   (above); nothing locks an old version out (`minimum`).
 - **Size**: the page's files are 27 MB; Node (55 MB on a phone) is gone. A
