@@ -345,6 +345,9 @@ impl Gateway {
         Fut: Future<Output = NodeAnswer>,
     {
         let route = routes::moved_route(asked.method, asked.path)?;
+        if let Some(refused) = self.read_only_refused(route, cookie) {
+            return Some(refused);
+        }
         // A sign-in is the one route without a session to answer for.
         if route == Moved::Login {
             return self.sign_in(asked).await;
@@ -448,6 +451,20 @@ impl Gateway {
             return Some(response);
         }
         self.unheld(route, asked, value, node).await
+    }
+
+    // A session signed in to read only (session/cookie.rs, Scope::Read)
+    // asking a route it may not (routes::read_only_may_ask): 403
+    // { error: 'read_only_session' }, before anything is asked or done. The
+    // session goes on as it was, its cookie untouched. None for any other
+    // request, and for a cookie that isn't read (nobody's, as ever). The
+    // cookie is asked for only on a route such a session may not ask.
+    pub(crate) fn read_only_refused(&self, route: Moved, cookie: impl FnOnce() -> Option<String>) -> Option<http::Response<Vec<u8>>> {
+        if routes::read_only_may_ask(route) {
+            return None;
+        }
+        let session = self.codec.read(&cookie()?, now_ms())?;
+        (session.scope == Some(cookie::Scope::Read)).then(translate::read_only)
     }
 
     // A request whose session cookie holds no session the gateway answers

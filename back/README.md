@@ -259,6 +259,18 @@ crates/tafac-gateway/
   A session Node made before the switch is one like any other: nobody is
   signed out by it. A fixture of each (one Node wrote, one the gateway
   wrote) holds the format (`session/cookie.rs`).
+- **A session may read only.** A sign-in that says `scope: "read"` (Tafac's
+  MCP server, `mcp/tafac-mcp.js`, whose cookie lies in a file an agent may
+  read) makes one, said in its answer (`scope: "read"`) and in its cookie
+  (`scope`, Tafac's own field, written only then: a whole session's cookie
+  is still Node's format). It gets the session check, the account, the
+  applications, Moodle's deadlines, the grades, the planning, the photo,
+  the certificate and the sign-out (`routes::read_only_may_ask`); anything
+  else, the mail and the launch relay first, is `403 { error:
+  'read_only_session' }`, nothing asked and the session untouched
+  (`Gateway::read_only_refused`). Any other scope: `400 { error: 'Unknown
+  scope.' }`, no attempt counted; a cookie with a scope it doesn't know is
+  nobody's.
 - **One User-Agent.** The CAS binds its ticket to the User-Agent that signed
   in. The gateway keeps the one Node presented (`node.rs`), so sessions
   from before the switch go on: changing it signs everyone out.

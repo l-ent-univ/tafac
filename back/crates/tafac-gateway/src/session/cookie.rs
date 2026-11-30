@@ -15,6 +15,13 @@
 // sides to it: a cookie Node made is read here, and one made here is read by
 // Node (tests/fixtures/session-cookie-v1.json, session-cookie-gateway-v1.json).
 //
+// One field more, Tafac's own, never Node's: `scope`, written only for a
+// session signed in to read only (`"read"`: Tafac's MCP server, whose
+// cookie lies in a file an agent may read). Without it a session may do
+// all the page does, as every cookie from before; a full session's cookie
+// is still the fixtures' to the byte. A scope this file doesn't know is
+// no session: a cookie is never read as more than it says.
+//
 // The secrets, as Node takes them (resolveSessionSecrets): SESSION_SECRET
 // writes and reads, trimmed, at least 32 bytes where the server runs in
 // production; SESSION_SECRET_PREVIOUS, a comma-separated list, the ones it
@@ -34,7 +41,7 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use hkdf::Hkdf;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
 // The cookie's name (getSessionCookieName): server.js's, on tafac.fr and in
@@ -103,6 +110,14 @@ impl UpstreamCookie {
     }
 }
 
+// What a session may do, when it isn't all the page does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scope {
+    // Read only: the routes of routes::read_only_may_ask, nothing else.
+    Read,
+}
+
 // A session, as its cookie says it.
 #[derive(Clone, Debug)]
 pub struct Session {
@@ -113,6 +128,8 @@ pub struct Session {
     // The portal's name for the student, or the login where it has none.
     pub user: String,
     pub cookies: Vec<UpstreamCookie>,
+    // None: all the page does.
+    pub scope: Option<Scope>,
 }
 
 impl Session {
@@ -134,6 +151,9 @@ struct Stored {
     created_at: Option<f64>,
     #[serde(default)]
     jar: Vec<StoredCookie>,
+    // Null or absent: all the page does. Another word: not read at all.
+    #[serde(default)]
+    scope: Option<Scope>,
 }
 
 // packJarCookies' tuple: name, value, domain, path, host only, secure,
@@ -162,6 +182,8 @@ pub struct NewSession<'a> {
     // Whether the university is asked over https: its cookies then go to
     // nothing else (Node's jar holds each one's Secure flag).
     pub secure: bool,
+    // None: all the page does, and nothing more in the cookie.
+    pub scope: Option<Scope>,
 }
 
 pub struct Codec {
@@ -281,6 +303,7 @@ impl Codec {
             university: stored.uni.filter(|id| !id.is_empty())?,
             user: stored.user.filter(|user| !user.is_empty())?,
             cookies,
+            scope: stored.scope,
         })
     }
 
@@ -303,7 +326,7 @@ impl Codec {
         let id = new_id()?;
         let (payload, kept) = Self::payload(&id, new, now_ms);
         let value = self.seal(&payload, <[u8; IV_BYTES]>::try_generate().ok()?)?;
-        let session = Session { id, university: new.university.to_string(), user: new.user.to_string(), cookies: kept };
+        let session = Session { id, university: new.university.to_string(), user: new.user.to_string(), cookies: kept, scope: new.scope };
         Some((value, session))
     }
 
@@ -313,6 +336,10 @@ impl Codec {
         let mut payload = serde_json::json!({
             "id": id, "uni": new.university, "user": new.user, "mode": null, "demoState": null, "createdAt": now_ms, "jar": [],
         });
+        // Only when there is one: a full session's payload is Node's.
+        if let Some(scope) = new.scope {
+            payload["scope"] = serde_json::json!(scope);
+        }
         let mut kept = new.ticket.to_vec();
         payload["jar"] = new.ticket.iter().map(|cookie| packed(cookie, new.secure)).collect();
         for cookie in new.others.iter().filter(|cookie| cookie.value.len() <= MAX_UPSTREAM_VALUE_BYTES) {
@@ -600,7 +627,7 @@ mod tests {
     fn a_session_written_reads_back_with_an_id_of_its_own() {
         let codec = Codec::new(SECRET);
         let cookies = [upstream("TGC", "ticket", "cas.exemple.test", "/cas"), upstream("JSESSIONID", "portal", "ent.exemple.test", "/")];
-        let new = NewSession { university: "univ-rennes-2", user: "jdoe", ticket: &cookies[..1], others: &cookies[1..], secure: true };
+        let new = NewSession { university: "univ-rennes-2", user: "jdoe", ticket: &cookies[..1], others: &cookies[1..], secure: true, scope: None };
         let (value, made) = codec.write(&new, NOW).unwrap();
         let read = codec.read(&value, NOW).unwrap();
         assert_eq!((read.id.as_str(), read.university.as_str(), read.user.as_str()), (made.id.as_str(), "univ-rennes-2", "jdoe"));
@@ -630,7 +657,7 @@ mod tests {
             // The last still fits where the one before it didn't.
             upstream("small", "1", "ent.exemple.test", "/"),
         ];
-        let (value, made) = codec.write(&NewSession { university: "univ-rennes-2", user: "jdoe", ticket: &ticket, others: &others, secure: true }, NOW).unwrap();
+        let (value, made) = codec.write(&NewSession { university: "univ-rennes-2", user: "jdoe", ticket: &ticket, others: &others, secure: true, scope: None }, NOW).unwrap();
         assert!(value.len() <= MAX_VALUE_BYTES, "{}", value.len());
         assert_eq!(format!("{:?}", made.cookies), "[TGC@cas.exemple.test/cas, one@ent.exemple.test/, small@ent.exemple.test/]");
         assert_eq!(codec.read(&value, NOW).unwrap().cookies, made.cookies);
@@ -646,11 +673,37 @@ mod tests {
             upstream("JSESSIONID", "made-up-portal-session", "ent.exemple.test", "/"),
             UpstreamCookie { host_only: false, expires_at_ms: Some(1_795_000_000_000), ..upstream("lang", "fr", "exemple.test", "/") },
         ];
-        let new = NewSession { university: "univ-rennes-2", user: "jdoe", ticket: &cookies[..1], others: &cookies[1..], secure: true };
+        let new = NewSession { university: "univ-rennes-2", user: "jdoe", ticket: &cookies[..1], others: &cookies[1..], secure: true, scope: None };
         let (payload, kept) = Codec::payload("5d0c8a52-1e3b-4f6a-8c97-0b2d4e6f8a1c", &new, 1_790_000_000_000);
         assert_eq!(kept, cookies);
         assert_eq!(payload, fixture["payload"]);
         assert_eq!(seal(fixture["secret"].as_str().unwrap(), &payload), fixture["cookie"].as_str().unwrap());
+    }
+
+    #[test]
+    fn a_read_only_session_says_so_and_only_it() {
+        let codec = Codec::new(SECRET);
+        let ticket = [upstream("TGC", "ticket", "cas.exemple.test", "/cas")];
+        let new = NewSession { university: "univ-rennes-2", user: "jdoe", ticket: &ticket, others: &[], secure: true, scope: Some(Scope::Read) };
+        let (written, _) = Codec::payload("one-session", &new, NOW);
+        assert_eq!(written["scope"], "read");
+        let (value, made) = codec.write(&new, NOW).unwrap();
+        assert_eq!((made.scope, codec.read(&value, NOW).unwrap().scope), (Some(Scope::Read), Some(Scope::Read)));
+        // A full session writes no scope; one without, or a null, is full.
+        let (written, _) = Codec::payload("one-session", &NewSession { scope: None, ..new }, NOW);
+        assert!(written.get("scope").is_none());
+        assert_eq!(codec.read(&seal(SECRET, &written), NOW).unwrap().scope, None);
+        assert_eq!(codec.read(&seal(SECRET, &payload(serde_json::json!({ "scope": null }))), NOW).unwrap().scope, None);
+        // A scope this file doesn't know: nobody's, never a full session.
+        for unknown in [serde_json::json!("write"), serde_json::json!("READ"), serde_json::json!(1)] {
+            assert!(codec.read(&seal(SECRET, &payload(serde_json::json!({ "scope": unknown }))), NOW).is_none(), "{unknown}");
+        }
+        // Sealed again after a rotation, it stays what it was. (A listed
+        // secret has no comma: the list is cut at them.)
+        const OLD: &str = "the secret of before as long as any other";
+        let (old, _) = Codec::new(OLD).write(&new, NOW).unwrap();
+        let rotating = Codec::rotating("the secret of now, as long as any other one", OLD);
+        assert_eq!(rotating.read(&rotating.reissued(&old).unwrap(), NOW).unwrap().scope, Some(Scope::Read));
     }
 
     #[test]
