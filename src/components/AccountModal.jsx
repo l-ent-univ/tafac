@@ -15,6 +15,7 @@ import LoadingDots from './LoadingDots'
 import CloseButton from './CloseButton'
 import Switch from './Switch'
 import MailSignatureSettings from './MailSignatureSettings'
+import McpSettings from './McpSettings'
 import HomeLayoutSetting from './HomeLayoutSetting'
 import SegmentedControl from './SegmentedControl'
 import { r } from '../register.js'
@@ -842,6 +843,7 @@ function AccountModal({
     canToggleWidgets ? { id: 'dashboard', label: 'Accueil', icon: 'ph:layout', iconActive: 'ph:layout-fill' } : null,
     hasAppearance ? { id: 'appearance', label: 'Apparence', icon: 'ph:image', iconActive: 'ph:image-fill' } : null,
     hasPrivacy ? { id: 'privacy', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
+    { id: 'mcp', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' },
     { id: 'about', label: 'À propos', icon: 'ph:info', iconActive: 'ph:info-fill' },
   ].filter(Boolean)
   const activeSection = sections.find((section) => section.id === activeSectionId) ?? sections[0]
@@ -1090,6 +1092,9 @@ function AccountModal({
             )}
           />
         )
+
+      case 'mcp':
+        return <McpSettings />
 
       case 'about':
         return (
