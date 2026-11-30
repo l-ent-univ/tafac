@@ -7,7 +7,7 @@ import { downloadSchoolCertificate, getCachedSchoolCertificateStatus, getSchoolC
 import { usePlanningExport } from '../usePlanningExport'
 import { AboutPage } from './AboutModal'
 import DesktopUpdateSettings from './DesktopUpdateSettings'
-import SettingsGroup, { RowText } from './SettingsGroup'
+import SettingsGroup, { RowText, SwitchRow } from './SettingsGroup'
 import { CARD_CLASSES, MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { PrivacyContent } from './PrivacyModal'
 import Dropdown from './Dropdown'
@@ -54,16 +54,6 @@ function AccountModalLoadingDots({ label }) {
 }
 
 const SETTING_BUTTON_CLASSES = `inline-flex h-9 items-center justify-center gap-[6px] rounded-full border-0 ${MUTED_FILL_CLASSES} px-3 font-body text-[14px] font-medium text-[var(--color-text)] transition-colors duration-[120ms] ease-in-out hover:bg-[#edebe5] cursor-pointer disabled:cursor-wait disabled:opacity-60 dark:hover:bg-[var(--color-bg-subtle)]`
-
-// A row whose whole surface toggles the switch.
-function SwitchRow({ icon, label, description, checked, onChange }) {
-  return (
-    <label className={`${ROW_CLASSES} cursor-pointer`}>
-      <RowText icon={icon} label={label} description={description} />
-      <Switch checked={checked} onChange={onChange} />
-    </label>
-  )
-}
 
 // « Prochain cours » in the sidebar (SidebarNextClass), on or off: the same
 // choice as its right-click « Masquer ».
