@@ -166,6 +166,10 @@ struct State {
     // When the service only one component has last didn't know the student
     // (tonapi/mod.rs's probe): not asked again before LOOK_AGAIN_AFTER.
     probe_failed: Option<Instant>,
+    // ADE answered without the student in any component (no group
+    // selected in ADE, or one of a folder no component claims): the
+    // service only one component has is asked once all the same.
+    probe_once: bool,
     profile: Option<(Instant, Profile)>,
     // When the CAS last said it knew the ticket.
     cas_knew: Option<Instant>,
@@ -219,6 +223,7 @@ impl Memory {
                 detected: false,
                 look_failed: None,
                 probe_failed: None,
+                probe_once: false,
                 profile: None,
                 cas_knew: None,
                 portal_opened: false,
@@ -328,7 +333,7 @@ impl Remembered {
         state.used = Instant::now();
         let lately = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < LOOK_AGAIN_AFTER);
         let look_due = !state.detected && !lately(state.look_failed);
-        let probe_due = !state.detected && state.look_failed.is_some() && !lately(state.probe_failed);
+        let probe_due = state.probe_once || (!state.detected && state.look_failed.is_some() && !lately(state.probe_failed));
         Snapshot {
             cookies: state.cookies.clone(),
             tokens: state.tokens.clone(),
@@ -372,6 +377,16 @@ impl Remembered {
         let mut state = self.state.lock().unwrap();
         state.component = component;
         state.detected = true;
+        state.probe_once = false;
+    }
+
+    // ADE answered and named no component: kept as such, never looked for
+    // again, but the next question that can probes, once.
+    pub(crate) fn unmatched(&self, component: Option<EstablishmentPick>) {
+        let mut state = self.state.lock().unwrap();
+        state.component = component;
+        state.detected = true;
+        state.probe_once = true;
     }
 
     // The look failed: not again for a while.
@@ -381,7 +396,9 @@ impl Remembered {
 
     // The probe didn't tell: not again for a while.
     pub(crate) fn probe_failed(&self) {
-        self.state.lock().unwrap().probe_failed = Some(Instant::now());
+        let mut state = self.state.lock().unwrap();
+        state.probe_failed = Some(Instant::now());
+        state.probe_once = false;
     }
 
     // An answer kept, while it is still fresh.
