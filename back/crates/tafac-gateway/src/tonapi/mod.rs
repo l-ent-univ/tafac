@@ -219,7 +219,8 @@ impl Service<'_> {
     //                       not waited for by every question
     //
     // Found, or the university answered without the student matching any
-    // component: kept, never looked for again (as before).
+    // component: kept, never looked for again. Matching none, the grades
+    // probe ScoDoc once (an IUT student with nothing selected in ADE).
     async fn detect(&self, kind: ServiceKind, ticket: &[tonapi_session::StoredCookie]) -> Result<(), Unanswered> {
         let Held { session, university, memory } = self.held;
         // ADE's turn first, then the component's: the planning, which holds
@@ -251,7 +252,11 @@ impl Service<'_> {
             Err(_) => return Ok(failed("no answer in time")),
         };
         memory.keep(&before, &data, ticket);
+        // No component's rule matched (an empty ADE selection, as when the
+        // student never set up their planning): ScoDoc is asked once, below.
+        let unmatched = data.establishment.as_ref().is_none_or(|pick| pick.source != EstablishmentSource::Detected);
         match looked {
+            Ok(()) if unmatched => memory.unmatched(data.establishment.clone()),
             Ok(()) => memory.detected(data.establishment.clone()),
             Err(problem) if problem.code == ErrorCode::SessionExpired => return Err(Unanswered::Problem(problem.code)),
             Err(problem) => failed(&problem.code.to_string()),
@@ -259,7 +264,8 @@ impl Service<'_> {
         Ok(())
     }
 
-    // The look failed (ADE down, or too slow): the grades are one
+    // The look failed (ADE down, or too slow), or ADE named no component:
+    // the grades are one
     // component's alone (Rennes's IUT), and its ScoDoc knows its students.
     // Asked for the student's report there, as of that component: a report
     // says the student is of it, kept as if the look had found it. Anything
