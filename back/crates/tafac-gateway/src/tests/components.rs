@@ -146,14 +146,33 @@ fn a_hung_ade_and_a_student_scodoc_doesnt_know_wait_once() {
 fn a_student_of_another_component_has_no_grades_as_before() {
     let campus = campus();
     campus.ade_lists_another_group(true);
+    campus.scodoc_knows_nobody(true);
     let cookie = campus.alive();
     let gateway = campus.component_gateway();
     let (status, answer) = error_of(&gateway, GRADES, &cookie);
     assert_eq!((status, answer), unavailable());
-    assert_eq!(campus.asked("/scodoc/services/data.php"), 0);
-    // Looked for once: ADE said where the student is.
+    // ADE named no component: ScoDoc asked once, which doesn't know them.
+    let probed = campus.asked(DATA);
+    assert!(probed > 0);
     let asked = campus.asked(TREE);
+    gateway.memory.age_looks();
     assert_eq!(error_of(&gateway, GRADES, &cookie), unavailable());
+    // Neither asked again: ADE said where the student is.
+    assert_eq!(campus.asked(TREE), asked);
+    assert_eq!(campus.asked(DATA), probed);
+}
+
+#[test]
+fn an_iut_student_ade_places_nowhere_has_their_grades_from_scodoc() {
+    // Nothing selected in ADE (a planning never set up), or a group no
+    // component claims: ScoDoc, the IUT's alone, knows the student.
+    let campus = campus();
+    campus.ade_lists_another_group(true);
+    let cookie = campus.alive();
+    let gateway = campus.component_gateway();
+    assert!(has_grades(&ask(&gateway, GRADES, &cookie).unwrap()));
+    let asked = campus.asked(TREE);
+    assert!(has_grades(&ask(&gateway, "/__ent_auth/grades?fresh=1", &cookie).unwrap()));
     assert_eq!(campus.asked(TREE), asked);
 }
 
