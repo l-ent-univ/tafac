@@ -7,7 +7,10 @@ import { allNotificationsOn, describeOnboardingNotifications } from '../iosOnboa
 import { r } from '../register.js'
 import { ROW_CLASSES } from '../settingsStyles'
 import { PICKER_PATH, getListedUniversities, isMultiUniversity } from '../universityRuntime'
+import { useGroupPicker } from '../useGroupPicker'
+import GroupFields from './GroupFields'
 import LentButton from './LentButton'
+import LoadingDots from './LoadingDots'
 import LoginForm, { FormStep } from './LoginForm'
 import { NotificationBanner } from './NotificationsSettings'
 import ServiceNotice from './ServiceNotice'
@@ -16,9 +19,10 @@ import Switch from './Switch'
 import UniversityPicker from './UniversityPicker'
 
 // iOS app, first launch: the steps after the story (docs/IOS-ONBOARDING.md),
-// in a sheet over the scene: the university, the sign-in, the
+// in a sheet over the scene: the university, the sign-in, the group, the
 // notifications. The first two are the login page's own (UniversityPicker,
-// LoginForm): nothing of the sign-in is rewritten here.
+// LoginForm): nothing of the sign-in is rewritten here; the group's choice
+// is the web page's first screen's (GroupFields, as GroupSetupPage).
 
 const universityLogo = universityConfig.branding.logo
 const universityLogoAlt = universityConfig.branding.logoAlt ?? universityConfig.university?.name ?? ''
@@ -122,6 +126,48 @@ function SignInStep({ login }) {
         </p>
       ) : null}
     </div>
+  )
+}
+
+// The group, for the planning: the year, the TD and the TP, as the web
+// page's first screen asks them (GroupFields, useGroupPicker); App.jsx
+// loads what is under each (`group`: GroupSetupPage's props). Shown only
+// while the student has none: one found for them (from ADE, from ScoDoc)
+// moves the sheet on to the notifications by itself. While the profile
+// loads, nothing to choose yet: the dots.
+function GroupStep({ group }) {
+  const { loading = false, contextLabel = '', detectedTp = null, onConfirm, onSkip, ...fields } = group
+  const picker = useGroupPicker({ ...fields, detectedTp })
+
+  if (loading) {
+    return (
+      <div className="ios-onb-step__scroll items-center justify-center">
+        <LoadingDots label="Chargement" className="text-text-70" />
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <div className="ios-onb-step__scroll">
+        <h2 className="ios-onb-step__title">{r('Ton groupe', 'Votre groupe')}</h2>
+        <p className="ios-onb-step__line">{contextLabel || r('Pour trouver tes cours', 'Pour trouver vos cours')}</p>
+        <div className="ios-onb-kinds">
+          <GroupFields picker={picker} {...fields} />
+        </div>
+      </div>
+
+      <div className="ios-onb-step__foot">
+        <LentButton className="min-h-[52px]! w-full text-[16px]!" disabled={!picker.draftTp || picker.busy} onClick={() => onConfirm(picker.draftTp)}>
+          Continuer
+        </LentButton>
+        {fields.selectedYear ? (
+          <button type="button" className="ios-onb-plain" onClick={onSkip} disabled={picker.busy}>
+            Passer
+          </button>
+        ) : null}
+      </div>
+    </>
   )
 }
 
@@ -272,7 +318,7 @@ function useKeyboardInset(ref) {
 // the bottom; otherwise the page opened on it, already there. `onAbout`
 // opens « À propos » (the first launch's own layer shows it: nothing fixed
 // to the screen can live in the sheet, whose blur holds it).
-function IosOnboardingSteps({ step, rises, login, notifications, onAbout, onFinish }) {
+function IosOnboardingSteps({ step, rises, login, group, notifications, onAbout, onFinish }) {
   const signingIn = step === 'signin'
   // The bar's way back: from the code step to the identifiers (another
   // account, a typo); from the identifiers to the picker, where there is
@@ -293,7 +339,7 @@ function IosOnboardingSteps({ step, rises, login, notifications, onAbout, onFini
         {back ? (
           <BarButton icon="ph:caret-left" label={back.label} onClick={back.onClick} disabled={back.disabled} />
         ) : <span />}
-        {step === 'notifications' ? null : (
+        {step === 'notifications' || step === 'group' ? null : (
           <BarButton icon="ph:info" label="À propos" onClick={onAbout} />
         )}
       </div>
@@ -301,6 +347,7 @@ function IosOnboardingSteps({ step, rises, login, notifications, onAbout, onFini
       <div key={step} className="ios-onb-step">
         {step === 'university' ? <UniversityStep /> : null}
         {signingIn ? <SignInStep login={login} /> : null}
+        {step === 'group' && group ? <GroupStep group={group} /> : null}
         {step === 'notifications' ? <NotificationsStep has={notifications} onFinish={onFinish} /> : null}
       </div>
     </div>

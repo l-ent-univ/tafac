@@ -7,9 +7,11 @@ import IosOnboardingStory from './IosOnboardingStory'
 
 // iOS app: the first launch (docs/IOS-ONBOARDING.md), over the whole
 // screen. A story of what the app does, then, in a sheet, the university,
-// the sign-in and the notifications. Which step shows is the page's to say
+// the sign-in, the group and the notifications. Which step shows is the page's to say
 // (`step`, src/useIosOnboarding.js); the sign-in is the app's own (`login`:
 // what LoginPage takes).
+//   group          the group's choice: GroupSetupPage's props, and
+//                  `loading` while the profile loads
 //   notifications  the kinds the university has ({ grades, absences, … })
 //   preview        development's preview, outside the app: a status bar's
 //                  and a home indicator's room are kept, as on a phone
@@ -62,7 +64,7 @@ function Scene({ scene, ahead }) {
   )
 }
 
-function IosOnboarding({ step, login, notifications = null, preview = false, onLeaveStory, onFinish }) {
+function IosOnboarding({ step, login, group = null, notifications = null, preview = false, onLeaveStory, onFinish }) {
   const story = step === 'story'
   const [page, setPage] = useState(0)
   // Whether the steps came after the story (their sheet rises) or the page
@@ -120,6 +122,7 @@ function IosOnboarding({ step, login, notifications = null, preview = false, onL
           step={step}
           rises={sawStory}
           login={login}
+          group={group}
           notifications={notifications}
           onAbout={() => setAboutOpen(true)}
           onFinish={finish}

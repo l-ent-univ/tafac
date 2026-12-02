@@ -71,6 +71,21 @@ test('the session lost on the notifications goes back to the sign-in', () => {
   assert.equal(resolveOnboardingStep({ stored: ONBOARDING_STARTED, authenticated: false, hasUniversity: true }).step, 'signin')
 })
 
+test('signed in without a group: the group first, then the notifications once one is kept', () => {
+  const signedIn = { stored: ONBOARDING_STARTED, authenticated: true, hasUniversity: true }
+  assert.deepEqual(resolveOnboardingStep({ ...signedIn, needsGroup: true }), { step: 'group', store: ONBOARDING_STARTED })
+  assert.equal(resolveOnboardingStep({ ...signedIn, needsGroup: false }).step, 'notifications')
+  // The demo account, nothing to offer after it: the group still comes first.
+  assert.equal(resolveOnboardingStep({ ...signedIn, needsGroup: true, skipNotifications: true }).step, 'group')
+  assert.deepEqual(resolveOnboardingStep({ ...signedIn, skipNotifications: true }), { step: null, store: ONBOARDING_DONE })
+})
+
+test('no group asked before the sign-in, nor of an install from before', () => {
+  assert.equal(resolveOnboardingStep({ stored: ONBOARDING_STARTED, hasUniversity: true, needsGroup: true }).step, 'signin')
+  assert.deepEqual(resolveOnboardingStep({ stored: null, authenticated: true, hasUniversity: true, needsGroup: true }), { step: null, store: ONBOARDING_DONE })
+  assert.deepEqual(resolveOnboardingStep({ stored: ONBOARDING_DONE, authenticated: true, needsGroup: true }), { step: null, store: ONBOARDING_DONE })
+})
+
 test('nothing to offer on the notifications ends the first launch', () => {
   assert.deepEqual(
     resolveOnboardingStep({ stored: ONBOARDING_STARTED, authenticated: true, hasUniversity: true, skipNotifications: true }),

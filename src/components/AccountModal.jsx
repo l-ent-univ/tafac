@@ -12,7 +12,8 @@ import NotificationsSettings from './NotificationsSettings'
 import SettingsGroup, { RowText, SwitchRow } from './SettingsGroup'
 import { CARD_CLASSES, MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { PrivacyContent } from './PrivacyModal'
-import Dropdown from './Dropdown'
+import PlanningSelect from './PlanningSelect'
+import { buildSelectOptions } from '../planningSelectOptions'
 import LoadingDots from './LoadingDots'
 import CloseButton from './CloseButton'
 import SmoothSurface from './SmoothSurface'
@@ -32,19 +33,6 @@ import { useSwipeBack } from '../useSwipeBack'
 
 // Also the debug menu's toggles (src/components/debug/).
 export { Switch }
-
-function buildSelectOptions(options, selectedOption) {
-  const normalizedOptions = Array.isArray(options) ? [...options] : []
-
-  if (
-    selectedOption?.resourceId
-    && !normalizedOptions.some((option) => option.resourceId === selectedOption.resourceId)
-  ) {
-    normalizedOptions.unshift(selectedOption)
-  }
-
-  return normalizedOptions
-}
 
 function AccountModalLoadingDots({ label }) {
   return (
@@ -118,26 +106,6 @@ function CopyableEmail({ email }) {
 
 // A personal timetable (planning.personal, TEMPO) has no group to choose.
 const HAS_GROUP_CHOICE = universityConfig.planning?.personal !== true
-
-function PlanningSelect({ label, value, options, placeholder, disabled, onChange }) {
-  return (
-    <div className={ROW_CLASSES}>
-      <span className="font-body text-[16px] font-medium leading-[1.2] tracking-[-0.3125px] text-[var(--color-text)]">{label}</span>
-      <Dropdown
-        label={label}
-        options={options.map((option) => ({ value: option.resourceId, label: option.label }))}
-        value={value}
-        placeholder={placeholder}
-        disabled={disabled}
-        onChange={onChange}
-        align="end"
-        className="w-[min(220px,58%)]"
-        triggerClassName={`flex h-9 w-full items-center justify-between gap-2 rounded-full border-0 ${MUTED_FILL_CLASSES} pl-[13px] pr-[11px] font-body text-[15px] font-medium text-[var(--color-text)] outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-brand/45 disabled:cursor-wait disabled:opacity-60`}
-        chevronClassName="h-4 w-4 text-[var(--color-text)]"
-      />
-    </div>
-  )
-}
 
 // « Documents »: the certificat de scolarité, only once the server confirmed
 // one exists (it asks MonDossierWeb, see server/schoolCertificate.js).
