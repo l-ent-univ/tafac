@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   ONBOARDING_DONE,
   ONBOARDING_KEY,
+  ONBOARDING_REPLAY,
   ONBOARDING_STARTED,
   allNotificationsOn,
   describeOnboardingNotifications,
@@ -101,6 +102,21 @@ test('once done it never shows again', () => {
 
 test('the preview shows the story to someone signed in', () => {
   assert.equal(resolveOnboardingStep({ stored: null, authenticated: true, hadChoice: true, preview: true }).step, 'story')
+})
+
+test('asked again from Mon compte: the story, signed in or not, then the steps left', () => {
+  for (const authenticated of [true, false]) {
+    assert.deepEqual(resolveOnboardingStep({ stored: ONBOARDING_REPLAY, authenticated, hasUniversity: true, hadChoice: true }), { step: 'story', store: ONBOARDING_REPLAY })
+  }
+  // The story left (stored `started`): what a signed-in student has left.
+  assert.equal(resolveOnboardingStep({ stored: ONBOARDING_STARTED, authenticated: true, hasUniversity: true }).step, 'notifications')
+})
+
+test('the replay is read back from storage', () => {
+  const storage = new Map()
+  const store = { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) }
+  writeOnboarding(ONBOARDING_REPLAY, store)
+  assert.equal(readOnboarding(store), ONBOARDING_REPLAY)
 })
 
 test('a tap on the left half goes back, on the right half forward', () => {

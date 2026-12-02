@@ -767,6 +767,7 @@ function AccountModal({
   initialSectionId = null,
   onClose,
   onManageAccount,
+  onReplayOnboarding,
   onLogout,
   onYearChange,
   onTdChange,
@@ -1021,6 +1022,16 @@ function AccountModal({
             ) : null}
 
             <SchoolCertificateGroup />
+
+            {/* iOS app: the first launch again (its story, then what is
+                left of its steps: docs/IOS-ONBOARDING.md). */}
+            {typeof onReplayOnboarding === 'function' ? (
+              <SettingsGroup>
+                <button type="button" className={PRESSABLE_ROW_CLASSES} onClick={onReplayOnboarding}>
+                  <RowText icon="ph:play-circle" label="Revoir la présentation" />
+                </button>
+              </SettingsGroup>
+            ) : null}
 
             {/* Signing out: only here, on every screen (as in the iOS app). */}
             {typeof onLogout === 'function' ? (

@@ -5,6 +5,7 @@ import { isMultiUniversity, readUniversityChoice } from './universityRuntime'
 import {
   ONBOARDING_DONE,
   ONBOARDING_PREVIEW_KEY,
+  ONBOARDING_REPLAY,
   ONBOARDING_STARTED,
   readOnboarding,
   readPreviewCommand,
@@ -77,7 +78,9 @@ async function loadScreens() {
 //   Screens   the component that shows them (null until it is loaded)
 //   holding   a step is due and its screens aren't there yet
 //   preview   development's preview, outside the app
-//   leaveStory, finish
+//   canReplay whether Mon compte offers « Revoir la présentation » (the iOS
+//             app, development's preview)
+//   leaveStory, finish, replay
 export function useIosOnboarding({ checked, authenticated, needsGroup = false, skipNotifications }) {
   const [stored, setStored] = useState(() => (ELIGIBLE ? readOnboarding() : ONBOARDING_DONE))
   // As the page found it: a university already picked, on a server with
@@ -125,6 +128,16 @@ export function useIosOnboarding({ checked, authenticated, needsGroup = false, s
     setStored(ONBOARDING_DONE)
   }, [])
 
+  // « Revoir la présentation »: the story again, then what is left to a
+  // signed-in student (the group, the notifications). Its screens load
+  // again (the effect above), under the splash's place.
+  const replay = useCallback(() => {
+    if (!ELIGIBLE) return
+    writeOnboarding(ONBOARDING_REPLAY)
+    setScreens((current) => current || null)
+    setStored(ONBOARDING_REPLAY)
+  }, [])
+
   // Screens that couldn't load: the app's usual pages, the first launch
   // left for a next time.
   const step = screens === false ? null : resolved.step
@@ -133,7 +146,9 @@ export function useIosOnboarding({ checked, authenticated, needsGroup = false, s
     Screens: screens || null,
     holding: Boolean(step) && !screens,
     preview: PREVIEW,
+    canReplay: ELIGIBLE,
     leaveStory,
     finish,
+    replay,
   }
 }

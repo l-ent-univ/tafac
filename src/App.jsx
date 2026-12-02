@@ -3368,6 +3368,10 @@ function App() {
         initialSectionId={accountModalSection}
         onClose={handleCloseAccountModal}
         onManageAccount={sessionState.user === DEMO_CREDENTIALS.username || !manageAccountUrl ? null : handleManageAccount}
+        onReplayOnboarding={iosOnboarding.canReplay ? () => {
+          handleCloseAccountModal()
+          iosOnboarding.replay()
+        } : null}
         onLogout={handleHeaderAction}
         onYearChange={handleAccountModalYearChange}
         onTdChange={handleAccountModalTdChange}

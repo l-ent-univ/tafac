@@ -37,7 +37,8 @@ first launch ─ story (6 pages) ─┬─ university ─ [page reloads] ─ sig
 | `notifications` | signed in, a group kept (or none to pick), the first launch not over | the app: « Continuer » or « Plus tard » |
 
 What is stored: one key, `l-ent:ios-onboarding`: nothing while the story is
-still to see, `started` once it is over, `done` for good. The step itself
+still to see, `started` once it is over, `done` for good, `replay` when
+asked again (« Revoir la présentation », below). The step itself
 isn't stored: it is worked out from that and from what the page knows
 (`resolveOnboardingStep`), so a reload or a relaunch lands on the right
 one:
@@ -55,6 +56,11 @@ one:
   shown.
 - **The session lost during `notifications`**: back on `signin`, with the
   form's own note (« Session expirée… »).
+- **Seen again**: Mon compte › Compte › « Revoir la présentation » (in the
+  app only, and in development's preview) stores `replay`: the story shows
+  again, signed in; once it is over (`started`), the steps a signed-in
+  student has left: the group if none is kept, the notifications (none for
+  the demo account), then the app.
 - **The demo account** in the app has no notifications
   (`describeIosNotifications`): that step is skipped, `done` (after the
   group's, if one is to pick).
