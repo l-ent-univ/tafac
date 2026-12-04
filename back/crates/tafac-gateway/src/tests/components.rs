@@ -143,17 +143,41 @@ fn a_hung_ade_and_a_student_scodoc_doesnt_know_wait_once() {
 }
 
 #[test]
-fn a_student_of_another_component_has_no_grades_as_before() {
+fn a_student_of_another_component_is_asked_for_at_scodoc_a_few_times_then_no_more() {
+    let campus = campus();
+    campus.ade_lists_another_group(true);
+    campus.scodoc_knows_nobody(true);
+    let cookie = campus.alive();
+    let gateway = campus.component_gateway();
+    assert_eq!(error_of(&gateway, GRADES, &cookie), unavailable());
+    // ADE named no component: ScoDoc asked, which doesn't know them.
+    let once = campus.asked(DATA);
+    assert!(once > 0);
+    let asked = campus.asked(TREE);
+    // Not again at once.
+    assert_eq!(error_of(&gateway, "/__ent_auth/grades?fresh=1", &cookie), unavailable());
+    assert_eq!(campus.asked(DATA), once);
+    // A while later, twice more; then never again.
+    for tries in 2..=4 {
+        gateway.memory.age_looks();
+        assert_eq!(error_of(&gateway, "/__ent_auth/grades?fresh=1", &cookie), unavailable());
+        assert_eq!(campus.asked(DATA), once * tries.min(3));
+    }
+    // ADE isn't asked again: it said where the student is.
+    assert_eq!(campus.asked(TREE), asked);
+}
+
+#[test]
+fn an_iut_student_ade_places_nowhere_has_their_grades_from_scodoc() {
+    // Nothing selected in ADE (a planning never set up), or a group no
+    // component claims: ScoDoc, the IUT's alone, knows the student.
     let campus = campus();
     campus.ade_lists_another_group(true);
     let cookie = campus.alive();
     let gateway = campus.component_gateway();
-    let (status, answer) = error_of(&gateway, GRADES, &cookie);
-    assert_eq!((status, answer), unavailable());
-    assert_eq!(campus.asked("/scodoc/services/data.php"), 0);
-    // Looked for once: ADE said where the student is.
+    assert!(has_grades(&ask(&gateway, GRADES, &cookie).unwrap()));
     let asked = campus.asked(TREE);
-    assert_eq!(error_of(&gateway, GRADES, &cookie), unavailable());
+    assert!(has_grades(&ask(&gateway, "/__ent_auth/grades?fresh=1", &cookie).unwrap()));
     assert_eq!(campus.asked(TREE), asked);
 }
 
@@ -179,4 +203,19 @@ fn a_sign_in_while_ade_is_down_finds_the_component_at_the_first_question() {
     let cookie = signed_in(&gateway);
     campus.ade_is_down(false);
     assert!(has_grades(&ask(&gateway, GRADES, &cookie).unwrap()));
+}
+
+#[test]
+fn an_iut_student_ade_places_nowhere_has_their_grades_once_scodoc_is_back() {
+    // ScoDoc down as it is first asked: the same error as to a student it
+    // doesn't know. A while later it is asked again, and answers.
+    let campus = campus();
+    campus.ade_lists_another_group(true);
+    campus.scodoc_knows_nobody(true);
+    let cookie = campus.alive();
+    let gateway = campus.component_gateway();
+    assert_eq!(error_of(&gateway, GRADES, &cookie), unavailable());
+    campus.scodoc_knows_nobody(false);
+    gateway.memory.age_looks();
+    assert!(has_grades(&ask(&gateway, "/__ent_auth/grades?fresh=1", &cookie).unwrap()));
 }

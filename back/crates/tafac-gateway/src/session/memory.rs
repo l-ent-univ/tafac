@@ -71,6 +71,11 @@ const ENDED_KEPT: Duration = Duration::from_secs(60 * 60);
 // session's questions go with the default component this long before one
 // looks again, rather than each waiting on a service that doesn't answer.
 const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(2 * 60);
+// ADE answered without the student in any component: how many times the
+// service only one component has is asked, LOOK_AGAIN_AFTER apart. Its
+// « not a student of ours » and its being down are the same error
+// (tonAPI's ServiceUnavailable): one failure can't say which.
+const PROBES_UNMATCHED: u8 = 3;
 
 // Why a session ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,6 +171,11 @@ struct State {
     // When the service only one component has last didn't know the student
     // (tonapi/mod.rs's probe): not asked again before LOOK_AGAIN_AFTER.
     probe_failed: Option<Instant>,
+    // ADE answered without the student in any component (no group
+    // selected in ADE, or one of a folder no component claims): the times
+    // the service only one component has is still to be asked
+    // (PROBES_UNMATCHED).
+    probes_left: u8,
     profile: Option<(Instant, Profile)>,
     // When the CAS last said it knew the ticket.
     cas_knew: Option<Instant>,
@@ -219,6 +229,7 @@ impl Memory {
                 detected: false,
                 look_failed: None,
                 probe_failed: None,
+                probes_left: 0,
                 profile: None,
                 cas_knew: None,
                 portal_opened: false,
@@ -328,7 +339,7 @@ impl Remembered {
         state.used = Instant::now();
         let lately = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < LOOK_AGAIN_AFTER);
         let look_due = !state.detected && !lately(state.look_failed);
-        let probe_due = !state.detected && state.look_failed.is_some() && !lately(state.probe_failed);
+        let probe_due = (state.probes_left > 0 || (!state.detected && state.look_failed.is_some())) && !lately(state.probe_failed);
         Snapshot {
             cookies: state.cookies.clone(),
             tokens: state.tokens.clone(),
@@ -372,6 +383,16 @@ impl Remembered {
         let mut state = self.state.lock().unwrap();
         state.component = component;
         state.detected = true;
+        state.probes_left = 0;
+    }
+
+    // ADE answered and named no component: kept as such, never looked for
+    // again, but the next question that can probes (PROBES_UNMATCHED).
+    pub(crate) fn unmatched(&self, component: Option<EstablishmentPick>) {
+        let mut state = self.state.lock().unwrap();
+        state.component = component;
+        state.detected = true;
+        state.probes_left = PROBES_UNMATCHED;
     }
 
     // The look failed: not again for a while.
@@ -379,9 +400,11 @@ impl Remembered {
         self.state.lock().unwrap().look_failed = Some(Instant::now());
     }
 
-    // The probe didn't tell: not again for a while.
+    // The probe didn't tell: not again for a while, and one try fewer.
     pub(crate) fn probe_failed(&self) {
-        self.state.lock().unwrap().probe_failed = Some(Instant::now());
+        let mut state = self.state.lock().unwrap();
+        state.probe_failed = Some(Instant::now());
+        state.probes_left = state.probes_left.saturating_sub(1);
     }
 
     // An answer kept, while it is still fresh.
