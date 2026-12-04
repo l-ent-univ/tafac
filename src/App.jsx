@@ -14,7 +14,7 @@ import LoginPage from './components/LoginPage'
 import { playOtpSound } from './otpSound'
 import OnboardingCompletionPage from './components/OnboardingCompletionPage'
 import PwaInstallPrompt from './components/PwaInstallPrompt'
-import OnboardingPage from './components/OnboardingPage'
+import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
 import WelcomeFromLent from './components/WelcomeFromLent'
@@ -892,24 +892,6 @@ function getCurrentTpOnboardingStep(tpOnboardingState) {
   return 'tp'
 }
 
-function getCurrentTpStepOptions(tpOnboardingState) {
-  const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
-
-  if (currentStep === 'year') {
-    return tpOnboardingState.yearOptions
-  }
-
-  if (currentStep === 'td') {
-    return tpOnboardingState.tdOptions
-  }
-
-  return tpOnboardingState.tpOptions
-}
-
-function getDetectedSelectionForStep(tpOnboardingState, stepKey) {
-  return tpOnboardingState.detectedSelections?.[stepKey] ?? null
-}
-
 function getFrenchTpLoadErrorMessage(error) {
   const normalizedMessage = getErrorMessage(error).trim().toLowerCase()
 
@@ -1038,7 +1020,8 @@ function App() {
   // profile hydration.
   const debugForceTpChoiceRef = useRef(false)
   const [tpOnboardingState, setTpOnboardingState] = useState(createEmptyTpOnboardingState)
-  const [tpTransitionDirection, setTpTransitionDirection] = useState('initial')
+  // Whether the iOS app's first launch is on screen (set below, with it).
+  const iosOnboardingShownRef = useRef(false)
   const [completionScreenState, setCompletionScreenState] = useState({
     visible: false,
     leaving: false,
@@ -1707,6 +1690,7 @@ function App() {
       selectedYear: year,
       selectedTd: td,
     }))
+    if (iosOnboardingShownRef.current) return
     setCompletionScreenState({
       visible: true,
       leaving: false,
@@ -2525,12 +2509,13 @@ function App() {
   ), [sessionState.authenticated, hasGradesPage, hasAssiduityPage, hasPlanningPage, isDemoAccount])
 
   // iOS app: the first launch (docs/IOS-ONBOARDING.md), before anything
-  // else of the page: the story, the university, the sign-in, the
-  // notifications. The demo account has no notifications (but in
+  // else of the page: the story, the university, the sign-in, the group
+  // (while the student has none), the notifications. The demo account has no notifications (but in
   // development's simulation, which is there to try them).
   const iosOnboarding = useIosOnboarding({
     checked: hasCheckedInitialSession,
     authenticated: sessionState.authenticated,
+    needsGroup: sessionState.authenticated && !selectedTp,
     skipNotifications: isDemoAccount && !isSimulatedNotifications(),
   })
 
@@ -2540,6 +2525,9 @@ function App() {
   useEffect(() => {
     if (planningGroupsKey) tellIosPlanningGroups(JSON.parse(planningGroupsKey))
   }, [planningGroupsKey])
+  // The first launch going on: a group kept there moves its sheet on to the
+  // notifications, without « Tout est prêt » (commitTpSelection).
+  iosOnboardingShownRef.current = Boolean(iosOnboarding.step)
 
   // `persist` false: live under the pointer, stored on release.
   const handleSidebarCompactChange = useCallback((compact, { persist = true } = {}) => {
@@ -2697,36 +2685,6 @@ function App() {
     window.location.assign(manageAccountUrl)
   }, [manageAccountUrl])
 
-  function handleOnboardingBack() {
-    setTpTransitionDirection('back')
-    const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
-
-    if (currentStep === 'td') {
-      setTpOnboardingState((current) => ({
-        ...current,
-        selectedYear: null,
-        selectedTd: null,
-        tdOptions: [],
-        tpOptions: [],
-        errorMessage: '',
-        loadingStep: null,
-        loadingMessage: '',
-      }))
-      return
-    }
-
-    if (currentStep === 'tp') {
-      setTpOnboardingState((current) => ({
-        ...current,
-        selectedTd: null,
-        tpOptions: [],
-        errorMessage: '',
-        loadingStep: null,
-        loadingMessage: '',
-      }))
-    }
-  }
-
   function handleOnboardingRetry() {
     const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
 
@@ -2747,48 +2705,21 @@ function App() {
     }
   }
 
-  function handleOnboardingSelect(nextOption) {
-    setTpTransitionDirection('forward')
-    const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
-
-    if (currentStep === 'year') {
-      void loadTdOptions(nextOption)
-      return
-    }
-
-    if (currentStep === 'td') {
-      void loadTpOptions(nextOption)
-      return
-    }
-
+  // The TP chosen on the group's screen, kept with the year and TD.
+  function handleOnboardingConfirm(tpOption) {
+    if (!tpOption) return
     commitTpSelection(
       tpOnboardingState.program,
       tpOnboardingState.contextLabel,
       tpOnboardingState.selectedYear,
       tpOnboardingState.selectedTd,
-      nextOption,
+      tpOption,
     )
   }
 
-  function handleOnboardingIgnore() {
-    setTpTransitionDirection('forward')
-    const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
-
-    if (currentStep === 'td') {
-      commitTpSelection(
-        tpOnboardingState.program,
-        tpOnboardingState.contextLabel,
-        tpOnboardingState.selectedYear,
-        null,
-        null,
-      )
-      return
-    }
-
-    if (currentStep !== 'tp') {
-      return
-    }
-
+  // « Passer »: the year, and the TD when one is chosen, kept without a TP.
+  function handleOnboardingSkip() {
+    if (!tpOnboardingState.selectedYear) return
     commitTpSelection(
       tpOnboardingState.program,
       tpOnboardingState.contextLabel,
@@ -3083,7 +3014,6 @@ function App() {
     clearAdeTimetableCache()
     setSelectedTp(null)
     setHasHydratedProfile(false)
-    setTpTransitionDirection('initial')
     setCompletionScreenState({
       visible: false,
       leaving: false,
@@ -3115,9 +3045,6 @@ function App() {
   const isProfileSwitching = sessionState.authenticated && profileUser !== sessionState.user
   const shouldShowTpSetup = sessionState.authenticated && !selectedTp
   const shouldShowCompletionScreen = sessionState.authenticated && completionScreenState.visible && Boolean(selectedTp)
-  const currentTpOnboardingStep = getCurrentTpOnboardingStep(tpOnboardingState)
-  const currentTpStepOptions = getCurrentTpStepOptions(tpOnboardingState)
-  const currentDetectedSelection = getDetectedSelectionForStep(tpOnboardingState, currentTpOnboardingStep)
   const accountDisplayInfo = getAccountDisplayInfo(
     sessionState.account,
     sessionState.user,
@@ -3197,6 +3124,25 @@ function App() {
     onDemoLogin: () => void handleDemoLogin(),
   }
   const loginPage = <LoginPage {...login} />
+  // The group's choice: the web page's first screen (GroupSetupPage), and
+  // the iOS app's first launch's group step (`loading` there: the profile
+  // still loading, nothing to choose yet).
+  const groupSetup = {
+    contextLabel: tpOnboardingState.contextLabel,
+    yearOptions: tpOnboardingState.yearOptions,
+    tdOptions: tpOnboardingState.tdOptions,
+    tpOptions: tpOnboardingState.tpOptions,
+    selectedYear: tpOnboardingState.selectedYear,
+    selectedTd: tpOnboardingState.selectedTd,
+    detectedTp: tpOnboardingState.detectedSelections?.tp ?? null,
+    loadingStep: tpOnboardingState.loadingStep ?? (isHydratingProfile ? 'year' : null),
+    errorMessage: tpOnboardingState.errorMessage,
+    onYearChange: (option) => void loadTdOptions(option),
+    onTdChange: (option) => void loadTpOptions(option),
+    onConfirm: handleOnboardingConfirm,
+    onSkip: handleOnboardingSkip,
+    onRetry: handleOnboardingRetry,
+  }
   const IosOnboarding = iosOnboarding.Screens
 
   return (
@@ -3213,10 +3159,11 @@ function App() {
         <div className="flex-1 min-h-0 bg-bg" aria-hidden="true" />
       ) : iosOnboarding.step && IosOnboarding ? (
         // The iOS app's first launch, in the page's place while it lasts:
-        // the app's own first set-up (the group to pick) comes after it.
+        // the group to pick is one of its steps there.
         <IosOnboarding
           step={iosOnboarding.step}
           login={login}
+          group={{ ...groupSetup, loading: isProfileSwitching || (isHydratingProfile && tpOnboardingState.yearOptions.length === 0) }}
           notifications={notificationKinds}
           preview={iosOnboarding.preview}
           onLeaveStory={iosOnboarding.leaveStory}
@@ -3231,23 +3178,7 @@ function App() {
           {simpleLoadingDots}
         </div>
       ) : shouldShowTpSetup ? (
-        <OnboardingPage
-          userName={sessionState.givenName ?? sessionState.user}
-          contextLabel={tpOnboardingState.contextLabel}
-          currentStep={currentTpOnboardingStep}
-          stepOptions={currentTpStepOptions}
-          selectedYear={tpOnboardingState.selectedYear}
-          selectedTd={tpOnboardingState.selectedTd}
-          detectedResourceId={currentDetectedSelection?.resourceId ?? null}
-          errorMessage={tpOnboardingState.errorMessage}
-          isLoading={isHydratingProfile || tpOnboardingState.loadingStep !== null}
-          loadingMessage={tpOnboardingState.loadingMessage}
-          onRetry={handleOnboardingRetry}
-          onBack={handleOnboardingBack}
-          onIgnore={handleOnboardingIgnore}
-          onSelect={handleOnboardingSelect}
-          transitionDirection={tpTransitionDirection}
-        />
+        <GroupSetupPage {...groupSetup} />
       ) : shouldShowCompletionScreen ? (
         <OnboardingCompletionPage userName={completionScreenState.userName} isLeaving={completionScreenState.leaving} />
       ) : sessionState.authenticated ? (
@@ -3437,6 +3368,10 @@ function App() {
         initialSectionId={accountModalSection}
         onClose={handleCloseAccountModal}
         onManageAccount={sessionState.user === DEMO_CREDENTIALS.username || !manageAccountUrl ? null : handleManageAccount}
+        onReplayOnboarding={iosOnboarding.canReplay ? () => {
+          handleCloseAccountModal()
+          iosOnboarding.replay()
+        } : null}
         onLogout={handleHeaderAction}
         onYearChange={handleAccountModalYearChange}
         onTdChange={handleAccountModalTdChange}

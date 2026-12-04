@@ -5,6 +5,7 @@ import { isMultiUniversity, readUniversityChoice } from './universityRuntime'
 import {
   ONBOARDING_DONE,
   ONBOARDING_PREVIEW_KEY,
+  ONBOARDING_REPLAY,
   ONBOARDING_STARTED,
   readOnboarding,
   readPreviewCommand,
@@ -70,14 +71,17 @@ async function loadScreens() {
 }
 
 // `checked`: the first session check is back. `authenticated`: somebody is
-// signed in. `skipNotifications`: nothing to offer on that step.
+// signed in. `needsGroup`: no group for the planning yet (the group's step).
+// `skipNotifications`: nothing to offer on that step.
 // Returns:
-//   step      'story' | 'university' | 'signin' | 'notifications', or null
+//   step      'story' | 'university' | 'signin' | 'group' | 'notifications', or null
 //   Screens   the component that shows them (null until it is loaded)
 //   holding   a step is due and its screens aren't there yet
 //   preview   development's preview, outside the app
-//   leaveStory, finish
-export function useIosOnboarding({ checked, authenticated, skipNotifications }) {
+//   canReplay whether Mon compte offers « Revoir la présentation » (the iOS
+//             app, development's preview)
+//   leaveStory, finish, replay
+export function useIosOnboarding({ checked, authenticated, needsGroup = false, skipNotifications }) {
   const [stored, setStored] = useState(() => (ELIGIBLE ? readOnboarding() : ONBOARDING_DONE))
   // As the page found it: a university already picked, on a server with
   // several, is an install from before the first launch existed.
@@ -86,7 +90,7 @@ export function useIosOnboarding({ checked, authenticated, skipNotifications }) 
   const [screens, setScreens] = useState(null)
 
   const resolved = checked
-    ? resolveOnboardingStep({ stored, authenticated, hasUniversity: HAS_UNIVERSITY, hadChoice, skipNotifications, preview: PREVIEW })
+    ? resolveOnboardingStep({ stored, authenticated, hasUniversity: HAS_UNIVERSITY, hadChoice, needsGroup, skipNotifications, preview: PREVIEW })
     : { step: null, store: stored }
 
   // What the step found stores: `done` for an install from before, or once
@@ -124,6 +128,16 @@ export function useIosOnboarding({ checked, authenticated, skipNotifications }) 
     setStored(ONBOARDING_DONE)
   }, [])
 
+  // « Revoir la présentation »: the story again, then what is left to a
+  // signed-in student (the group, the notifications). Its screens load
+  // again (the effect above), under the splash's place.
+  const replay = useCallback(() => {
+    if (!ELIGIBLE) return
+    writeOnboarding(ONBOARDING_REPLAY)
+    setScreens((current) => current || null)
+    setStored(ONBOARDING_REPLAY)
+  }, [])
+
   // Screens that couldn't load: the app's usual pages, the first launch
   // left for a next time.
   const step = screens === false ? null : resolved.step
@@ -132,7 +146,9 @@ export function useIosOnboarding({ checked, authenticated, skipNotifications }) 
     Screens: screens || null,
     holding: Boolean(step) && !screens,
     preview: PREVIEW,
+    canReplay: ELIGIBLE,
     leaveStory,
     finish,
+    replay,
   }
 }

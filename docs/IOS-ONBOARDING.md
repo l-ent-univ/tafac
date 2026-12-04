@@ -2,7 +2,8 @@
 
 The first time the iOS app is opened, before anyone is signed in, it shows
 what Tafac does as a story, then takes the student through picking their
-university, signing in and switching notifications on. Once, in the iOS
+university, signing in, picking their group (where the planning has one to
+pick and none was found) and switching notifications on. Once, in the iOS
 app only (`isIosApp()`): never on the website, the desktop app or Android.
 `docs/IOS.md` says how the app itself works.
 
@@ -15,26 +16,29 @@ height (`--status-bar`), `B` the home indicator's
 | `src/iosOnboarding.js` | its logic, pure: which step shows, what a touch on the story does, what the notifications' step offers (`tests/iosOnboarding.test.js`) |
 | `src/useIosOnboarding.js` | the page's side: the step, what is stored, the screens' chunk, development's preview |
 | `src/iosOnboardingScenes.js` | the story's pages (their words, their scene, their icon) |
-| `src/components/IosOnboarding.jsx` | the screens: the scene, then `IosOnboardingStory` (`IosOnboardingStages`: each page's cards) or `IosOnboardingSteps` (the sheet and its three steps) |
+| `src/components/IosOnboarding.jsx` | the screens: the scene, then `IosOnboardingStory` (`IosOnboardingStages`: each page's cards) or `IosOnboardingSteps` (the sheet and its four steps) |
 | `src/iosOnboarding.css` | their look and motion, loaded with them |
 | `src/components/LoginForm.jsx`, `UniversityPicker.jsx` | the login page's form and picker, taken out of `LoginPage` for both to use |
+| `src/components/GroupFields.jsx`, `src/useGroupPicker.js` | the group's dropdowns and the TP picked, the web page's first screen's (`GroupSetupPage`) for both to use |
 
 ## The flow
 
 ```
-first launch ─ story (6 pages) ─┬─ university ─ [page reloads] ─ sign-in ─ notifications ─ the app
-                                └─ (one university only: straight to sign-in)
+first launch ─ story (6 pages) ─┬─ university ─ [page reloads] ─ sign-in ─ group ─ notifications ─ the app
+                                └─ (one university only: straight to sign-in)       └─ (a group found, or none to pick: skipped)
 ```
 
 | Step | Shown when | Leaves for |
 |---|---|---|
 | `story` | nothing stored, nobody signed in | the next step: last page over, « Passer », a swipe down |
 | `university` | the page runs for no university (the neutral config) | `signin`, through a reload: a university's settings are read as the page loads (`src/university.js`) |
-| `signin` | the page runs for a university, nobody signed in | `notifications` once the session is there; `university` by the way back |
-| `notifications` | signed in, the first launch not over | the app: « Continuer » or « Plus tard » |
+| `signin` | the page runs for a university, nobody signed in | `group` once the session is there (`notifications` when a group is kept or found); `university` by the way back |
+| `group` | signed in, no group for the planning yet (`needsGroup`: none kept on this device, none found for the student yet) | `notifications`: a group kept (« Continuer », « Passer »), or one found for the student meanwhile |
+| `notifications` | signed in, a group kept (or none to pick), the first launch not over | the app: « Continuer » or « Plus tard » |
 
 What is stored: one key, `l-ent:ios-onboarding`: nothing while the story is
-still to see, `started` once it is over, `done` for good. The step itself
+still to see, `started` once it is over, `done` for good, `replay` when
+asked again (« Revoir la présentation », below). The step itself
 isn't stored: it is worked out from that and from what the page knows
 (`resolveOnboardingStep`), so a reload or a relaunch lands on the right
 one:
@@ -52,14 +56,21 @@ one:
   shown.
 - **The session lost during `notifications`**: back on `signin`, with the
   form's own note (« Session expirée… »).
+- **Seen again**: Mon compte › Compte › « Revoir la présentation » (in the
+  app only, and in development's preview) stores `replay`: the story shows
+  again, signed in; once it is over (`started`), the steps a signed-in
+  student has left: the group if none is kept, the notifications (none for
+  the demo account), then the app.
 - **The demo account** in the app has no notifications
-  (`describeIosNotifications`): that step is skipped, `done`.
+  (`describeIosNotifications`): that step is skipped, `done` (after the
+  group's, if one is to pick).
 
-The app's own first set-up (the group to pick for the planning,
-`OnboardingPage`, then « Super ! Tout est prêt ! ») comes after, as today:
-while the first launch is shown it takes the page's place (`App.jsx`), so
-the two are never on screen together; the student's profile loads behind
-it meanwhile. Neither the system's tab bar nor its glass is there before
+The group to pick for the planning is one of the steps here: the web
+page's own first screen (`GroupSetupPage`, then « Super ! Tout est
+prêt ! ») never shows in the app's first launch, which takes the page's
+place while it lasts (`App.jsx`); the student's profile loads behind it
+meanwhile, and a group kept there goes on to the notifications without
+« Tout est prêt ». Neither the system's tab bar nor its glass is there before
 the app itself shows.
 
 ## The look
@@ -260,6 +271,30 @@ it kept before.
 - **A university's outage notice** (`ServiceNotice`) and the note after an
   expired session show over the form, as on the login page.
 - **Signed in**: `notifications`, its content pushed in.
+
+## Group
+
+Where the planning has a group to pick (Rennes: not a personal timetable,
+TEMPO's or the Sorbonne Nouvelle's), and the student has none yet: none
+kept on this device, none found from ADE's groups or ScoDoc's.
+
+- **While the profile loads** (the first moments after the sign-in, the
+  groups found or not yet): the dots, alone in the sheet. A group found
+  then moves the sheet on to the notifications, nothing to choose.
+- **Title**: « Ton groupe » / « Votre groupe ». **Line**: the IUT and the
+  course (« IUT Lannion / BUT MMI »), or « Pour trouver tes cours ».
+- **The fields**: Mon compte's « Mon groupe », as the web page's first
+  screen shows them (`GroupFields`): « Niveau », « Classe TD »,
+  « Classe TP », each a dropdown (the system's menu in the app). A year
+  loads its TDs, a TD its TPs; one with nothing under it is kept at once.
+  Under them, « Modifiable ensuite dans Mon compte ». The TP read from
+  ScoDoc is chosen in advance.
+- **A list that didn't load**: its line in red under the fields, and
+  « Réessayer ».
+- **The buttons**, at the sheet's foot: « Continuer » (a TP chosen) and,
+  once a year is, « Passer » (the year and the TD kept, without a TP).
+- **No bar button**: signed in, there is no way back; « À propos » isn't
+  there either.
 
 ## Notifications
 

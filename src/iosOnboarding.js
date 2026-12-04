@@ -1,6 +1,6 @@
 // iOS app: the first launch (docs/IOS-ONBOARDING.md). Before anyone is
 // signed in, a story of what the app does, then the university, the
-// sign-in and the notifications, once. This is its logic, pure (the storage
+// sign-in, the group and the notifications, once. This is its logic, pure (the storage
 // and the app's answers are passed in): which step shows, what a touch on
 // the story does, what the notifications' step offers. The screens are
 // src/components/IosOnboarding.jsx, the page's side src/useIosOnboarding.js.
@@ -9,17 +9,21 @@
 import { describeIosNotifications } from './iosNotifications.js'
 
 // Where the first launch is: nothing while it hasn't started (the story is
-// still to see), `started` once the story is over, `done` for good.
+// still to see), `started` once the story is over, `done` for good;
+// `replay` when asked again from Mon compte (« Revoir la présentation »):
+// the story once more, then the steps a signed-in student has left.
 export const ONBOARDING_KEY = 'l-ent:ios-onboarding'
 export const ONBOARDING_STARTED = 'started'
 export const ONBOARDING_DONE = 'done'
+export const ONBOARDING_REPLAY = 'replay'
 const STARTED = ONBOARDING_STARTED
 const DONE = ONBOARDING_DONE
+const REPLAY = ONBOARDING_REPLAY
 
 export function readOnboarding(storage = globalThis.localStorage) {
   try {
     const value = storage?.getItem(ONBOARDING_KEY)
-    return value === STARTED || value === DONE ? value : null
+    return value === STARTED || value === DONE || value === REPLAY ? value : null
   } catch {
     return null
   }
@@ -44,6 +48,9 @@ export function writeOnboarding(value, storage = globalThis.localStorage) {
 //                  config)
 //   hadChoice      a university was already picked when the page started,
 //                  on a server with several: an install from before this
+//   needsGroup     signed in, and no group for the planning yet: none kept
+//                  on this device, none found for the student (yet: their
+//                  profile may still be loading)
 //   skipNotifications  nothing to offer on the notifications' step (the
 //                  demo account, a university with none of the kinds)
 //   preview        development's preview: the story shows whatever the
@@ -53,16 +60,21 @@ export function resolveOnboardingStep({
   authenticated = false,
   hasUniversity = false,
   hadChoice = false,
+  needsGroup = false,
   skipNotifications = false,
   preview = false,
 }) {
   if (stored === DONE) return { step: null, store: DONE }
+  // Asked again: the story, whoever is signed in; then as after a first
+  // story (leaving it stores `started`).
+  if (stored === REPLAY) return { step: 'story', store: REPLAY }
   if (stored !== STARTED) {
     // Never shown. To someone who already uses the app, it never is.
     if (!preview && (authenticated || hadChoice)) return { step: null, store: DONE }
     return { step: 'story', store: null }
   }
   if (authenticated) {
+    if (needsGroup) return { step: 'group', store: STARTED }
     return skipNotifications ? { step: null, store: DONE } : { step: 'notifications', store: STARTED }
   }
   return { step: hasUniversity ? 'signin' : 'university', store: STARTED }
