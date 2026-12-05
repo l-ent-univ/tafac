@@ -180,6 +180,17 @@ fn tab_bar(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<
     }
 }
 
+// The page loads again (a reload, a sign-out, iOS's own after the web
+// view's process went): the bar goes with the page that showed it. The new
+// page shows it again once its tabs are there; a login page never does, and
+// only a page that goes away in its own time (src/iosTabBar.js) said so.
+pub fn page_reloaded(app: &AppHandle) {
+    let hidden = serde_json::json!({ "items": [], "selected": null, "visible": false });
+    if let Err(error) = app.state::<tauri_plugin_tabbar::TabBar<tauri::Wry>>().update(hidden) {
+        eprintln!("[tafac] tab bar: {error}");
+    }
+}
+
 // Pull to refresh (plugins/refresh): the page says whether what it shows can
 // be refreshed and when a refresh has ended, { enabled?, done? }: 204. A
 // pull comes back to it as a `tafac:refresh` event (src/iosRefresh.js).
