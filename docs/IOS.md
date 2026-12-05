@@ -187,6 +187,11 @@ Swift (`src-tauri/plugins/tabbar`).
   Moodle's view has on the desktop, `isSlotCovered`).
 - A link tab (the webmail, where mail isn't a page) is never selected: it
   opens over the app.
+- **It goes as the page loads again** (`ios_chrome::page_reloaded`, on the
+  window's page load): a reload, an update's, a university picked, iOS's
+  own. The page hides it as its tabs go away, but a page that is replaced
+  never gets to say so: the bar stayed over the new page's sign-in form.
+  The new page shows it again once its tabs are there.
 - **The page keeps the bar's place** (`[data-native-bar]`,
   `MobileTabBar`) where the bar is: along the screen's bottom edge, lower
   than the page's own bar was. Higher, it took the presses meant for what
@@ -457,7 +462,8 @@ of the system's bar is pressed outside it) is allowed too.
 scolarité », the grades PDF, the planning's .ics, any file the page makes)
 goes to the system's **share sheet** (`UIActivityViewController`: save to
 Files, open in another app, AirDrop, print), as Moodle's files do, where the
-desktop opens its Save panel. Written, not run yet (« Not done yet »).
+desktop opens its Save panel. A mail's attachment was downloaded this way
+on an iPhone (TestFlight, December 2026).
 
 - **The page makes a blob of it**: what it builds itself (the .ics, the
   certificate and the grades PDF it fetched), or a file of the app's (an
@@ -477,6 +483,15 @@ desktop opens its Save panel. Written, not run yet (« Not done yet »).
   (`navigator.share`, WebKit's sheet), as in an iPhone's browser; where the
   web view has none or refuses it, it downloads as above. The week's
   picture has both: « Partager » (`navigator.share`) and its download.
+
+**Sending a file** (the mail composer's attachments, `uploadMailAttachment`
+in `src/entApi.js`): WebKit hands the app's own address (`tafac://`, on iOS
+and on the Mac) no body at all for a request whose body is a `File` or a
+`Blob`, only for bytes. A file is read first (`arrayBuffer()`) and its bytes
+sent; the browser still sends the file itself. Sent as a file, every
+attachment came back « Échec de l'envoi ». WebKit tells no upload progress
+for the app's address either: the file's row is full once the server has
+it.
 
 ## Staying signed in
 
@@ -777,9 +792,10 @@ there gets it once Apple has processed it (some minutes), with no review.
   internal testers' group, and the App Privacy answers, which must say the
   same as the manifest (usage data, not linked to the student, no
   tracking).
-- **Not run yet**: the workflow was written without a run. The first one
-  will say whether the key's role is enough and whether the runner's Xcode
-  is recent enough.
+- **Run since v0.32.0**: its builds reach TestFlight and install on a
+  phone. GitHub's macOS runners sometimes have no room: the job is then
+  cancelled with no step run, and `gh run rerun <id> --failed` sends it
+  again.
 - **Testers outside the team** need Apple's beta review of the first
   build: a login for the reviewer (the demo account), and the glass
   plugin's lookup of WebKit's content view by its class name may be
@@ -898,131 +914,36 @@ shows, signing in, the Keychain keeping the login.
 
 ## Not done yet
 
-- **A phone**: beyond starting (above, with Node), the Keychain (release
-  builds only) is untested, and the app without Node wasn't run on one.
-- **A real account**: with Node, one was signed in over the app's socket,
-  in the simulator: the dashboard's requests all answer. Without Node, none
-  in the iOS app yet. Not seen: the screens themselves, the login typed in
-  the app, a phone.
-- **tonAPI**: the sign-in made in the app, the session it makes and the
-  sign-out were not run on a phone or in the simulator (the bridge's tests
-  run them on a made-up campus, on a Mac). On a phone nothing was measured.
-  A release build's size without Node wasn't measured on iOS (the desktop
-  app's, for a Mac: 40 MB, its binary 12 MB, `docs/DESKTOP.md`).
-- **Taps**: a UI test taps the simulator as a finger does (it was written
-  for the glass, « Checked », and isn't in the repository: a test target
-  with `XCUIApplication(bundleIdentifier: "fr.tafac.ios")`, run with
-  `xcodebuild test-without-building -destination id=<the simulator>`).
-  Beyond the glass, nothing was tapped: the keyboard, the mail composer, a
-  link in a mail, an app tile are unverified, and so is the tab bar hiding
-  under a sheet. The system's menu was seen open, not picked from.
-- **Behind the status bar, not looked at**: the sign-in and first set-up
-  screens, the bottom sheets (a class, a grade), the mail's reader and
-  composer, the dark theme, a pull down past « Accueil »'s top (the photo
-  doesn't follow). A tablet keeps the bar's plain strip.
-- **Kept pages, in WebKit**: nothing scrolls the simulator from a script,
-  so a page's scroll coming back was only seen in Chromium (above), and so
-  were the « open this » requests and the sheets closing. Not seen
-  anywhere: « Accueil »'s clips stopped mid-turn (the tab hook presses
-  after they end), a row scrolled sideways keeping its place while its page
-  is hidden, a session left open for hours (the pages are kept as long as
-  the web view lives).
-- **Glass, not seen**: on a phone at all (how smooth the glass itself is
-  under a finger at 120 Hz: the simulator draws it with the Mac's graphics
-  card, at 60 Hz; the flicks' fastest frames aren't in the recordings
-  either); landscape; VoiceOver (the glass is hidden from it, the page's
-  elements are what it should read); « Reduce Transparency » and « Increase
-  Contrast »; the PDF button of « Mes notes » and the spinner in it (not in
-  the demo account); the planning's « Aujourd’hui » pill coming and going;
-  a real account's pages. On a tablet there is none (501).
+Tried by the owner on their iPhone through TestFlight (December 2026): the
+app as a whole, signed in to a real account through the gateway, Moodle
+signed in in its view, a mail's attachment downloaded to the share sheet.
+What is left:
+
+- **Sending an attachment** from the composer: fixed by sending its bytes
+  (« Links », Sending a file), checked in WebKit on a Mac with a page of
+  its own, not yet in the app with a real mailbox.
+- **The tab bar over the sign-in form**, sometimes: the bar now goes as
+  the page loads again (« The tab bar »). Not reproduced: if it shows
+  again, it is another way to the form than a page replaced.
 - **Glass, known**: a control's picture is in the page's colours and
   doesn't change with what is behind it (the glass keeps the page's
   theme, so it reads); the page's own press effect (it gives a little) is
   replaced by the glass's; several animations at once over a control are
   played as one (a few points off for a third of a second, as a mail
   comes in).
-- **Swipe back, never run**: written, compiled for the simulator and
-  installed there (the app starts with it), never swiped: no finger went
-  along the edge, nothing was recorded. To be seen, frame by frame: the
-  picture taken by `snapshotView` (that it shows the page, glass
-  included, and not a blank view), how long the page's colour covers the
-  view coming in before the page's frame arrives, the mail and the UE let
-  go early and back as they were (their scroll, no slide or fade played
-  again), the history's step back once through, a wide table in a mail
-  scrolled sideways from near the edge, VoiceOver (its own gesture, not
-  this one), a phone at 120 Hz. The UE view coming back is not the same
-  tile morph as « Toutes les UE » pressed: the app's slide in its place.
 - **Moodle's toolbar on a phone** lies behind the status bar (the page is
   held to the screen's top edge): its buttons are under the clock. Not
   glass until it has its place.
 - **The planning pulled past its end**: what scrolls shows over the status
   bar, above the header held below it (the header's band doesn't reach up
   there while the page bounces).
-- **Downloads were written without being run** (« Links », Files): the code
-  compiles, nothing more. No file was downloaded in the simulator or on a
-  phone, and no test covers it. Unverified: that WebKit hands a blob link
-  clicked from a script to the app's download delegate on iOS as it does
-  on macOS; the share sheet showing, over the browser sheet too, and on a
-  tablet (its bubble); the temporary folder going after « Enregistrer dans
-  Fichiers », AirDrop, or the sheet closed; a file of the app's downloaded
-  as it is, where the page didn't make a blob of it first (an app route
-  answering with a file WebKit can't show), which may fail as on macOS.
-- **The demo account, since the page serves it** (`src/demoServer.js`):
-  not run in the app. What « Checked » says of the demo account was seen
-  when the server answered it; its « Moodle » was the view then, and is a
-  link now.
-- **Moodle, signed in**: only Moodle's sign-in page was seen (the demo
-  account, when it opened the view). The relay's sign-in (Rennes' goes
-  through a page that posts itself), Tafac's look on Moodle's own pages, a
-  file's share sheet, a new sign-in when Moodle's session runs out:
-  unverified.
-- **Quick actions were built, not run** (« Quick actions »): the app built
-  for the simulator with them and started on its sign-in, nothing more. No
-  action was picked, from a long press or otherwise. Unverified: which
-  lifecycle iOS 27 runs the app on (the app's delegate or the scene's), so
-  which of the added methods UIKit calls; the menu's items and icons (the
-  template SVGs read as UIKit wants them); a cold launch keeping the splash
-  until the tab is pressed, with no « Accueil » on the way, and the two
-  seconds being enough for the tab bar's first tabs on a phone; a warm one
-  closing the browser sheet; none left once signed out.
-- **Saved passwords** (« Saved passwords », above): a debug build for the
-  simulator compiles with the plugin, and its binary carries the
-  entitlement (`P8XRQT7Z4K.fr.tafac.ios`, `webcredentials:tafac.fr`); the
-  bridge's handing over is tested (`bridge.rs`, `signin.rs`), Apple's file
-  too (`tests/own.rs`). Nothing was run in the app. The
-  QuickType bar and the offer to save need tafac.fr's file to list the app
-  (`APPLE_APP_IDS=P8XRQT7Z4K.fr.tafac.desktop,P8XRQT7Z4K.fr.tafac.ios`),
-  which a simulator can't stand in for. Unverified: that the QuickType bar
-  offers tafac.fr's logins on a page of the app's own scheme
-  (`tafac://localhost`: WebKit hands the keyboard the page's address, and
-  what iOS makes of one that isn't a web address is Apple's own); that the
-  system says nothing more when the login offered is the one it has
-  already (filled in from the QuickType bar); that iOS doesn't also offer
-  by itself, which would ask twice.
-- **The page's top was written without being run** (29 November 2026):
-  the plugin and the tab bar's change compile into a simulator build, the
-  page's choice is tested (`tests/pageTop.test.js`), nothing more. Not
-  seen: that WebKit asks the delegate the app sets on its scroll view
-  (`scrollViewShouldScrollToTop`) and takes its answer; that a scroll view
-  of WebKit's for a part of the page is found by its box and that moving it
-  from the app moves the page's part (its `scrollTop`, its scroll events);
-  how the move compares, frame by frame, with UIKit's own at the status
-  bar; the status bar over « Moodle » (its view's own scroll view may take
-  the tap, or not); a tablet's column and mail reader.
-- **Notifications were written and built, not run** (« Notifications »):
-  the simulator build compiled (the plugin's Swift too), nothing was
-  launched. The logic is tested (`notifications.rs`: the check on the
-  gateway's made-up campus, signed in again; what is told), the page's
-  lines too. Unverified: the handler's registration at launch, the
-  permission's sheet, a notification posted and pressed, a real wake-up
-  on a phone, the page's answers counted only on screen.
 - **Updates**: the App Store's. Remote settings mend what settings can
   (above); nothing locks an old version out (`minimum`).
 - **Size**: the page's files are 27 MB; Node (55 MB on a phone) is gone. A
   debug build for the simulator is 162 MB, its unoptimized binary 134 MB.
 - **The icon** is the web app's 512 px picture, enlarged (its alpha
   channel taken off for the App Store); it still reads « l'ent ».
-- **CI**: the TestFlight workflow has never run (« Releases »); nothing
-  builds the iOS app on a pull request.
+- **CI**: nothing builds the iOS app on a pull request; TestFlight only
+  with a release (« Releases »).
 - **Android**: Tauri builds for it, and nothing in the gateway is iOS's;
   nothing here was written for it.
