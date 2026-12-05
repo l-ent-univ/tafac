@@ -3391,7 +3391,8 @@ function App() {
         onWallpaperChoiceChange={handleWallpaperChoiceChange}
         customBackgroundSrc={customBackground}
         showUniversityLogo={showUniversityLogo}
-        onShowUniversityLogoChange={handleShowUniversityLogoChange}
+        // The iPhone app has no sidebar: the logo shows nowhere, so no setting
+        onShowUniversityLogoChange={isIosApp() ? null : handleShowUniversityLogoChange}
         establishmentLogoLabel={universityConfig.establishments?.byId?.[establishment]?.logo ? universityConfig.establishments.byId[establishment].label : null}
         logoSource={logoSource}
         onLogoSourceChange={handleLogoSourceChange}
