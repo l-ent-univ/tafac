@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import universityConfig from '@university'
-import { askIosNotifications } from '../iosNotifications'
+import { askIosNotifications, offersIosSettings } from '../iosNotifications'
+import { iosPasswordNote } from '../iosSignInNote'
 import { NOTIFICATION_KINDS } from '../iosNotificationKinds'
 import { allNotificationsOn, describeOnboardingNotifications } from '../iosOnboarding'
 import { r } from '../register.js'
@@ -12,7 +13,7 @@ import GroupFields from './GroupFields'
 import LentButton from './LentButton'
 import LoadingDots from './LoadingDots'
 import LoginForm, { FormStep } from './LoginForm'
-import { NotificationBanner } from './NotificationsSettings'
+import { NotificationBanner, OpenSettingsRow } from './NotificationsSettings'
 import ServiceNotice from './ServiceNotice'
 import SettingsGroup, { RowText } from './SettingsGroup'
 import Switch from './Switch'
@@ -28,7 +29,7 @@ const universityLogo = universityConfig.branding.logo
 const universityLogoAlt = universityConfig.branding.logoAlt ?? universityConfig.university?.name ?? ''
 // A square badge (branding.logoShape) shows taller than a wordmark.
 const universityLogoSquare = universityConfig.branding.logoShape === 'square'
-const passwordNote = universityConfig.branding.loginPasswordNote ?? null
+const hasPasswordNote = Boolean(universityConfig.branding.loginPasswordNote)
 
 // A round button of the sheet's top row.
 function BarButton({ icon, label, onClick, disabled = false }) {
@@ -73,7 +74,7 @@ function SignInStep({ login }) {
           <h2 className="ios-onb-step__title">Connexion</h2>
         </FormStep>
         <FormStep open={requireOTP}>
-          <h2 className="ios-onb-step__title">Vérification à double facteur</h2>
+          <h2 className="ios-onb-step__title">Double authentification</h2>
         </FormStep>
         <FormStep open={!requireOTP}>
           {universityLogo ? (
@@ -119,10 +120,11 @@ function SignInStep({ login }) {
       />
 
       {/* What happens to the password: with the password's step only. */}
-      {passwordNote && !requireOTP ? (
+      {/* The iOS app's own words: it keeps the password in the Keychain. */}
+      {hasPasswordNote && !requireOTP ? (
         <p className="m-0 mt-4 text-pretty font-body text-[13px] font-medium leading-[1.4] text-text-70">
           <Icon icon="ph:lock" className="mr-[5px] inline-block size-[13px] align-[-2px]" aria-hidden="true" />
-          {passwordNote}
+          {iosPasswordNote()}
         </p>
       ) : null}
     </div>
@@ -231,16 +233,27 @@ function NotificationsStep({ has, onFinish }) {
   // switches that wouldn't move. Before the answer: the line, the switches
   // still.
   const blocked = asked && disabled
+  // Refused in the iPhone's Réglages: the app's page there.
+  const settingsRow = asked && offersIosSettings(state) ? (
+    <div className="mt-3">
+      <SettingsGroup>
+        <OpenSettingsRow />
+      </SettingsGroup>
+    </div>
+  ) : null
 
   return (
     <>
       <div className="ios-onb-step__scroll">
         <h2 className="ios-onb-step__title">Notifications</h2>
         {blocked ? (
-          <p className="ios-onb-step__line" role="status">{note}</p>
+          <>
+            <p className="ios-onb-step__line" role="status">{note}</p>
+            {settingsRow}
+          </>
         ) : (
           <>
-            <p className="ios-onb-step__line ios-onb-step__line--extra">Une notification quand il y a du nouveau, sans ouvrir l’app</p>
+            <p className="ios-onb-step__line ios-onb-step__line--extra">Une notification quand il y a du nouveau, sans ouvrir l’appli</p>
             <div className="ios-onb-kinds">
               <SettingsGroup>
                 {kinds.map((kind) => (
@@ -261,6 +274,7 @@ function NotificationsStep({ has, onFinish }) {
               {/* Said, but the choice stays the student's (background
                   refresh off). */}
               {note ? <p className="ios-onb-step__note" role="status">{note}</p> : null}
+              {settingsRow}
             </div>
           </>
         )}

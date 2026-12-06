@@ -14,7 +14,7 @@ import mailIcon from './assets/home-icons/mail.png'
 export const NOTIFICATION_KINDS = [
   { id: 'grades', label: 'Nouvelles notes', icon: 'ph:chart-pie-slice', picture: gradesIcon, title: 'Nouvelle note en R5.07', body: 'Contrôle 2' },
   { id: 'absences', label: 'Absences et retards', icon: 'ph:user-check', picture: assiduityIcon, title: 'Absence enregistrée', body: 'R5.12 · mar. 1 déc., 8h15–10h15' },
-  { id: 'planning', label: 'Emploi du temps', icon: 'ph:calendar-blank', picture: calendarIcon, title: 'Cours déplacé : R5.07', body: 'mer. 2 déc., 10h15 → 14h00–16h00' },
+  { id: 'planning', label: 'Planning', icon: 'ph:calendar-blank', picture: calendarIcon, title: 'Cours déplacé : R5.07', body: 'mer. 2 déc., 10h15 → 14h00–16h00' },
   { id: 'moodle', label: 'Travaux Moodle', icon: 'ph:graduation-cap', picture: homeworkIcon, title: 'Devoir à rendre en Droit', body: 'Dossier · pour ven. 4 déc., 23h59' },
   { id: 'mail', label: 'Nouveaux mails', icon: 'ph:envelope-simple', picture: mailIcon, title: 'Scolarité', body: 'Calendrier des jurys' },
 ]

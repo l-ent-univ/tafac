@@ -9,7 +9,8 @@ import PapillonBadge from './PapillonBadge'
 import ServiceNotice from './ServiceNotice'
 import LoginForm, { FormStep, LINK_CLASS } from './LoginForm'
 import UniversityPicker from './UniversityPicker'
-import { isDesktopApp } from '../desktopApp'
+import { isDesktopApp, isIosApp } from '../desktopApp'
+import { iosPasswordNote } from '../iosSignInNote'
 import { APP_NAME } from '../seo'
 import { getListedUniversities, getLoadedUniversityId, openUniversityLogin } from '../universityRuntime'
 import { r } from '../register.js'
@@ -22,7 +23,10 @@ const universityLogoAlt = universityConfig.branding.logoAlt ?? universityConfig.
 // A square badge (branding.logoShape) shows taller than a wordmark.
 const universityLogoSquare = universityConfig.branding.logoShape === 'square'
 const IS_DESKTOP_APP = isDesktopApp()
-const passwordNote = universityConfig.branding.loginPasswordNote ?? null
+const IS_IOS_APP = isIosApp()
+// The iOS app keeps the password in the Keychain: its own note
+// (src/iosSignInNote.js).
+const brandingPasswordNote = universityConfig.branding.loginPasswordNote ?? null
 const repoUrl = universityConfig.branding.about?.repoUrl ?? null
 const loginLinks = universityConfig.links ?? {}
 // "Mot de passe oublié" / "Activer mon compte" under the button, hidden for now.
@@ -54,6 +58,7 @@ function LoginPage({
   onSubmit,
 }) {
   const [aboutOpen, setAboutOpen] = useState(false)
+  const passwordNote = brandingPasswordNote && IS_IOS_APP ? iosPasswordNote() : brandingPasswordNote
 
   function handleDemoLinkClick() {
     setAboutOpen(false)
@@ -116,10 +121,11 @@ function LoginPage({
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-4 max-3xl:px-5 max-md:justify-start max-md:px-4 max-md:pt-8 max-md:pb-8">
           <div className="flex w-full max-w-[420px] flex-col items-center gap-7 max-md:gap-6">
             {/* Compact (no left panel): Tafac's logo and its BÊTA, one row
-                over the title. */}
+                over the title. No BÊTA in the iOS app (an App Store app
+                isn't a beta). */}
             <div className="hidden items-center justify-center gap-2.5 max-4xl:flex">
               <LogoBut1 className="h-10" />
-              <BetaTag />
+              {IS_IOS_APP ? null : <BetaTag />}
             </div>
 
             <div className="flex w-full flex-col items-center text-center">
@@ -146,7 +152,7 @@ function LoginPage({
                     <h2 className="m-0 text-[32px] leading-none max-md:text-[28px]">Connexion</h2>
                   </FormStep>
                   <FormStep open={requireOTP}>
-                    <h2 className="m-0 text-balance text-[32px] leading-[1.05] max-md:text-[28px]">Vérification à double facteur</h2>
+                    <h2 className="m-0 text-balance text-[32px] leading-[1.05] max-md:text-[28px]">Double authentification</h2>
                   </FormStep>
                   <FormStep open={!requireOTP}>
                     <p className={`m-0 pt-2 text-[15px] font-medium leading-[1.35] text-text-70 font-body ${universityLogo && !isPicker ? 'max-4xl:hidden' : ''}`}>

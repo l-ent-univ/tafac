@@ -261,8 +261,8 @@ it kept before.
   fields and the button stay above it. What an error pushes under it can
   be scrolled up: the step has the keyboard's height more to scroll
   (`--onb-keyboard`, from `visualViewport`).
-- **Double authentication**: the form's second step folds in (« Vérification
-  à double facteur », the six boxes, « Recevoir un code par SMS / par
+- **Double authentication**: the form's second step folds in (« Double
+  authentification », the six boxes, « Recevoir un code par SMS / par
   mail »), as on the login page; the note about the password goes, no
   password being asked there.
 - **A refusal** (wrong login, too many attempts, no network: « Impossible de

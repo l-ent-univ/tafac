@@ -182,10 +182,12 @@ pub fn run() {
                 // A file: to the share sheet (ios_downloads.rs).
                 .on_download(ios_downloads::handle)
                 // The page loads again: Moodle's view, if it was on screen,
-                // leaves it until the new page asks for it.
+                // leaves it until the new page asks for it, and so does the
+                // tab bar.
                 .on_page_load(|window, payload| {
                     if payload.event() == tauri::webview::PageLoadEvent::Started {
                         moodle::page_reloaded(window.app_handle(), window.label());
+                        ios_chrome::page_reloaded(window.app_handle());
                     }
                 })
                 .build()?;

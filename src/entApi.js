@@ -778,9 +778,11 @@ export function uploadMailAttachment(file, { name, onProgress } = {}) {
 
   const xhr = new XMLHttpRequest()
   const sentUnder = sessionSignal.current
+  const inApp = isNativeApp()
   let settled = false
+  let finish = () => {}
   const promise = new Promise((resolve) => {
-    const finish = (result) => {
+    finish = (result) => {
       if (settled) return
       settled = true
       resolve(result)
@@ -797,6 +799,7 @@ export function uploadMailAttachment(file, { name, onProgress } = {}) {
     xhr.addEventListener('error', () => finish({ status: 'error', code: 'failed' }))
     xhr.addEventListener('timeout', () => finish({ status: 'error', code: 'failed' }))
     xhr.addEventListener('load', () => {
+      if (inApp && xhr.status === 200) onProgress?.(file.size, file.size)
       sessionSignal.note(sentUnder, (name) => xhr.getResponseHeader(name))
       let payload = null
       try {
@@ -806,12 +809,25 @@ export function uploadMailAttachment(file, { name, onProgress } = {}) {
       }
       finish(readUploadAnswer(xhr.status, payload, { file, name, retryAfter: Number(xhr.getResponseHeader('Retry-After')) || null }))
     })
-    xhr.send(file)
+    if (!inApp) {
+      xhr.send(file)
+      return
+    }
+    // The apps: WebKit hands the app's own address (tafac://) no body at
+    // all for a File, only for bytes, so the file is read first. Its upload
+    // progress isn't told there either: full once the server has it.
+    file.arrayBuffer().then((bytes) => {
+      if (!settled) xhr.send(bytes)
+    }, () => finish({ status: 'error', code: 'failed' }))
   })
   return {
     promise,
     abort: () => {
-      if (!settled) xhr.abort()
+      if (settled) return
+      xhr.abort()
+      // Not sent yet (the apps, the file still being read): abort() tells
+      // nothing then.
+      finish({ status: 'aborted' })
     },
   }
 }

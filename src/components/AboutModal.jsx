@@ -19,10 +19,16 @@ import SettingsGroup, { RowText } from './SettingsGroup'
 import CloseButton from './CloseButton'
 import { r } from '../register.js'
 import { useDesktopUpdate } from '../desktopUpdate'
+import { isIosApp } from '../desktopApp'
+import { iosAboutDisclaimer } from '../iosSignInNote'
 
 /* global __BUILD_HASH__ */
 
 const about = universityConfig.branding.about ?? {}
+// The iOS app keeps the identifiers in the Keychain: the disclaimer says so
+// there, in place of « jamais stockés » (src/iosSignInNote.js).
+const IS_IOS_APP = isIosApp()
+const disclaimer = IS_IOS_APP ? iosAboutDisclaimer(about.disclaimer) : about.disclaimer
 const papillonUrl = getPapillonUrl(universityConfig.branding, readPapillonDebugOverride())
 
 // The Bêta tag's voice line (À propos): one player, made on the first click.
@@ -48,8 +54,8 @@ const HERO_ICONS = [
 
 const ARROW = <Icon icon="ph:arrow-up-right" className="h-4 w-4 shrink-0 text-text-50" aria-hidden="true" />
 
-// The top: « Accueil »'s tinted band, its icons, the name with « Bêta »,
-// the one-line intro, and the build in the corner.
+// The top: « Accueil »'s tinted band, its icons, the name with « Bêta »
+// (not in the iOS app), the one-line intro, and the build in the corner.
 function AboutHero() {
   const { appName } = universityConfig.branding
   // Desktop app: its own version before the build (src/desktopUpdate.js).
@@ -72,15 +78,18 @@ function AboutHero() {
       </div>
       <div className="flex items-center gap-2">
         <h4 className="m-0 font-body text-[24px] font-bold leading-[1.1] tracking-[-0.02em]">{appName}</h4>
-        {/* A click on « Bêta » plays a voice line, from its start each time. */}
-        <button
-          type="button"
-          onClick={playBetaTagSound}
-          aria-label="Bêta, écouter"
-          className="inline-flex cursor-pointer rounded-full border-0 bg-transparent p-0 transition-transform duration-100 ease-out active:scale-[0.92] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
-        >
-          <BetaTag />
-        </button>
+        {/* A click on « Bêta » plays a voice line, from its start each time.
+            None in the iOS app (an App Store app isn't a beta). */}
+        {IS_IOS_APP ? null : (
+          <button
+            type="button"
+            onClick={playBetaTagSound}
+            aria-label="Bêta, écouter"
+            className="inline-flex cursor-pointer rounded-full border-0 bg-transparent p-0 transition-transform duration-100 ease-out active:scale-[0.92] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
+          >
+            <BetaTag />
+          </button>
+        )}
       </div>
       {about.intro ? (
         <p className="m-0 max-w-[46ch] font-body text-[15px] font-medium leading-[1.4] text-text-secondary">
@@ -110,16 +119,16 @@ function LinkRow({ href, icon, media = null, label, description, external = true
 function AboutData({ onPrivacyClick }) {
   const isAnalyticsAvailable = useAnalyticsShown()
   const [isPrivacyOpen, setPrivacyOpen] = useState(false)
-  if (!about.disclaimer && !isAnalyticsAvailable) return null
+  if (!disclaimer && !isAnalyticsAvailable) return null
   return (
     <SettingsGroup title={r('Tes données', 'Vos données')}>
-      {about.disclaimer ? (
+      {disclaimer ? (
         <div className="flex gap-[10px] px-4 py-[13px]">
           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${MUTED_FILL_CLASSES}`} aria-hidden="true">
             <Icon icon="ph:shield-check" className="h-[17px] w-[17px] text-[var(--color-text)]" />
           </span>
           <div className="flex flex-col gap-[6px] self-center">
-            <p className="m-0 font-body text-[14px] font-medium leading-[1.45] text-text-secondary">{about.disclaimer}</p>
+            <p className="m-0 font-body text-[14px] font-medium leading-[1.45] text-text-secondary">{disclaimer}</p>
             {/* The university's names and logos the app shows are theirs. */}
             <p className="m-0 font-body text-[13px] font-medium leading-[1.4] text-text-50">Les noms et logos des universités et de leurs services appartiennent à leurs propriétaires</p>
           </div>

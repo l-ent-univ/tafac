@@ -37,6 +37,10 @@ the university (CAS, portal, Moodle, ScoDoc, ADE, webmail…)
   in a mail) opens in the app's « Moodle » (below). Downloads go to the
   Downloads folder. The window itself only loads the app's pages: any other
   address (`file://`, another program's scheme) is refused.
+- **Uploads** (the mail composer's attachments): WebKit hands the app's
+  scheme no body for a `File` or a `Blob`, so the page sends the file's
+  bytes instead (`uploadMailAttachment`, `src/entApi.js`; docs/IOS.md,
+  « Links »).
 - **Data** (macOS: `~/Library/Application Support/fr.tafac.desktop/`, closed
   to other accounts): `cookies.json` (the encrypted session cookie),
   `server/`, the remembered app icons (the folder the app's Node kept them
