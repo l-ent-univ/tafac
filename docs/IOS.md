@@ -825,8 +825,11 @@ there gets it once Apple has processed it (some minutes), with no review.
   (`src-tauri/gen/apple`): no alpha channel in the icons; the encryption
   declaration (`ITSAppUsesNonExemptEncryption: false`: HTTPS only); a
   privacy manifest (`tafac-desktop_iOS/PrivacyInfo.xcprivacy`: no tracking,
-  the anonymous statistics, and the system APIs the app's binary uses that
-  need a reason). `project.yml` is the project's source: after a
+  the anonymous statistics as three kinds of data, each not linked to the
+  student and for analytics only: product interaction (pages and actions),
+  performance data (load times, in ranges) and other diagnostic data (an
+  error's kind, `docs/ANALYTICS.md`), and the system APIs the app's binary
+  uses that need a reason). `project.yml` is the project's source: after a
   change there, `xcodegen generate` in that folder.
 - **iPhone only** (`TARGETED_DEVICE_FAMILY: "1"`, the app and the widget):
   no iPad version on the App Store, so no iPad screenshots. An iPad can
@@ -834,8 +837,9 @@ there gets it once Apple has processed it (some minutes), with no review.
   tablet paths stay for the web app's layout.
 - **In App Store Connect, by hand, once**: the app (`fr.tafac.ios`), the
   internal testers' group, and the App Privacy answers, which must say the
-  same as the manifest (usage data, not linked to the student, no
-  tracking).
+  same as the manifest (usage data: product interaction; diagnostics:
+  performance data and other diagnostic data; none linked to the student,
+  no tracking, analytics only; no crash data).
 - **Run since v0.32.0**: its builds reach TestFlight and install on a
   phone. GitHub's macOS runners sometimes have no room: the job is then
   cancelled with no step run, and `gh run rerun <id> --failed` sends it
