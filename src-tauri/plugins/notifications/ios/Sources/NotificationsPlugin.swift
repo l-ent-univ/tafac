@@ -131,6 +131,17 @@ class NotificationsPlugin: Plugin, UNUserNotificationCenterDelegate {
     }
   }
 
+  // The app's page in Réglages: its notifications and its background
+  // refresh, where the student switched them off.
+  @objc public func openSettings(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      if let url = URL(string: UIApplication.openSettingsURLString) {
+        UIApplication.shared.open(url)
+      }
+      invoke.resolve()
+    }
+  }
+
   @objc public func schedule(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(ScheduleArgs.self)
     lock.lock()

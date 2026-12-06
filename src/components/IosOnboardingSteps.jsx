@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import universityConfig from '@university'
-import { askIosNotifications } from '../iosNotifications'
+import { askIosNotifications, offersIosSettings } from '../iosNotifications'
 import { iosPasswordNote } from '../iosSignInNote'
 import { NOTIFICATION_KINDS } from '../iosNotificationKinds'
 import { allNotificationsOn, describeOnboardingNotifications } from '../iosOnboarding'
@@ -13,7 +13,7 @@ import GroupFields from './GroupFields'
 import LentButton from './LentButton'
 import LoadingDots from './LoadingDots'
 import LoginForm, { FormStep } from './LoginForm'
-import { NotificationBanner } from './NotificationsSettings'
+import { NotificationBanner, OpenSettingsRow } from './NotificationsSettings'
 import ServiceNotice from './ServiceNotice'
 import SettingsGroup, { RowText } from './SettingsGroup'
 import Switch from './Switch'
@@ -233,13 +233,24 @@ function NotificationsStep({ has, onFinish }) {
   // switches that wouldn't move. Before the answer: the line, the switches
   // still.
   const blocked = asked && disabled
+  // Refused in the iPhone's Réglages: the app's page there.
+  const settingsRow = asked && offersIosSettings(state) ? (
+    <div className="mt-3">
+      <SettingsGroup>
+        <OpenSettingsRow />
+      </SettingsGroup>
+    </div>
+  ) : null
 
   return (
     <>
       <div className="ios-onb-step__scroll">
         <h2 className="ios-onb-step__title">Notifications</h2>
         {blocked ? (
-          <p className="ios-onb-step__line" role="status">{note}</p>
+          <>
+            <p className="ios-onb-step__line" role="status">{note}</p>
+            {settingsRow}
+          </>
         ) : (
           <>
             <p className="ios-onb-step__line ios-onb-step__line--extra">Une notification quand il y a du nouveau, sans ouvrir l’appli</p>
@@ -263,6 +274,7 @@ function NotificationsStep({ has, onFinish }) {
               {/* Said, but the choice stays the student's (background
                   refresh off). */}
               {note ? <p className="ios-onb-step__note" role="status">{note}</p> : null}
+              {settingsRow}
             </div>
           </>
         )}

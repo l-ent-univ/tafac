@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { describeIosNotifications } from '../src/iosNotifications.js'
+import { describeIosNotifications, offersIosSettings } from '../src/iosNotifications.js'
 
 const ready = { available: true, secondFactor: false, permission: 'granted', refresh: 'available', grades: false, mail: false }
 
@@ -29,4 +29,15 @@ test('no helper line ends with a full stop', () => {
     const { note } = describeIosNotifications(state)
     if (note) assert.ok(!note.endsWith('.'), note)
   }
+})
+
+test('« Ouvrir les Réglages » only for what the student switched off in the iPhone\'s Réglages', () => {
+  assert.equal(offersIosSettings({ ...ready, permission: 'denied' }), true)
+  assert.equal(offersIosSettings({ ...ready, refresh: 'denied' }), true)
+  assert.equal(offersIosSettings({ ...ready, refresh: 'restricted' }), true)
+  assert.equal(offersIosSettings(ready), false)
+  assert.equal(offersIosSettings(null), false)
+  assert.equal(offersIosSettings({ ...ready, permission: 'denied' }, { demo: true }), false)
+  assert.equal(offersIosSettings({ ...ready, permission: 'denied', available: false, secondFactor: true }), false)
+  assert.equal(offersIosSettings({ ...ready, permission: 'denied', available: false }), false)
 })

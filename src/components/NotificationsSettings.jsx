@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Icon } from '@iconify/react'
 import SettingsGroup, { RowText } from './SettingsGroup'
 import Switch from './Switch'
-import { ROW_CLASSES } from '../settingsStyles'
-import { askIosNotifications, describeIosNotifications, isSimulatedNotifications } from '../iosNotifications'
+import { PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
+import { askIosNotifications, describeIosNotifications, isSimulatedNotifications, offersIosSettings, openIosSettings } from '../iosNotifications'
 import { NOTIFICATION_KINDS as KINDS } from '../iosNotificationKinds'
 import appIcon from '../assets/ios-app-icon.webp'
 import lakeWallpaper from '../assets/wallpapers/tafac/lake.webp'
@@ -77,6 +78,16 @@ function NotificationRow({ icon, label, checked, disabled, onChange }) {
   )
 }
 
+// The app's page in the iPhone's Réglages (src/iosNotifications.js).
+export function OpenSettingsRow() {
+  return (
+    <button type="button" className={PRESSABLE_ROW_CLASSES} onClick={openIosSettings}>
+      <RowText icon="ph:gear-six" label="Ouvrir les Réglages" />
+      <Icon icon="ph:arrow-up-right" className="h-4 w-4 shrink-0 text-text-50" aria-hidden="true" />
+    </button>
+  )
+}
+
 export default function NotificationsSettings({ demo = false, ...has }) {
   const [state, setState] = useState(null)
   const [asking, setAsking] = useState(false)
@@ -103,6 +114,7 @@ export default function NotificationsSettings({ demo = false, ...has }) {
   }, [isDemo])
 
   const { disabled, note } = describeIosNotifications(state, { demo: isDemo })
+  const offersSettings = offersIosSettings(state, { demo: isDemo })
 
   const choose = async (choice) => {
     if (asking) return
@@ -131,6 +143,8 @@ export default function NotificationsSettings({ demo = false, ...has }) {
             onChange={(on) => void choose({ [kind.id]: on })}
           />
         ))}
+        {/* Refused in the iPhone's Réglages: the app's page there. */}
+        {offersSettings ? <OpenSettingsRow /> : null}
       </SettingsGroup>
     </>
   )
