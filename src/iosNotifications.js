@@ -9,7 +9,9 @@
 //   → { available, secondFactor, permission, refresh, grades, absences, mail, moodle, planning }
 //
 // And the student's groups, which the timetable is looked at for, as the
-// planning asks for them: { planningResources: [id] }.
+// planning asks for them: { planningResources: [id] }. And { openSettings:
+// true }: the app's page in the iPhone's Réglages opens (« Ouvrir les
+// Réglages », where the system refused).
 //
 // Switched on, the app asks the system's permission first (its sheet).
 
@@ -73,6 +75,21 @@ export function tellIosPlanningGroups(resources) {
   if (told === toldGroups) return
   toldGroups = told
   void askIosNotifications({ planningResources: resources })
+}
+
+// The app's page in the iPhone's Réglages, where its notifications and its
+// background refresh are switched back on. Nothing in the simulation.
+export function openIosSettings() {
+  if (isSimulatedNotifications()) return
+  void askIosNotifications({ openSettings: true })
+}
+
+// Whether « Ouvrir les Réglages » goes with what describeIosNotifications
+// says: what the student switched off in the iPhone's Réglages (the
+// notifications, the background refresh), not what the app can't do.
+export function offersIosSettings(state, { demo = false } = {}) {
+  if (demo || !state || state.secondFactor || !state.available) return false
+  return state.permission === 'denied' || Boolean(state.refresh && state.refresh !== 'available')
 }
 
 // What Réglages › Notifications shows for the app's `state` (null: not

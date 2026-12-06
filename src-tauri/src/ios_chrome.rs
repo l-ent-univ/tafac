@@ -180,6 +180,17 @@ fn tab_bar(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<
     }
 }
 
+// The page loads again (a reload, a sign-out, iOS's own after the web
+// view's process went): the bar goes with the page that showed it. The new
+// page shows it again once its tabs are there; a login page never does, and
+// only a page that goes away in its own time (src/iosTabBar.js) said so.
+pub fn page_reloaded(app: &AppHandle) {
+    let hidden = serde_json::json!({ "items": [], "selected": null, "visible": false });
+    if let Err(error) = app.state::<tauri_plugin_tabbar::TabBar<tauri::Wry>>().update(hidden) {
+        eprintln!("[tafac] tab bar: {error}");
+    }
+}
+
 // Pull to refresh (plugins/refresh): the page says whether what it shows can
 // be refreshed and when a refresh has ended, { enabled?, done? }: 204. A
 // pull comes back to it as a `tafac:refresh` event (src/iosRefresh.js).
@@ -284,6 +295,7 @@ pub fn install(window: &WebviewWindow) {
         let view: *mut AnyObject = webview.inner().cast();
         pin(view);
         allow_windows_without_a_press(view);
+        no_link_preview(view);
         bounce(view);
         let traits: *mut AnyObject = msg_send![view, traitCollection];
         let style: isize = if traits.is_null() { STYLE_UNSPECIFIED } else { msg_send![traits, userInterfaceStyle] };
@@ -453,6 +465,13 @@ unsafe fn allow_windows_without_a_press(view: *mut AnyObject) {
     let configuration: *mut AnyObject = msg_send![view, configuration];
     let preferences: *mut AnyObject = msg_send![configuration, preferences];
     let _: () = msg_send![preferences, setJavaScriptCanOpenWindowsAutomatically: true];
+}
+
+// No preview of a link's page on a long press (a web page's way): a long
+// press is the page's own (a mail's, a grade's menu). The callout over a
+// link or a picture is off too, in the page (src/overrides.css).
+unsafe fn no_link_preview(view: *mut AnyObject) {
+    let _: () = msg_send![view, setAllowsLinkPreview: false];
 }
 
 // The colour of what shows around the web view: the status bar's strip.

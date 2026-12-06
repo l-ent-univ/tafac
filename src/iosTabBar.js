@@ -107,8 +107,10 @@ function readColor(property, doc) {
 }
 
 // The bar's state as the plugin reads it. `items`: the page's tab items
-// ({ id, label, shortLabel, page, href, selected, tabIcon, tabIconSelected }),
-// `newIds` the ones just launched, `icons` the pictures drawn so far.
+// ({ id, label, page, href, selected, tabIcon, tabIconSelected }), `newIds`
+// the ones just launched, `icons` the pictures drawn so far. The full label,
+// not the page's bar's shorter one (`shortLabel`): the system's bar has room
+// for « Messagerie », the name the rest of the app gives the page.
 export function tabBarState(items, { newIds = [], visible = true, tint = null, icons = pictures } = {}) {
   return {
     items: items.map((item) => {
@@ -117,7 +119,7 @@ export function tabBarState(items, { newIds = [], visible = true, tint = null, i
       const selectedImage = icons.get(item.tabIconSelected) ?? image
       return {
         id: item.id,
-        label: item.shortLabel ?? item.label,
+        label: item.label,
         ...(image ? { image, selectedImage } : null),
         symbol,
         selectedSymbol,

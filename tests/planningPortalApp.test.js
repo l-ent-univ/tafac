@@ -16,7 +16,7 @@ const OPTIONS = {
   casOrigin: 'https://sso-cas.univ-rennes.fr',
 }
 const PLANNING_APP = { id: 'planning', fname: 'mon-emploi-du-temps', title: 'Planning', href: SERVICE_URL, target: '_blank' }
-const DEMO_APP = { id: 'demo-planning', fname: 'demo-emploi-du-temps', title: 'Emplois du temps', href: 'https://calendar.google.com/', target: '_blank' }
+const DEMO_APP = { id: 'demo-planning', fname: 'demo-emploi-du-temps', title: 'Emplois du temps', href: 'https://tafac.fr/', target: '_blank' }
 
 test('the planning service origin comes from its service URL', () => {
   assert.equal(getPlanningOrigin(SERVICE_URL), PLANNING_ORIGIN)
@@ -40,7 +40,7 @@ test('a portal entry counts through its resolved launch link', () => {
 
 test('the demo planning app counts by its key, whatever its link', () => {
   assert.equal(isPlanningPortalApp(DEMO_APP, OPTIONS), true)
-  assert.equal(isPlanningPortalApp({ id: 'demo-emploi-du-temps', title: 'Emplois du temps', href: 'https://calendar.google.com/' }, OPTIONS), true)
+  assert.equal(isPlanningPortalApp({ id: 'demo-emploi-du-temps', title: 'Emplois du temps', href: 'https://tafac.fr/' }, OPTIONS), true)
   assert.equal(isPlanningPortalApp(DEMO_APP, { ...OPTIONS, appKeys: [] }), false)
 })
 

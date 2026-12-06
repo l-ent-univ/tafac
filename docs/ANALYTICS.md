@@ -6,7 +6,7 @@ Tafac peut mesurer son audience de façon anonyme, pour savoir quels widgets mar
 
 Un seul outil, **PostHog**, **sans cookie et hébergé dans l'UE**, appelé uniquement par le serveur, pour les événements détaillés ci-dessous. Aucun script tiers ne s'exécute dans la page. **Désactivé par défaut** : sans la variable `POSTHOG_PROJECT_KEY`, rien n'est créé, mis en file ni envoyé. L'interrupteur *Statistiques anonymes* le coupe.
 
-Une fenêtre « Tes données restent à toi » (`src/components/PrivacyModal.jsx`) explique tout cela aux étudiants ; elle s'ouvre depuis *Mon compte* et depuis « À propos ».
+Une fenêtre « Tes données restent à toi » (`src/components/PrivacyModal.jsx`) explique tout cela aux étudiants ; elle s'ouvre depuis *Mon compte* et depuis « À propos ». La politique de confidentialité complète, publique, est la page `/confidentialite` (`src/components/PrivacyPolicyPage.jsx`), liée depuis cette fenêtre : un changement de ce qui est collecté s'y reporte aussi.
 
 ## Fonctionnement
 

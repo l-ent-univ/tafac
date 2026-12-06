@@ -170,7 +170,7 @@ function SchoolCertificateGroup() {
 // download: the row is the button, dots while it's asked, and why when
 // there's nothing to export or it fails. None without a group.
 const EXPORT_DESCRIPTIONS = {
-  idle: 'Fichier .ics · Google Agenda, Apple Calendrier, Outlook',
+  idle: 'Fichier .ics · Google Agenda, Calendrier, Outlook',
   loading: 'Préparation…',
   empty: 'Aucun cours à exporter',
   error: 'Export indisponible pour le moment',

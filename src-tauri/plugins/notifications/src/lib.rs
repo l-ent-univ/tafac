@@ -47,6 +47,13 @@ impl<R: Runtime> Notifications<R> {
         self.run("permission", serde_json::json!({ "ask": ask }))
     }
 
+    // The app's page in the system's settings (UIApplication.
+    // openSettingsURLString), where the student switches the notifications
+    // and the background refresh back on.
+    pub fn open_settings(&self) -> Result<(), String> {
+        self.run("openSettings", serde_json::json!({})).map(|_| ())
+    }
+
     // The next check asked of the system (`on`), or none.
     pub fn schedule(&self, on: bool) -> Result<(), String> {
         self.run("schedule", serde_json::json!({ "on": on })).map(|_| ())

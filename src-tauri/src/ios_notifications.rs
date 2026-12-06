@@ -29,6 +29,11 @@
 //                              { planningResources: [id] }: the student's
 //                              groups, which the timetable is looked at for
 //                              (the page says them as it has them)
+//                              { openSettings: true }: the app's page in
+//                              the iPhone's Réglages opens, where the
+//                              notifications and the background refresh
+//                              are switched back on (« Ouvrir les
+//                              Réglages », where the system refused)
 //   → 200 { available, secondFactor, permission, refresh, grades,
 //           absences, mail, moodle, planning }
 //
@@ -175,6 +180,7 @@ struct Asked {
     #[serde(flatten)]
     chosen: Chosen,
     planning_resources: Option<Vec<String>>,
+    open_settings: bool,
 }
 
 pub async fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
@@ -194,6 +200,11 @@ pub async fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::
 }
 
 fn answer(app: &AppHandle, asked: Asked) -> serde_json::Value {
+    if asked.open_settings {
+        if let Err(error) = plugin(app).open_settings() {
+            eprintln!("[tafac] notifications: Réglages not opened: {error}");
+        }
+    }
     let owner = owner(app);
     if let (Some(owner), Some(resources)) = (owner.as_deref(), asked.planning_resources) {
         store(app).planning_resources(owner, resources);

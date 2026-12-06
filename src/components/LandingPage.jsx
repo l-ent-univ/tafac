@@ -82,7 +82,9 @@ function LandingPage({ onLogin }) {
   const isDark = useIsDarkTheme()
 
   // An address to a page's panel (/#messagerie): that tab, scrolled to
-  // once shown (a hidden panel can't be scrolled to by the browser).
+  // once shown (a hidden panel can't be scrolled to by the browser). To a
+  // section (/#faq, from the header of another page, LandingHeader): that
+  // section, once drawn (the browser looked for it before the page was).
   useEffect(() => {
     let id = ''
     try {
@@ -90,8 +92,12 @@ function LandingPage({ onLogin }) {
     } catch {
       // Not an address of this page (/#%): no tab.
     }
+    if (!id) return
     const index = SHOWCASE_TABS.findIndex((tab) => tab.id === id)
-    if (index < 0) return
+    if (index < 0) {
+      window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }))
+      return
+    }
     setShowcaseTabId(id)
     window.requestAnimationFrame(() => scrollToShowcaseTab(index, { smooth: false }))
   }, [])
