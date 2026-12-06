@@ -9,7 +9,8 @@ import PapillonBadge from './PapillonBadge'
 import ServiceNotice from './ServiceNotice'
 import LoginForm, { FormStep, LINK_CLASS } from './LoginForm'
 import UniversityPicker from './UniversityPicker'
-import { isDesktopApp } from '../desktopApp'
+import { isDesktopApp, isIosApp } from '../desktopApp'
+import { iosPasswordNote } from '../iosSignInNote'
 import { APP_NAME } from '../seo'
 import { getListedUniversities, getLoadedUniversityId, openUniversityLogin } from '../universityRuntime'
 import { r } from '../register.js'
@@ -22,7 +23,10 @@ const universityLogoAlt = universityConfig.branding.logoAlt ?? universityConfig.
 // A square badge (branding.logoShape) shows taller than a wordmark.
 const universityLogoSquare = universityConfig.branding.logoShape === 'square'
 const IS_DESKTOP_APP = isDesktopApp()
-const passwordNote = universityConfig.branding.loginPasswordNote ?? null
+const IS_IOS_APP = isIosApp()
+// The iOS app keeps the password in the Keychain: its own note
+// (src/iosSignInNote.js).
+const brandingPasswordNote = universityConfig.branding.loginPasswordNote ?? null
 const repoUrl = universityConfig.branding.about?.repoUrl ?? null
 const loginLinks = universityConfig.links ?? {}
 // "Mot de passe oublié" / "Activer mon compte" under the button, hidden for now.
@@ -54,6 +58,7 @@ function LoginPage({
   onSubmit,
 }) {
   const [aboutOpen, setAboutOpen] = useState(false)
+  const passwordNote = brandingPasswordNote && IS_IOS_APP ? iosPasswordNote() : brandingPasswordNote
 
   function handleDemoLinkClick() {
     setAboutOpen(false)

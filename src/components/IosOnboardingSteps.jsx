@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import universityConfig from '@university'
 import { askIosNotifications } from '../iosNotifications'
+import { iosPasswordNote } from '../iosSignInNote'
 import { NOTIFICATION_KINDS } from '../iosNotificationKinds'
 import { allNotificationsOn, describeOnboardingNotifications } from '../iosOnboarding'
 import { r } from '../register.js'
@@ -28,7 +29,7 @@ const universityLogo = universityConfig.branding.logo
 const universityLogoAlt = universityConfig.branding.logoAlt ?? universityConfig.university?.name ?? ''
 // A square badge (branding.logoShape) shows taller than a wordmark.
 const universityLogoSquare = universityConfig.branding.logoShape === 'square'
-const passwordNote = universityConfig.branding.loginPasswordNote ?? null
+const hasPasswordNote = Boolean(universityConfig.branding.loginPasswordNote)
 
 // A round button of the sheet's top row.
 function BarButton({ icon, label, onClick, disabled = false }) {
@@ -119,10 +120,11 @@ function SignInStep({ login }) {
       />
 
       {/* What happens to the password: with the password's step only. */}
-      {passwordNote && !requireOTP ? (
+      {/* The iOS app's own words: it keeps the password in the Keychain. */}
+      {hasPasswordNote && !requireOTP ? (
         <p className="m-0 mt-4 text-pretty font-body text-[13px] font-medium leading-[1.4] text-text-70">
           <Icon icon="ph:lock" className="mr-[5px] inline-block size-[13px] align-[-2px]" aria-hidden="true" />
-          {passwordNote}
+          {iosPasswordNote()}
         </p>
       ) : null}
     </div>
