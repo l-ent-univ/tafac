@@ -76,7 +76,9 @@ function PrivacyPolicyPage() {
   }, [])
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg">
+    // A document to read and quote: its text can be selected (the app turns
+    // selection off by default, src/index.css).
+    <div className="flex min-h-screen select-text flex-col bg-bg">
       <header className="mx-auto flex w-full max-w-[720px] items-center justify-between px-6 pt-[max(24px,env(safe-area-inset-top))] max-sm:px-5">
         <a href="/" aria-label="Accueil de Tafac" className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
           <LogoBut1 className="h-8" />
