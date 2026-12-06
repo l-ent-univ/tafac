@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { APP_NAME } from '../seo'
-import LogoBut1 from './LogoBut1'
+import LandingHeader from './LandingHeader'
 
 // Tafac's privacy policy (/confidentialite, src/privacyPolicy.js): public,
 // signed in or out, the address given to the App Store. Each sentence says
@@ -62,10 +62,11 @@ const SUMMARY = [
   'Votre mot de passe n’est enregistré sur aucun serveur de Tafac. Dans les applis, il reste dans le trousseau de votre appareil',
   'Vos notes, mails, emploi du temps et absences ne sont pas enregistrés sur les serveurs de Tafac',
   'Des statistiques anonymes, sans cookie ni adresse IP, que vous pouvez couper à tout moment',
-  'Pas de publicité, pas de pistage, rien n’est vendu',
+  'Ni publicité ni pistage, et rien n’est vendu',
 ]
 
-function PrivacyPolicyPage() {
+// `onLogin`: the header's « Se connecter ».
+function PrivacyPolicyPage({ onLogin }) {
   useEffect(() => {
     const previous = document.title
     document.title = `Politique de confidentialité – ${APP_NAME}`
@@ -79,13 +80,10 @@ function PrivacyPolicyPage() {
     // A document to read and quote: its text can be selected (the app turns
     // selection off by default, src/index.css).
     <div className="flex min-h-screen select-text flex-col bg-bg">
-      <header className="mx-auto flex w-full max-w-[720px] items-center justify-between px-6 pt-[max(24px,env(safe-area-inset-top))] max-sm:px-5">
-        <a href="/" aria-label="Accueil de Tafac" className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
-          <LogoBut1 className="h-8" />
-        </a>
-      </header>
+      {/* The landing's header, its « Confidentialité » marked as this page. */}
+      <LandingHeader onLogin={onLogin} page="privacy" />
 
-      <main className="mx-auto flex w-full max-w-[720px] flex-col gap-10 px-6 pt-10 pb-20 font-body text-[16px] font-medium leading-[1.6] text-text-70 max-sm:px-5 max-sm:pt-8">
+      <main className="mx-auto flex w-full max-w-[720px] flex-col gap-10 px-6 pt-8 pb-20 font-body text-[16px] font-medium leading-[1.6] text-text-70 max-sm:px-5 max-sm:pt-8">
         <div className="flex flex-col gap-3">
           <h1 className="m-0 font-display text-[40px] font-bold leading-[1.05] tracking-[-0.02em] text-text max-sm:text-[32px]">
             Politique de confidentialité
@@ -126,9 +124,9 @@ function PrivacyPolicyPage() {
             est transmis de la même façon, sans être gardé.
           </P>
           <P>
-            Une fois connecté, les cookies que votre université vous donne sont rangés dans un cookie de Tafac chiffré
-            (AES-256-GCM), illisible par les scripts de la page (<code>HttpOnly</code>) et envoyé seulement en HTTPS. La session
-            dure au plus 30 jours, souvent moins : votre université peut y mettre fin plus tôt.
+            Une fois que vous êtes connecté, les cookies que votre université vous donne sont rangés dans un cookie de Tafac
+            chiffré (AES-256-GCM), illisible par les scripts de la page (<code>HttpOnly</code>) et envoyé seulement en HTTPS.
+            La session dure au plus 30 jours, souvent moins : votre université peut y mettre fin plus tôt.
           </P>
 
           <H3>Dans les applis</H3>
@@ -141,15 +139,15 @@ function PrivacyPolicyPage() {
             passe dans le trousseau du système (le trousseau d’Apple sur iPhone et Mac, le gestionnaire d’informations
             d’identification sur Windows) et s’en sert seulement pour se reconnecter à votre université. Ils sont effacés quand
             vous vous déconnectez, quand l’université les refuse ou quand un autre compte se connecte. Avec la double
-            authentification, rien n’est gardé : il faut se reconnecter soi-même.
+            authentification, rien n’est gardé : vous devez vous reconnecter vous-même.
           </P>
           <P>
-            Sur iPhone, l’appli peut proposer d’enregistrer vos identifiants dans les mots de passe de l’iPhone, pour tafac.fr.
-            C’est vous qui choisissez, et c’est Apple qui les garde.
+            Sur iPhone, l’appli peut vous proposer d’enregistrer vos identifiants pour tafac.fr dans les mots de passe de
+            l’iPhone. Si vous acceptez, c’est Apple qui les garde.
           </P>
 
           <H3>Le compte de démonstration</H3>
-          <P>Ses données sont inventées et ne quittent pas votre appareil : rien n’est envoyé, rien n’est mesuré.</P>
+          <P>Ses données sont inventées et ne quittent pas votre appareil : rien n’est envoyé ni mesuré.</P>
         </Section>
 
         <Section id="serveur" title="Ce que fait le serveur de Tafac">
@@ -219,8 +217,8 @@ function PrivacyPolicyPage() {
           <P>
             Les statistiques vont à PostHog, hébergé dans l’Union européenne. Sur tafac.fr, le serveur filtre les événements et
             les envoie lui-même : PostHog ne voit pas votre adresse IP. Dans les applis, l’appli les envoie, et PostHog est
-            réglé pour ne pas garder l’adresse IP. Ni cookie, ni profil, ni enregistrement de vos sessions, ni carte des clics.
-            Elles sont gardées 25 mois au plus.
+            réglé pour ne pas garder l’adresse IP. Il n’y a ni cookie, ni profil, ni enregistrement de vos sessions, ni carte
+            des clics. Les statistiques sont gardées 25 mois au plus.
           </P>
           <P>
             Cette mesure d’audience suit les conditions de la CNIL pour être dispensée de consentement. Elle est active par
@@ -245,7 +243,7 @@ function PrivacyPolicyPage() {
               tafac.fr, pour son certificat HTTPS et sa protection. Il reçoit le trafic du site, connexion comprise, avant de le
               transmettre au serveur par un tunnel chiffré. Cela concerne le site, ainsi que les mises à jour et les réglages que
               les applis demandent à tafac.fr, pas ce que les applis échangent avec votre université. Cloudflare est une société
-              américaine : ses transferts hors de l’Union européenne sont encadrés par le cadre de protection des données
+              américaine : ses transferts hors de l’Union européenne reposent sur le cadre de protection des données
               UE–États-Unis
             </li>
             <li>

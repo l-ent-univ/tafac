@@ -3164,7 +3164,7 @@ function App() {
         loginPage
       ) : showPrivacyPolicy ? (
         <Suspense fallback={<div className="flex-1 min-h-0 bg-bg" aria-hidden="true" />}>
-          <PrivacyPolicyPage />
+          <PrivacyPolicyPage onLogin={() => navigate(LOGIN_PATH)} />
         </Suspense>
       ) : shouldHoldInitialRender ? (
         <div className="flex-1 min-h-0 bg-bg" aria-hidden="true" />
