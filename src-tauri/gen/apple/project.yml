@@ -66,6 +66,16 @@ targets:
         # registers.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [fr.tafac.ios.check]
+        # What the system asks before giving the app the camera, the
+        # microphone or Photos. The file pickers (profile photo, « Mes
+        # images », a mail's attachments, an absence's proof) offer to take a
+        # photo or a video; the share sheet (a week of the planning, a
+        # downloaded file) offers « Enregistrer l'image ». Without these keys
+        # iOS closes the app at the first tap on one of them. Impersonal: the
+        # same text for every university (tu or vous).
+        NSCameraUsageDescription: Pour prendre en photo une pièce jointe, un justificatif d'absence ou une photo de profil
+        NSMicrophoneUsageDescription: Pour le son d'une vidéo filmée comme pièce jointe
+        NSPhotoLibraryAddUsageDescription: Pour enregistrer dans Photos une image partagée, comme une semaine du planning ou une pièce jointe
     entitlements:
       path: tafac-desktop_iOS/tafac-desktop_iOS.entitlements
       properties:
