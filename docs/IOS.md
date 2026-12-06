@@ -187,6 +187,8 @@ Swift (`src-tauri/plugins/tabbar`).
   Moodle's view has on the desktop, `isSlotCovered`).
 - A link tab (the webmail, where mail isn't a page) is never selected: it
   opens over the app.
+- **Full labels** (« Messagerie »): the system's bar has room for them,
+  where the page's own bar on the site says « Mail ».
 - **It goes as the page loads again** (`ios_chrome::page_reloaded`, on the
   window's page load): a reload, an update's, a university picked, iOS's
   own. The page hides it as its tabs go away, but a page that is replaced
@@ -208,7 +210,7 @@ its tab (`src-tauri/src/ios_quick_actions.rs`, `quick_actions.rs`).
   only tabs that are pages of the app (`src/iosQuickActionItems.js`), so a
   university without grades never offers « Mes notes », a greyed « Mes
   notes » isn't offered, and the webmail where mail isn't a page neither.
-  The full label (« Messagerie », not the bar's « Mail »).
+  The full label (« Messagerie »), as the tab bar.
 - **None while nobody is signed in**: the app starts without any, until the
   page says them, and the page takes them away as its tab bar goes (signing
   out).
@@ -569,7 +571,7 @@ Rust for the rest (`src-tauri/src/ios_notifications.rs`,
 - **Réglages › Notifications** (`src/components/NotificationsSettings.jsx`,
   `src/iosNotifications.js`), in the iOS app (and, simulated, in a
   development build outside it): « Nouvelles notes », « Absences et
-  retards », « Emploi du temps », « Travaux Moodle », « Nouveaux mails »,
+  retards », « Planning », « Travaux Moodle », « Nouveaux mails »,
   each where the university has it, under a lock screen showing what each
   says. Switched on, the
   system's permission is asked (its sheet, once); refused, the choice stays

@@ -74,7 +74,7 @@ function SignInStep({ login }) {
           <h2 className="ios-onb-step__title">Connexion</h2>
         </FormStep>
         <FormStep open={requireOTP}>
-          <h2 className="ios-onb-step__title">Vérification à double facteur</h2>
+          <h2 className="ios-onb-step__title">Double authentification</h2>
         </FormStep>
         <FormStep open={!requireOTP}>
           {universityLogo ? (
@@ -242,7 +242,7 @@ function NotificationsStep({ has, onFinish }) {
           <p className="ios-onb-step__line" role="status">{note}</p>
         ) : (
           <>
-            <p className="ios-onb-step__line ios-onb-step__line--extra">Une notification quand il y a du nouveau, sans ouvrir l’app</p>
+            <p className="ios-onb-step__line ios-onb-step__line--extra">Une notification quand il y a du nouveau, sans ouvrir l’appli</p>
             <div className="ios-onb-kinds">
               <SettingsGroup>
                 {kinds.map((kind) => (

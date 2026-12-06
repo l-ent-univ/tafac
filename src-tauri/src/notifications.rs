@@ -4,7 +4,7 @@
 //
 // The student picks what is told in Réglages › Notifications: « Nouvelles
 // notes », « Nouveaux mails », « Absences et retards », « Travaux Moodle »,
-// « Emploi du temps ». The choices and what was seen are kept in the app's
+// « Planning ». The choices and what was seen are kept in the app's
 // data folder (notifications.json), for one student: the kept login's
 // (university and login). Another student signed in finds them off; the
 // student's own sign-out forgets them.
@@ -800,7 +800,7 @@ pub fn change_notices(changes: &[Change]) -> Vec<Notice> {
     };
     if changes.len() > MOST_NOTICES {
         let titles: Vec<String> = changes.iter().map(title_of).collect();
-        return vec![Notice { id: notice_id("planning", &id_of(&changes[0])), title: format!("{} changements d’emploi du temps", changes.len()), body: listed(&titles), target }];
+        return vec![Notice { id: notice_id("planning", &id_of(&changes[0])), title: format!("{} changements dans le planning", changes.len()), body: listed(&titles), target }];
     }
     changes
         .iter()
@@ -1215,7 +1215,7 @@ mod tests {
         let notices = change_notices(&changes);
         // Four at once: one notification counts them.
         assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].title, "4 changements d’emploi du temps");
+        assert_eq!(notices[0].title, "4 changements dans le planning");
         assert_eq!(notices[0].target, "planning");
         let each = change_notices(&changes[..3]);
         assert_eq!(

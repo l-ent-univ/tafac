@@ -9,7 +9,7 @@ import lakeWallpaper from '../assets/wallpapers/tafac/lake.webp'
 
 // Réglages › Notifications, in the iOS app (src/iosNotifications.js; in
 // development, outside it, a simulation): « Nouvelles notes », « Absences
-// et retards », « Emploi du temps », « Travaux Moodle », « Nouveaux mails »,
+// et retards », « Planning », « Travaux Moodle », « Nouveaux mails »,
 // each where the university has it (its prop).
 // The app keeps the choices and says whether it can check in the
 // background: not for an account that signs in with a code, nor for the

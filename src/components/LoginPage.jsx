@@ -152,7 +152,7 @@ function LoginPage({
                     <h2 className="m-0 text-[32px] leading-none max-md:text-[28px]">Connexion</h2>
                   </FormStep>
                   <FormStep open={requireOTP}>
-                    <h2 className="m-0 text-balance text-[32px] leading-[1.05] max-md:text-[28px]">Vérification à double facteur</h2>
+                    <h2 className="m-0 text-balance text-[32px] leading-[1.05] max-md:text-[28px]">Double authentification</h2>
                   </FormStep>
                   <FormStep open={!requireOTP}>
                     <p className={`m-0 pt-2 text-[15px] font-medium leading-[1.35] text-text-70 font-body ${universityLogo && !isPicker ? 'max-4xl:hidden' : ''}`}>
