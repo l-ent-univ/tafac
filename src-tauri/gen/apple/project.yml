@@ -48,10 +48,11 @@ targets:
         LSRequiresIPhoneOS: true
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
+        # Portrait only: the page's phone layout, the tab bar and the glass
+        # are drawn for it. No iPad key: the app is iPhone only
+        # (TARGETED_DEVICE_FAMILY, below).
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
         # French: what iOS adds itself (the keyboard's bar, the text menu,
         # the browser sheet's buttons) follows the app's language.
         CFBundleDevelopmentRegion: fr
