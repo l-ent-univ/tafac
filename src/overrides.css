@@ -1289,6 +1289,20 @@
   touch-action: pan-x pan-y;
 }
 
+/* Taps as an app's: no grey flash over what is tapped, no callout (open,
+   copy, share) on a long press over a link or a picture. What can be
+   selected keeps its own (fields, the composer, error messages, the text
+   opted in with `select-text`: index.css). The long press's link preview
+   is the web view's, off too (src-tauri/src/ios_chrome.rs). */
+:root[data-ios-app] {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+:root[data-ios-app] :is(input, textarea, [contenteditable]:not([contenteditable="false"]), [role="alert"], .select-text, .select-all) {
+  -webkit-touch-callout: default;
+}
+
 :root[data-ios-app] .app-column {
   padding-top: var(--status-bar);
 }

@@ -295,6 +295,7 @@ pub fn install(window: &WebviewWindow) {
         let view: *mut AnyObject = webview.inner().cast();
         pin(view);
         allow_windows_without_a_press(view);
+        no_link_preview(view);
         bounce(view);
         let traits: *mut AnyObject = msg_send![view, traitCollection];
         let style: isize = if traits.is_null() { STYLE_UNSPECIFIED } else { msg_send![traits, userInterfaceStyle] };
@@ -464,6 +465,13 @@ unsafe fn allow_windows_without_a_press(view: *mut AnyObject) {
     let configuration: *mut AnyObject = msg_send![view, configuration];
     let preferences: *mut AnyObject = msg_send![configuration, preferences];
     let _: () = msg_send![preferences, setJavaScriptCanOpenWindowsAutomatically: true];
+}
+
+// No preview of a link's page on a long press (a web page's way): a long
+// press is the page's own (a mail's, a grade's menu). The callout over a
+// link or a picture is off too, in the page (src/overrides.css).
+unsafe fn no_link_preview(view: *mut AnyObject) {
+    let _: () = msg_send![view, setAllowsLinkPreview: false];
 }
 
 // The colour of what shows around the web view: the status bar's strip.
