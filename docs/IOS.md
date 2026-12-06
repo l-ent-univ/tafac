@@ -1,4 +1,4 @@
-# iOS app (Tauri) — prototype
+# iOS app (Tauri)
 
 The iOS app is the desktop app's code (`src-tauri`, `docs/DESKTOP.md`) built
 for a phone: the same page, in its phone layout, with the server running on
@@ -7,8 +7,8 @@ tafac.fr's own). No Node, no JavaScript but the page's. The login and every
 request to the university go from the phone straight to the university:
 credentials never pass through tafac.fr.
 
-It runs in the simulator, and was installed and started on a phone once
-(« Checked », below).
+It runs in the simulator and on iPhones: the owner uses TestFlight builds
+on their own iPhone (« Checked » and « Not done yet », below).
 
 ## How it fits together
 
@@ -114,6 +114,18 @@ same build with every route left to Node). Not measured since:
   (`env(safe-area-inset-bottom)`).
 - **No logo in « Accueil »'s header** (`HomePhoneHeader`): the app is
   Tafac, its icon says so. The account button is alone at the top right.
+- **Portrait only** (`UISupportedInterfaceOrientations` in `project.yml`):
+  the phone layout, the tab bar and the glass are drawn for it. No iPad
+  key: the app is iPhone only (`TARGETED_DEVICE_FAMILY` 1).
+- **Taps as an app's** (`src/overrides.css`, after « No zoom »): no grey
+  flash over what is tapped (`-webkit-tap-highlight-color`), no callout
+  (open, copy, share) on a long press over a link or a picture
+  (`-webkit-touch-callout`); fields and the text that can be selected
+  (`select-text`) keep theirs. WebKit's preview of a link's page on a long
+  press is off too (`setAllowsLinkPreview: false`, `ios_chrome::install`):
+  a long press is the page's own (a mail's, a grade's menu).
+- **No « Bêta »** beside Tafac's name (the login page, À propos): an App
+  Store app isn't a beta. The site and the desktop app keep it.
 - **Scrolling bounces** past the page's ends, as on iOS everywhere (Tauri
   turns it off; `ios_chrome.rs` turns it back on).
 - **A page switch** is a short fade with a touch of scale
@@ -495,12 +507,36 @@ attachment came back « Échec de l'envoi ». WebKit tells no upload progress
 for the app's address either: the file's row is full once the server has
 it.
 
+## Permissions
+
+What iOS asks the student before the app gets it, in `project.yml`'s
+`info` (and `Info.plist`, which xcodegen writes from it). Without its text,
+iOS closes the app at the first tap that needs it. Impersonal, the same for
+every university:
+
+- `NSCameraUsageDescription`: the file pickers (profile photo, « Mes
+  images », a mail's attachments, an absence's proof) offer to take a
+  photo;
+- `NSMicrophoneUsageDescription`: and a video, with its sound;
+- `NSPhotoLibraryAddUsageDescription`: the share sheet's « Enregistrer
+  l'image » (the week's picture, a downloaded file).
+
 ## Staying signed in
 
 As on the desktop (`signin.rs`): a release build keeps the login in the
 Keychain and signs in again when the university's session dies; a debug
 build keeps it in memory for the run. The session secret goes to the
 Keychain too (`secret.rs`).
+
+What the page says about it is the iOS app's own (`src/iosSignInNote.js`),
+where the site and the desktop app say the password is never kept: under
+the sign-in form (the login page, the first launch), that the password goes
+only to the university and stays in the iPhone's Keychain until the student
+signs out; in À propos, the university's disclaimer with that sentence in
+place of « jamais stockés ». Réglages › Confidentialité says the app sends
+the statistics itself (PostHog set not to keep the IP address), reads the
+mails, and keeps the last list in its data until sign-out (`head_start.rs`),
+as the public policy's « Dans les applis ».
 
 ## Saved passwords
 
@@ -618,6 +654,12 @@ Rust for the rest (`src-tauri/src/ios_notifications.rs`,
   section says « Incompatible avec la double authentification » and its
   switches stay still. The demo account: « Indisponible avec le compte de
   démonstration ».
+- **Refused in the iPhone's Réglages** (the notifications, or the
+  background refresh): the section and the first launch say so, with
+  « Ouvrir les Réglages », which opens the app's page there
+  (`{ openSettings: true }` to `POST /__ios/notifications`; the plugin's
+  `openSettings`, `UIApplication.openSettingsURLString`). Read again as the
+  app comes back.
 - **Per student**: the choices and what was seen (`notifications.json` in
   the app's data) are the kept login's; another student finds them off.
   The student's own sign-out forgets them and stops the wake-ups; an
@@ -911,8 +953,9 @@ read frame by frame:
 - « Assiduité » (opened from « Accueil »): its semester's pill in glass.
 
 On an iPhone 15 Pro, a release build (51 MB to install): it installs, starts
-and stays running. Nothing more was seen of it from here: what its screen
-shows, signing in, the Keychain keeping the login.
+and stays running. Since then, the owner has used TestFlight builds on their
+own iPhone: signed in to a real account, Moodle in its view, a mail's
+attachment downloaded (« Not done yet », below).
 
 ## Not done yet
 
