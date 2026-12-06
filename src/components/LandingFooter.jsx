@@ -2,6 +2,7 @@ import universityConfig from '@university'
 import { copy, copyText } from '../landingCopy'
 import { scrollToSection } from '../landingMotion'
 import { getPapillonUrl, readPapillonDebugOverride } from '../papillon'
+import { PRIVACY_POLICY_PATH } from '../privacyPolicy'
 import BetaTag from './BetaTag'
 import FooterHills from './FooterHills'
 import LogoBut1 from './LogoBut1'
@@ -47,7 +48,7 @@ function LandingFooter({ onLogin }) {
               <a href="#fonctionnalites" className={LINK_CLASSES} onClick={(event) => scrollToSection(event, 'fonctionnalites')}>
                 {copyText(copy.footer.features)}
               </a>
-              <a href="#mot-de-passe" className={LINK_CLASSES} onClick={(event) => scrollToSection(event, 'mot-de-passe')}>
+              <a href={PRIVACY_POLICY_PATH} className={LINK_CLASSES}>
                 {copyText(copy.footer.privacy)}
               </a>
               <a href="#faq" className={LINK_CLASSES} onClick={(event) => scrollToSection(event, 'faq')}>

@@ -13,6 +13,7 @@ import bikeImage from '../assets/privacy/bike.webp'
 import housesImage from '../assets/privacy/houses.webp'
 import butterflyImage from '../assets/privacy/butterfly.webp'
 import { APP_NAME } from '../seo'
+import { PRIVACY_POLICY_URL } from '../privacyPolicy'
 import CloseButton from './CloseButton'
 import LentButton from './LentButton'
 import { r } from '../register.js'
@@ -210,14 +211,18 @@ function EmbeddedPrivacy({ control }) {
         </SettingsGroup>
       ) : null}
 
-      {ANALYTICS_DOC_URL ? (
-        <SettingsGroup>
+      <SettingsGroup>
+        <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className={`${PRESSABLE_ROW_CLASSES} no-underline`}>
+          <RowText icon="ph:shield-check" label="Politique de confidentialité" />
+          <Icon icon="ph:arrow-up-right" className="h-4 w-4 shrink-0 text-text-50" aria-hidden="true" />
+        </a>
+        {ANALYTICS_DOC_URL ? (
           <a href={ANALYTICS_DOC_URL} target="_blank" rel="noopener noreferrer" className={`${PRESSABLE_ROW_CLASSES} no-underline`}>
             <RowText icon="ph:file-text" label="Voir le détail de ce qui est collecté" />
             <Icon icon="ph:arrow-up-right" className="h-4 w-4 shrink-0 text-text-50" aria-hidden="true" />
           </a>
-        </SettingsGroup>
-      ) : null}
+        ) : null}
+      </SettingsGroup>
     </div>
   )
 }
@@ -289,21 +294,27 @@ export function PrivacyContent({ embedded = false, control = null, actions = nul
           </section>
         ) : null}
 
-        {actions || ANALYTICS_DOC_URL ? (
-          <div className="flex flex-col items-center gap-3">
-            {actions}
-            {ANALYTICS_DOC_URL ? (
-              <a
-                href={ANALYTICS_DOC_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[13px] font-medium underline underline-offset-2 opacity-70 hover:opacity-100"
-              >
-                Voir le détail de ce qui est collecté
-              </a>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="flex flex-col items-center gap-3">
+          {actions}
+          <a
+            href={PRIVACY_POLICY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[13px] font-medium underline underline-offset-2 opacity-70 hover:opacity-100"
+          >
+            Politique de confidentialité
+          </a>
+          {ANALYTICS_DOC_URL ? (
+            <a
+              href={ANALYTICS_DOC_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[13px] font-medium underline underline-offset-2 opacity-70 hover:opacity-100"
+            >
+              Voir le détail de ce qui est collecté
+            </a>
+          ) : null}
+        </div>
       </div>
     </>
   )

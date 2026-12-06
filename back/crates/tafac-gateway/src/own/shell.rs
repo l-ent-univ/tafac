@@ -24,6 +24,9 @@
 // Which address is what:
 //
 //   /, /login, /universites, /<slug>   the page, 200
+//   /confidentialite                   the page, 200: the privacy policy
+//                                      (src/privacyPolicy.js), its own
+//                                      canonical address
 //   /<id>, /<Slug>/, /<idwithoutdashes>  301 to /<slug>, its query kept:
 //                                      the address search engines keep
 //   any other                          the page too, as a 404: not indexed
@@ -156,8 +159,11 @@ pub(crate) struct Shells {
     listed: Vec<UniversityPage>,
 }
 
-// The page's own addresses besides a university's (src/universityRuntime.js).
-const CLIENT_PATHS: [&str; 3] = ["/", "/login", "/universites"];
+// The page's own addresses besides a university's (src/universityRuntime.js,
+// src/privacyPolicy.js).
+const CLIENT_PATHS: [&str; 4] = ["/", "/login", "/universites", PRIVACY_PATH];
+// The privacy policy: a page the App Store links to, canonical as itself.
+const PRIVACY_PATH: &str = "/confidentialite";
 
 impl Shells {
     // `template`: dist/index.html. `landings`: dist/.prerender/landing.json
@@ -205,7 +211,12 @@ impl Shells {
             headers.push(("vary", "Cookie".to_string()));
         }
         if !origin.is_empty() {
-            headers.push(("link", format!("<{origin}{}>; rel=\"canonical\"", shown.map_or("/", |page| page.path.as_str()))));
+            let canonical = match shown {
+                Some(page) => page.path.as_str(),
+                None if pathname.trim_end_matches('/') == PRIVACY_PATH => PRIVACY_PATH,
+                None => "/",
+            };
+            headers.push(("link", format!("<{origin}{canonical}>; rel=\"canonical\"")));
         }
         Shown::Page { status: if self.is_client_path(served, pathname) { 200 } else { 404 }, headers, html: fill_origin(shell, origin) }
     }
@@ -341,8 +352,13 @@ mod tests {
             Shown::Page { status, .. } => status,
             Shown::Moved(to) => panic!("{path} moved to {to}"),
         };
-        for path in ["/", "/login", "/login/", "/universites", "/rennes", "/rennes2"] {
+        for path in ["/", "/login", "/login/", "/universites", "/rennes", "/rennes2", "/confidentialite", "/confidentialite/"] {
             assert_eq!(status(path), 200, "{path}");
+        }
+        // The privacy policy is its own canonical address, signed in or out.
+        for signed_out in [true, false] {
+            let policy = shells.page(&served, "/confidentialite", "", signed_out, "https://tafac.fr");
+            assert_eq!(header(&policy, "link"), Some("<https://tafac.fr/confidentialite>; rel=\"canonical\""));
         }
         // One for development servers has no page of its own, yet its
         // address is one of the app's (the picker's link): the bare app.
