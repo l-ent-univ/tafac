@@ -12,6 +12,7 @@ import flowerImage from '../assets/privacy/flower.webp'
 import bikeImage from '../assets/privacy/bike.webp'
 import housesImage from '../assets/privacy/houses.webp'
 import butterflyImage from '../assets/privacy/butterfly.webp'
+import { isIosApp } from '../desktopApp'
 import { APP_NAME } from '../seo'
 import CloseButton from './CloseButton'
 import LentButton from './LentButton'
@@ -80,10 +81,17 @@ const ANALYTICS_DOC_URL = universityConfig.branding.about?.repoUrl
   ? `${universityConfig.branding.about.repoUrl.replace(/\/$/, '')}/blob/main/docs/ANALYTICS.md`
   : null
 
+// The iOS app: the gateway runs on the phone (docs/IOS.md). The statistics
+// leave from the app itself, and the mails' last list is kept in the app's
+// data folder (src-tauri/src/head_start.rs). Same words as the public
+// policy (PrivacyPolicyPage, « Dans les applis »).
+const IS_IOS_APP = isIosApp()
+
 function getToolsSentence() {
-  return isPostHogAvailable()
-    ? r('Un seul outil, hébergé dans l’Union européenne\u202f: PostHog, appelé par le serveur, jamais par ton navigateur', 'Un seul outil, hébergé dans l’Union européenne\u202f: PostHog, appelé par le serveur, jamais par votre navigateur')
-    : 'L’outil de mesure est hébergé dans l’Union européenne'
+  if (!isPostHogAvailable()) return 'L’outil de mesure est hébergé dans l’Union européenne'
+  // In the app, PostHog's project is set not to keep the IP address.
+  if (IS_IOS_APP) return r('Un seul outil, hébergé dans l’Union européenne\u202f: PostHog, réglé pour ne pas garder l’adresse IP de ton iPhone', 'Un seul outil, hébergé dans l’Union européenne\u202f: PostHog, réglé pour ne pas garder l’adresse IP de votre iPhone')
+  return r('Un seul outil, hébergé dans l’Union européenne\u202f: PostHog, appelé par le serveur, jamais par ton navigateur', 'Un seul outil, hébergé dans l’Union européenne\u202f: PostHog, appelé par le serveur, jamais par votre navigateur')
 }
 
 const getSections = (embedded) => [
@@ -97,7 +105,7 @@ const getSections = (embedded) => [
     emoji: '🍪',
     icon: 'ph:cookie',
     title: 'Sans cookie',
-    body: () => r('Rien n’est déposé sur ton appareil pour te suivre, aucun suivi permanent.', 'Rien n’est déposé sur votre appareil pour vous suivre, aucun suivi permanent.'),
+    body: () => r('Rien n’est déposé sur ton appareil pour te suivre, aucun suivi permanent', 'Rien n’est déposé sur votre appareil pour vous suivre, aucun suivi permanent'),
   },
   {
     emoji: '🇪🇺',
@@ -127,8 +135,27 @@ const HAS_MAIL_PAGE = Boolean(universityConfig.neutral)
   || (Boolean(universityConfig.features?.mail) && universityConfig.mail?.page !== false)
 
 // Built when shown: the rows address the student (src/register.js). A
-// title and the line under it, each saying what the server does.
-const mailRows = () => [
+// title and the line under it, each saying what the server does (in the
+// iOS app, the gateway inside the app).
+const mailRows = () => [...(IS_IOS_APP ? iosMailRows() : webMailRows()), ...sharedMailRows()]
+
+// The iOS app: the gateway inside the app relays each request to the
+// webmail; the last list is kept on the phone until sign-out
+// (head_start.rs).
+const iosMailRows = () => [
+  {
+    icon: 'ph:envelope-simple',
+    label: 'Par l’appli, sur l’iPhone',
+    description: r(`La Messagerie lit et envoie tes mails dans le webmail de ton université, sans passer par le serveur de ${APP_NAME}`, `La Messagerie lit et envoie vos mails dans le webmail de votre université, sans passer par le serveur de ${APP_NAME}`),
+  },
+  {
+    icon: 'ph:device-mobile',
+    label: 'Gardés sur l’iPhone',
+    description: r('La connexion au webmail et la dernière liste de mails restent dans l’appli pour s’ouvrir vite, et s’effacent quand tu te déconnectes', 'La connexion au webmail et la dernière liste de mails restent dans l’appli pour s’ouvrir vite, et s’effacent quand vous vous déconnectez'),
+  },
+]
+
+const webMailRows = () => [
   {
     icon: 'ph:envelope-simple',
     label: `Par le serveur de ${APP_NAME}`,
@@ -139,6 +166,10 @@ const mailRows = () => [
     label: 'Rien sur disque',
     description: r('La connexion au webmail et la dernière liste de mails restent en mémoire, le temps de ta session, et s’effacent à la déconnexion', 'La connexion au webmail et la dernière liste de mails restent en mémoire, le temps de votre session, et s’effacent à la déconnexion'),
   },
+]
+
+// Both: drafts and the signature, the statistics.
+const sharedMailRows = () => [
   {
     icon: 'ph:pencil-simple-line',
     label: 'Brouillons et signature',
