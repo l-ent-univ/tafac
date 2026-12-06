@@ -11,6 +11,7 @@ import { markChangelogEntrySeen, setChangelogAudience } from './changelogStore'
 import ChangelogSheet from './components/ChangelogSheet'
 import LandingPage from './components/LandingPage'
 import LoginPage from './components/LoginPage'
+import { isPrivacyPolicyPath } from './privacyPolicy'
 import { playOtpSound } from './otpSound'
 import OnboardingCompletionPage from './components/OnboardingCompletionPage'
 import PwaInstallPrompt from './components/PwaInstallPrompt'
@@ -129,6 +130,8 @@ const DebugMenu = DEBUG_MENU_ENABLED ? lazy(() => import('./components/debug/Deb
 // Dev only: outlines what the Rust gateway answered, and lists every route
 // asked (src/dev/BackendMarks.jsx).
 const BackendMarks = import.meta.env.DEV ? lazy(() => import('./dev/BackendMarks')) : null
+// The privacy policy (/confidentialite): its own chunk, loaded only there.
+const PrivacyPolicyPage = lazy(() => import('./components/PrivacyPolicyPage'))
 const ACCOUNT_MODAL_PROFILE_PHOTO_TIMEOUT_MS = 3000
 const ONBOARDING_COMPLETION_SCREEN_MS = 1000
 const LEGACY_SESSION_CACHE_KEY = 'l-ent:session-cache'
@@ -1315,8 +1318,10 @@ function App() {
   // /login. Signing in leaves /login for /, signing out (or the session
   // expiring) goes to the landing page.
   const showLoginPage = pathname === LOGIN_PATH || opensOnLogin
+  // The privacy policy is public, signed in or out: no address changes there.
+  const showPrivacyPolicy = isPrivacyPolicyPath(pathname)
   useEffect(() => {
-    if (sessionState.checking) return
+    if (sessionState.checking || showPrivacyPolicy) return
     if (sessionState.authenticated) {
       wasAuthenticatedRef.current = true
       if (pathname === LOGIN_PATH) navigate('/', { replace: true })
@@ -1328,11 +1333,13 @@ function App() {
     } else if (showLoginPage && pathname !== LOGIN_PATH) {
       navigate(LOGIN_PATH, { replace: true })
     }
-  }, [sessionState.checking, sessionState.authenticated, pathname, showLoginPage, navigate])
+  }, [sessionState.checking, sessionState.authenticated, pathname, showLoginPage, showPrivacyPolicy, navigate])
 
   useEffect(() => {
+    // The privacy policy sets its own title.
+    if (showPrivacyPolicy) return
     syncRuntimeSeo({ authenticated: sessionState.authenticated })
-  }, [sessionState.authenticated, pathname])
+  }, [sessionState.authenticated, pathname, showPrivacyPolicy])
 
   useEffect(() => {
     if (!completionScreenState.visible) {
@@ -3155,6 +3162,10 @@ function App() {
     <main className="relative min-h-screen flex flex-col bg-bg overflow-x-clip pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {loginCodePreview ? (
         loginPage
+      ) : showPrivacyPolicy ? (
+        <Suspense fallback={<div className="flex-1 min-h-0 bg-bg" aria-hidden="true" />}>
+          <PrivacyPolicyPage />
+        </Suspense>
       ) : shouldHoldInitialRender ? (
         <div className="flex-1 min-h-0 bg-bg" aria-hidden="true" />
       ) : iosOnboarding.step && IosOnboarding ? (
