@@ -187,28 +187,33 @@ export const DEMO_PLANNING_APP_FNAME = 'demo-emploi-du-temps'
 // The demo's webmail app: the mail page opens in its place (mailPortalApp.js).
 export const DEMO_MAIL_APP_FNAME = 'demo-messagerie'
 
+// The demo's tiles: pages anyone can open without an account, none of them
+// a company's sign-in (an App Store reviewer goes through the demo).
+// « Messagerie » and « Emplois du temps » open the app's own pages
+// (AvailableApplications, appKeys); their address is only a fallback.
+const TAFAC_REPO_URL = 'https://github.com/l-ent-univ/tafac'
 const DEMO_APPLICATIONS = Object.freeze([
   {
     id: 'demo-mail',
     fname: DEMO_MAIL_APP_FNAME,
     title: 'Messagerie',
-    description: 'Consulter un webmail de démonstration.',
-    href: 'https://outlook.office.com/mail/',
+    description: 'Lire les mails de démonstration',
+    href: 'https://tafac.fr/',
     target: '_blank',
   },
   {
     id: 'demo-planning',
     fname: DEMO_PLANNING_APP_FNAME,
     title: 'Emplois du temps',
-    description: 'Ouvrir un calendrier public.',
-    href: 'https://calendar.google.com/',
+    description: 'Voir l’emploi du temps de démonstration',
+    href: 'https://tafac.fr/',
     target: '_blank',
   },
   {
     id: 'demo-moodle',
     fname: 'demo-moodle',
     title: 'Moodle',
-    description: 'Découvrir une plateforme de cours en ligne.',
+    description: 'Découvrir une plateforme de cours en ligne',
     href: 'https://moodle.org/',
     target: '_blank',
   },
@@ -216,40 +221,40 @@ const DEMO_APPLICATIONS = Object.freeze([
     id: 'demo-directory',
     fname: 'demo-annuaire',
     title: 'Annuaire',
-    description: 'Parcourir un annuaire public.',
-    href: 'https://www.pagesjaunes.fr/',
+    description: 'Parcourir les contributeurs de Tafac',
+    href: `${TAFAC_REPO_URL}/graphs/contributors`,
     target: '_blank',
   },
   {
     id: 'demo-docs',
     fname: 'demo-documentation',
     title: 'Documentation services',
-    description: 'Lire une documentation produit publique.',
-    href: 'https://support.microsoft.com/',
+    description: 'Lire la documentation de Tafac',
+    href: `${TAFAC_REPO_URL}/tree/main/docs`,
     target: '_blank',
   },
   {
     id: 'demo-help',
     fname: 'demo-assistance',
     title: 'Assistance',
-    description: 'Consulter une page d’aide.',
-    href: 'https://support.google.com/',
+    description: 'Lire les questions fréquentes',
+    href: 'https://tafac.fr/#faq',
     target: '_blank',
   },
   {
     id: 'demo-webconf',
     fname: 'demo-webconference',
-    title: 'Webconference',
-    description: 'Lancer une visioconférence publique.',
+    title: 'Visioconférence',
+    description: 'Découvrir une visioconférence libre',
     href: 'https://meet.jit.si/',
     target: '_blank',
   },
   {
     id: 'demo-365',
     fname: 'demo-m365',
-    title: 'Microsoft 365',
-    description: 'Voir la suite bureautique en ligne.',
-    href: 'https://www.microsoft.com/microsoft-365',
+    title: 'Code source',
+    description: 'Lire le code de Tafac',
+    href: TAFAC_REPO_URL,
     target: '_blank',
   },
 ])
@@ -776,11 +781,14 @@ const DEMO_MAIL_MESSAGES = Object.freeze([
   },
 ])
 
-// Demo sessions open the same demo webmail as the "Messagerie" app tile,
-// never the real university webmail.
+// A webmail link in the demo (a university whose « Messagerie » is a link,
+// navItems.js) goes where the "Messagerie" app tile goes, never to the real
+// university webmail.
 export const DEMO_WEBMAIL_HREF = DEMO_APPLICATIONS.find((application) => application.id === 'demo-mail')?.href ?? null
 
-export function buildDemoMailPayload({ now = Date.now(), webmailHref = DEMO_WEBMAIL_HREF } = {}) {
+// No webmail behind the demo's mails: no « Ouvrir le webmail » to a page
+// that isn't one.
+export function buildDemoMailPayload({ now = Date.now(), webmailHref = null } = {}) {
   const messages = DEMO_MAIL_MESSAGES.map(({ minutesAgo, ...message }) => ({
     ...cloneDemoValue(message),
     receivedAt: new Date(now - minutesAgo * 60 * 1000).toISOString(),
