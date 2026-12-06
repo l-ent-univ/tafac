@@ -27,7 +27,8 @@ import { iosAboutDisclaimer } from '../iosSignInNote'
 const about = universityConfig.branding.about ?? {}
 // The iOS app keeps the identifiers in the Keychain: the disclaimer says so
 // there, in place of « jamais stockés » (src/iosSignInNote.js).
-const disclaimer = isIosApp() ? iosAboutDisclaimer(about.disclaimer) : about.disclaimer
+const IS_IOS_APP = isIosApp()
+const disclaimer = IS_IOS_APP ? iosAboutDisclaimer(about.disclaimer) : about.disclaimer
 const papillonUrl = getPapillonUrl(universityConfig.branding, readPapillonDebugOverride())
 
 // The Bêta tag's voice line (À propos): one player, made on the first click.
@@ -53,8 +54,8 @@ const HERO_ICONS = [
 
 const ARROW = <Icon icon="ph:arrow-up-right" className="h-4 w-4 shrink-0 text-text-50" aria-hidden="true" />
 
-// The top: « Accueil »'s tinted band, its icons, the name with « Bêta »,
-// the one-line intro, and the build in the corner.
+// The top: « Accueil »'s tinted band, its icons, the name with « Bêta »
+// (not in the iOS app), the one-line intro, and the build in the corner.
 function AboutHero() {
   const { appName } = universityConfig.branding
   // Desktop app: its own version before the build (src/desktopUpdate.js).
@@ -77,15 +78,18 @@ function AboutHero() {
       </div>
       <div className="flex items-center gap-2">
         <h4 className="m-0 font-body text-[24px] font-bold leading-[1.1] tracking-[-0.02em]">{appName}</h4>
-        {/* A click on « Bêta » plays a voice line, from its start each time. */}
-        <button
-          type="button"
-          onClick={playBetaTagSound}
-          aria-label="Bêta, écouter"
-          className="inline-flex cursor-pointer rounded-full border-0 bg-transparent p-0 transition-transform duration-100 ease-out active:scale-[0.92] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
-        >
-          <BetaTag />
-        </button>
+        {/* A click on « Bêta » plays a voice line, from its start each time.
+            None in the iOS app (an App Store app isn't a beta). */}
+        {IS_IOS_APP ? null : (
+          <button
+            type="button"
+            onClick={playBetaTagSound}
+            aria-label="Bêta, écouter"
+            className="inline-flex cursor-pointer rounded-full border-0 bg-transparent p-0 transition-transform duration-100 ease-out active:scale-[0.92] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
+          >
+            <BetaTag />
+          </button>
+        )}
       </div>
       {about.intro ? (
         <p className="m-0 max-w-[46ch] font-body text-[15px] font-medium leading-[1.4] text-text-secondary">

@@ -121,10 +121,11 @@ function LoginPage({
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-4 max-3xl:px-5 max-md:justify-start max-md:px-4 max-md:pt-8 max-md:pb-8">
           <div className="flex w-full max-w-[420px] flex-col items-center gap-7 max-md:gap-6">
             {/* Compact (no left panel): Tafac's logo and its BÊTA, one row
-                over the title. */}
+                over the title. No BÊTA in the iOS app (an App Store app
+                isn't a beta). */}
             <div className="hidden items-center justify-center gap-2.5 max-4xl:flex">
               <LogoBut1 className="h-10" />
-              <BetaTag />
+              {IS_IOS_APP ? null : <BetaTag />}
             </div>
 
             <div className="flex w-full flex-col items-center text-center">
