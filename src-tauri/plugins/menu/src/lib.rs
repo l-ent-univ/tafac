@@ -8,6 +8,10 @@
 // event on window, its detail { token, id } (id null: closed without a
 // pick). `close` takes back a menu the page no longer wants.
 //
+// And the system's alert (UIAlertController), for a question asked in the
+// app's words (`alert`): the button pressed comes back as a `tafac:alert`
+// event, its detail { token, id }.
+//
 // No command for the page to call: the app's route takes what the page
 // says (src-tauri/src/ios_chrome.rs).
 
@@ -27,6 +31,16 @@ impl<R: Runtime> Menu<R> {
     pub fn show(&self, menu: serde_json::Value) -> Result<bool, String> {
         self.0
             .run_mobile_plugin::<serde_json::Value>("show", menu)
+            .map(|answer| answer.get("shown").and_then(|shown| shown.as_bool()) == Some(true))
+            .map_err(|error| error.to_string())
+    }
+
+    // { token, title, message?, buttons: [{ id, label, style?: "cancel" |
+    //   "destructive", preferred? }] }
+    // Whether the system could show it (the page then asks in its own way).
+    pub fn alert(&self, alert: serde_json::Value) -> Result<bool, String> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("alert", alert)
             .map(|answer| answer.get("shown").and_then(|shown| shown.as_bool()) == Some(true))
             .map_err(|error| error.to_string())
     }

@@ -20,7 +20,7 @@ use std::sync::{Arc, OnceLock};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{bridge, ios_chrome, ios_downloads, ios_notifications, ios_quick_actions, ios_widget, jar, links, moodle, remote_settings, secret, signin};
+use crate::{bridge, ios_chrome, ios_downloads, ios_notifications, ios_quick_actions, ios_settings_link, ios_widget, jar, links, moodle, remote_settings, secret, signin};
 
 // The desktop app's own routes (desktop.rs): none of them here, but
 // Moodle's view's (moodle.rs).
@@ -115,9 +115,11 @@ pub fn run() {
                 // was opened for, whatever in the page asked.
                 if matches!(request.uri().path(), "/__ent_auth/logout" | "/__ent_auth/login") {
                     moodle::close(&app);
-                    // The home screen's widget forgets the classes too.
-                    ios_widget::forget(&app);
                 }
+                // The home screen's widget forgets the classes on the
+                // student's own sign-out only: not on an expiry, nor on a
+                // sign-in (the page gives the new session's classes).
+                ios_widget::before(&app, &request);
                 ios_notifications::before(&app, &request);
                 let response = if request.uri().path() == ios_notifications::PATH {
                     ios_notifications::handle(&app, &request).await
@@ -167,6 +169,7 @@ pub fn run() {
             let _ = APP.set(app.handle().clone());
             ios_downloads::clear();
             ios_quick_actions::start(app.handle());
+            ios_settings_link::start(app.handle());
             ios_notifications::start(app.handle(), &data_dir);
 
             let start_url: Url = bridge::app_url().parse()?;
@@ -216,5 +219,13 @@ pub fn run() {
     // The home screen's quick actions: tao's delegates are made (with the
     // event loop, above), UIKit hasn't started yet.
     ios_quick_actions::install();
-    app.run(|_, _| {});
+    app.run(|_, event| {
+        // A link to the app's scheme, the app running (tao hands it on from
+        // either delegate): the website's settings (ios_settings_link.rs).
+        if let tauri::RunEvent::Opened { urls } = event {
+            for url in urls {
+                ios_settings_link::opened(url.as_str());
+            }
+        }
+    });
 }

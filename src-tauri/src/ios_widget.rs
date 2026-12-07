@@ -10,8 +10,9 @@
 //
 // Times in milliseconds since 1970; `through` is the end of the window the
 // page asked the planning for (past it the widget knows nothing), the
-// accents "#rrggbb" (src/eventAccents.js). A sign-in or a sign-out seen by
-// the app (ios.rs) forgets them too, whatever the page says.
+// accents "#rrggbb" (src/eventAccents.js). The student's own sign-out
+// seen by the app (ios.rs, `before`) forgets them too, whatever the page
+// says.
 //
 // What is kept is checked and made small here (`snapshot`), then written by
 // the widget plugin (plugins/widget) into the App Group's folder the
@@ -173,10 +174,22 @@ pub fn handle(app: &tauri::AppHandle, request: &http::Request<Vec<u8>>) -> http:
     }
 }
 
-// Signing in or out: the classes were another session's.
+// Before a request of the page's goes on: the student's own sign-out
+// forgets the classes. An expired session doesn't (the app signs in again,
+// the same student's classes still hold), nor does a sign-in: the page
+// gives the new session's classes, or forgets another student's
+// (src/upcomingClasses.js). Forgetting there left the widget empty until
+// the page next asked the planning, cache past.
 #[cfg(target_os = "ios")]
-pub fn forget(app: &tauri::AppHandle) {
+pub fn before(app: &tauri::AppHandle, request: &http::Request<Vec<u8>>) {
     use tauri::Manager;
+    if request.method() != http::Method::POST || request.uri().path() != crate::signin::LOGOUT_PATH {
+        return;
+    }
+    let reason = request.headers().get(crate::signin::LOGOUT_REASON_HEADER).and_then(|value| value.to_str().ok());
+    if !crate::signin::logout_forgets(reason) {
+        return;
+    }
     if let Err(error) = app.state::<tauri_plugin_widget::Widget<tauri::Wry>>().clear() {
         eprintln!("[tafac] widget: {error}");
     }

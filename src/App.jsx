@@ -16,6 +16,8 @@ import { playOtpSound } from './otpSound'
 import OnboardingCompletionPage from './components/OnboardingCompletionPage'
 import PwaInstallPrompt from './components/PwaInstallPrompt'
 import IphoneAppTakeover from './components/IphoneAppTakeover'
+import IosSettingsImport from './components/IosSettingsImport'
+import { isSettingsLinkHeld } from './iosSettingsLink'
 import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
@@ -85,7 +87,7 @@ import MoodlePage from './components/MoodlePage'
 import { getHomeWidgets } from './dashboardWidgets'
 import { bindHistorySession, readHistoryNav, writeHistoryNav } from './appHistory'
 import { forgetShapes } from 'skullet'
-import { clearNextClassCache, planningResources } from './upcomingClasses'
+import { clearNextClassCache, giveWidgetCachedClasses, planningResources } from './upcomingClasses'
 import { clearMailReadCache } from './mailReadCache'
 import { clearMailSignatures } from './mailSignatureStore'
 import { clearMailSends, flushMailSends, takeBackMailSends } from './useMailSend'
@@ -150,10 +152,12 @@ function clearLegacySensitiveClientCaches() {
 
 // Signed out (a logout, a session the server no longer knows): what the
 // browser kept for the student's next visit goes too. Not on a failed
-// session check, which may only be the network.
-function clearSignedOutClientCaches() {
+// session check, which may only be the network. The iOS widget keeps its
+// classes unless the student signed out (`ownSignOut`): the app signs the
+// same student in again after an expiry.
+function clearSignedOutClientCaches({ ownSignOut = false } = {}) {
   clearLegacySensitiveClientCaches()
-  clearNextClassCache()
+  clearNextClassCache({ widget: ownSignOut })
 }
 
 // What the page keeps at the module's level for the signed-in student: the
@@ -2963,7 +2967,7 @@ function App() {
       const result = await logoutFromEnt()
       // Signed out on purpose: nothing of theirs waits for a next sign-in.
       dropKeptMail()
-      clearSignedOutClientCaches()
+      clearSignedOutClientCaches({ ownSignOut: true })
       // No reload follows: the mails read, the signatures, any send and the
       // history's mail entries must not carry over to whoever signs in
       // next in this tab.
@@ -3027,6 +3031,12 @@ function App() {
     setTpOnboardingState(createEmptyTpOnboardingState())
     setProfileReloadNonce((current) => current + 1)
     setDebugOpen(false)
+  }, [sessionState.authenticated, sessionState.user])
+
+  // The iOS app: the home screen's widget has the classes kept here as soon
+  // as the student is signed in, whether or not the planning is asked.
+  useEffect(() => {
+    if (isIosApp() && sessionState.authenticated && sessionState.user) giveWidgetCachedClasses(sessionState.user)
   }, [sessionState.authenticated, sessionState.user])
 
   // The signed-in student owns the mail page's history entries, read cache,
@@ -3446,6 +3456,9 @@ function App() {
       <ChangelogSheet />
       {/* The iPhone's home-screen web app: the App Store's app first. */}
       <IphoneAppTakeover />
+      {/* The iOS app: the website's settings, brought by its link; asked
+          once the first launch's story is over. */}
+      <IosSettingsImport held={isSettingsLinkHeld({ checked: hasCheckedInitialSession, step: iosOnboarding.step })} />
       <PwaUpdateManager
         forceOpen={forceUpdatePrompt}
         onForceOpenChange={setForceUpdatePrompt}

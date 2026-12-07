@@ -1,11 +1,19 @@
-// Brings settings over from the old l'ent address. Local storage is separate
-// for every address, so the old site links to `https://tafac.fr/#import=…`
-// with its settings in the fragment, which browsers never send to a server.
+// Brings settings over from another address of Tafac's, where local storage
+// is separate. Two ways, the same link: settings in the fragment
+// (`#import=…`), which browsers never send to a server.
 //
-// Anyone can write such a link, so it is only followed when the page was
-// reached from the old address (isOldAddress), only known settings keys are
-// taken, each only in the shape its reader expects (TRANSFER_RULES), and a
-// key already set here is kept.
+// - From the old l'ent address: it links to `https://tafac.fr/#import=…`,
+//   stored as the page loads (settingsTransferBoot.js). Anyone can write
+//   such a link, so it is only followed when the page was reached from the
+//   old address (isOldAddress).
+// - From the website to the iOS app: the iPhone's home-screen web app links
+//   to the app's own scheme (IOS_APP_TRANSFER_TARGET), which the app hands
+//   to its page (src/iosSettingsLink.js). Any page can open that link too,
+//   so nothing is stored before the student says so: the page asks first
+//   (IosSettingsImport), listing what would come over.
+//
+// Either way only known settings keys are taken, each only in the shape its
+// reader expects (TRANSFER_RULES), and a key already set here is kept.
 
 export const TRANSFER_PREFIX = '#import='
 const MAX_PAYLOAD_LENGTH = 100_000
@@ -112,6 +120,41 @@ const TRANSFER_RULES = {
 
 export const TRANSFERABLE_KEYS = Object.keys(TRANSFER_RULES)
 
+// What a transferred setting looks like to a student. Several keys share a
+// label (favourites and pins are both "Favoris"). The others (the weather
+// city, the planning's weekend, the logo) still move over, they just aren't
+// listed.
+const SETTING_LABELS = {
+  'l-ent:establishment': 'Établissement',
+  'l-ent:student-tp': 'Groupe',
+  'l-ent:ade-lookahead-days': 'Planning',
+  'l-ent:greeting-hidden': 'Widgets',
+  'l-ent:hidden-widgets': 'Widgets',
+  'l-ent:show-app-descriptions': 'Applications',
+  'l-ent:anonymous-analytics': 'Confidentialité',
+  'l-ent:favorites-order': 'Favoris',
+  'l-ent:local-pins': 'Favoris',
+  'l-ent:local-favorites': 'Favoris',
+  'l-ent:grade-colors': 'Couleurs',
+  'l-ent:class-colors': 'Couleurs',
+}
+
+// The labels of `keys`, each once, in their order.
+export function settingLabels(keys) {
+  return [...new Set(keys.map((key) => SETTING_LABELS[key]).filter(Boolean))]
+}
+
+// One line for `keys`: « Établissement, Favoris et Couleurs », « et
+// d'autres réglages » after them for keys without a label; only those:
+// « Quelques réglages ». Empty for none.
+export function settingsSummary(keys) {
+  const labels = settingLabels(keys)
+  const unlisted = keys.some((key) => !SETTING_LABELS[key])
+  if (labels.length === 0) return unlisted ? 'Quelques réglages' : ''
+  const items = unlisted ? [...labels, 'd’autres réglages'] : labels
+  return items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`
+}
+
 function toBase64Url(text) {
   const bytes = new TextEncoder().encode(text)
   let binary = ''
@@ -124,18 +167,87 @@ function fromBase64Url(encoded) {
   return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)))
 }
 
-// Link to `targetOrigin` carrying this browser's settings.
-export function buildSettingsTransferUrl(targetOrigin, storage = localStorage) {
+// The settings of `storage` a link would carry, by key.
+export function transferableSettings(storage = localStorage) {
   const settings = {}
   for (const key of TRANSFERABLE_KEYS) {
-    const value = storage.getItem(key)
-    if (typeof value === 'string' && value.length <= MAX_VALUE_LENGTH) settings[key] = value
+    try {
+      const value = storage.getItem(key)
+      if (typeof value === 'string' && value.length <= MAX_VALUE_LENGTH) settings[key] = value
+    } catch {
+      // Storage unavailable
+    }
   }
+  return settings
+}
+
+// Link to `targetOrigin` carrying this browser's settings.
+export function buildSettingsTransferUrl(targetOrigin, storage = localStorage) {
+  const settings = transferableSettings(storage)
   return `${targetOrigin.replace(/\/$/, '')}/${TRANSFER_PREFIX}${toBase64Url(JSON.stringify(settings))}`
 }
 
-// Stores the settings carried by an `#import=` link, then removes it from the
-// address bar. Called by settingsTransferBoot.js before the app loads.
+// The iOS app, opened by its own scheme (src-tauri/gen/apple/project.yml,
+// CFBundleURLTypes). Not `tafac:`, the scheme its page is served on: a link
+// to it would be the page's own address, and the bundle id's form is the
+// app's alone.
+export const IOS_APP_SCHEME = 'fr.tafac.ios'
+export const IOS_APP_TRANSFER_TARGET = `${IOS_APP_SCHEME}://import`
+
+// What a link's fragment carries (`encoded`, after TRANSFER_PREFIX): the
+// settings it may bring, by key, each checked against its rule. Null for a
+// link that isn't one.
+export function readTransferredSettings(encoded) {
+  if (typeof encoded !== 'string' || !encoded || encoded.length > MAX_PAYLOAD_LENGTH) return null
+  let carried
+  try {
+    carried = JSON.parse(fromBase64Url(encoded))
+  } catch {
+    return null
+  }
+  if (!isPlainObject(carried)) return null
+
+  const settings = {}
+  for (const [key, isValid] of Object.entries(TRANSFER_RULES)) {
+    const value = carried[key]
+    if (typeof value !== 'string' || !value || value.length > MAX_VALUE_LENGTH || !isValid(value)) continue
+    settings[key] = value
+  }
+  return settings
+}
+
+// The keys of `settings` that would be stored here: those not set yet.
+export function missingSettingKeys(settings, storage = localStorage) {
+  return Object.keys(settings).filter((key) => {
+    try {
+      return storage.getItem(key) === null
+    } catch {
+      return false
+    }
+  })
+}
+
+// Stores `settings` (from readTransferredSettings) where nothing is set yet.
+// Returns the keys stored.
+export function storeTransferredSettings(settings, storage = localStorage) {
+  const stored = []
+  for (const key of TRANSFERABLE_KEYS) {
+    const value = settings?.[key]
+    if (typeof value !== 'string') continue
+    try {
+      if (storage.getItem(key) !== null) continue
+      storage.setItem(key, value)
+      stored.push(key)
+    } catch {
+      // Storage unavailable
+    }
+  }
+  return stored
+}
+
+// Stores the settings carried by an `#import=` link from the old address,
+// then removes it from the address bar. Called by settingsTransferBoot.js
+// before the app loads.
 // Returns how many settings were stored.
 export function importTransferredSettings({
   location = window.location,
@@ -156,27 +268,7 @@ export function importTransferredSettings({
 
   // The fragment is gone from the address bar either way; a link from
   // anywhere else brings nothing.
-  if (!trusted || !encoded || encoded.length > MAX_PAYLOAD_LENGTH) return 0
-
-  let settings
-  try {
-    settings = JSON.parse(fromBase64Url(encoded))
-  } catch {
-    return 0
-  }
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return 0
-
-  let imported = 0
-  for (const [key, isValid] of Object.entries(TRANSFER_RULES)) {
-    const value = settings[key]
-    if (typeof value !== 'string' || !value || value.length > MAX_VALUE_LENGTH || !isValid(value)) continue
-    try {
-      if (storage.getItem(key) !== null) continue
-      storage.setItem(key, value)
-      imported += 1
-    } catch {
-      // Storage unavailable
-    }
-  }
-  return imported
+  if (!trusted) return 0
+  const settings = readTransferredSettings(encoded)
+  return settings ? storeTransferredSettings(settings, storage).length : 0
 }

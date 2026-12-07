@@ -247,6 +247,61 @@ its tab (`src-tauri/src/ios_quick_actions.rs`, `quick_actions.rs`).
   action that opened the app on the scene lifecycle comes and nowhere else:
   it reads it, then calls tao's.
 
+## Settings from the website
+
+A student who used Tafac as the iPhone's home-screen web app (tafac.fr)
+can bring its settings into the app, whose web view keeps its own local
+storage. The web app's « Tafac a son app iPhone » screen
+(`src/components/IphoneAppTakeover.jsx`) has, under the download, « J’ai
+l’app : transférer mes réglages », when it has settings to carry.
+
+- **A link to the app's own scheme**, `fr.tafac.ios://import/#import=…`,
+  the settings in the fragment, as the old l'ent address did for tafac.fr
+  (`src/settingsTransfer.js`): the same keys, each in the shape its reader
+  takes, no session, no custom background or profile photo (whole images).
+  The scheme is declared in `project.yml`'s `info` (`CFBundleURLTypes`).
+  Not a tafac.fr link: iOS never opens an app for a link of the domain the
+  page tapping it is on, and the home-screen web app is tafac.fr. Not
+  `tafac:` either: the page is served on it inside the app (`links.rs` keeps
+  any `tafac:` address in the window), and a word that short could be
+  another app's; the bundle id's form is Tafac's alone.
+- **How the app gets it** (`src-tauri/src/ios_settings_link.rs`,
+  `settings_link.rs`): the app running, from tao's delegates, which hand
+  it on as Tauri's `RunEvent::Opened` (`ios.rs`); the link opening the app,
+  on the scene lifecycle, only in the options of the scene's
+  `scene:willConnectToSession:options:` (its `URLContexts`), which tao
+  reads nothing of: the method `ios_quick_actions.rs` wraps already reads
+  them too. Only that link, base64url after `#import=`, at most the page's
+  cap, is kept; anything else of the scheme is left alone.
+- **The page takes it once** (`src/iosSettingsLink.js`): the app tells it
+  by a `tafac:settings-link` event (what shows over the page, the browser
+  sheet, the share sheet, goes first), and the page asks
+  `POST /__ios/settingslink`: 200 `{ settings }` or 204. It asks as it
+  starts too: a link that opened the app came before the page could hear
+  of it.
+- **The student says yes first** (`src/components/IosSettingsImport.jsx`):
+  any page can open such a link, so where the old address was checked by
+  the referrer, the app asks « Importer vos réglages du site ? » in the
+  system's alert (« Menus », the alert), with what would come over
+  (« Établissement, Favoris et Couleurs »): only the settings the app
+  doesn't have yet, since one set in the app is kept. « Importer » (the
+  preferred button) stores them and the page loads again with them; then
+  the student signs in, as usual. Nothing left to bring: « Rien à
+  importer », one « OK ». Where the system's alert can't show, the page's
+  own dialog asks the same.
+- **Never over the first launch's story**: the question waits for the
+  first session check and, on a first launch, for the story's end (or
+  « Passer »), which stores that it is over (`isSettingsLinkHeld`,
+  `src/iosSettingsLink.js`). The page loading again after « Importer »
+  goes on to the university's step, never through the story again.
+- **Moodle's view** leaves the screen under the question, by the page's
+  own rule (`isSlotCovered`, `src/desktopMoodle.js`: the body's
+  `native-alert-open` while the alert is up, as under the page's dialogs),
+  and comes back after « Annuler »; « Importer » reloads the page, which
+  hides it anyway.
+- Safari asks before opening the app (« Ouvrir dans « Tafac » ? »). The app
+  not installed, the link opens nothing: the action says « J’ai l’app ».
+
 ## The page's top
 
 As in every app of the system's (`src/pageTop.js`, `src/iosPageTop.js`,
@@ -304,6 +359,15 @@ second small plugin (`src-tauri/plugins/menu`).
 - **Where it can't be the system's, it is the page's own**, as on the web:
   before iOS 17.4 (the app's route answers 501, once), and a list the
   system couldn't draw (each label in its own font).
+
+**The alert** is the same plugin's (`alert`, `POST /__ios/alert`,
+`src/iosAlert.js`): a `UIAlertController` with a title, a line and its
+buttons (one in the cancel style at most, the preferred one in bold),
+presented over whatever is over the page. The button pressed comes back
+as a `tafac:alert` event, `{ token, id }`; a second alert replaces the
+first, which answers `null`. 501 where it can't show: the page asks in its
+own dialog. Used for the website's settings (« Settings from the
+website »).
 
 ## Glass
 
@@ -971,6 +1035,12 @@ What is left:
 - **Sending an attachment** from the composer: fixed by sending its bytes
   (« Links », Sending a file), checked in WebKit on a Mac with a page of
   its own, not yet in the app with a real mailbox.
+- **Settings from the website** (« Settings from the website »): the
+  takeover's link, the wait for the story, the question and the import
+  checked in a browser with the app's address and its routes answered by
+  hand; the alert's Swift compiled on its own (`swift build` of the menu
+  plugin for the iOS SDKs), never shown; the scheme opening the app,
+  closed and running, not yet on an iPhone.
 - **The tab bar over the sign-in form**, sometimes: the bar now goes as
   the page loads again (« The tab bar »). Not reproduced: if it shows
   again, it is another way to the form than a page replaced.

@@ -67,6 +67,14 @@ targets:
         # registers.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [fr.tafac.ios.check]
+        # The app's own scheme: the iPhone's home-screen web app opens the
+        # app with its settings (fr.tafac.ios://import/#import=…,
+        # src-tauri/src/ios_settings_link.rs). Not « tafac », the scheme
+        # the page is served on inside the app.
+        CFBundleURLTypes:
+          - CFBundleURLName: fr.tafac.ios
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [fr.tafac.ios]
         # What the system asks before giving the app the camera, the
         # microphone or Photos. The file pickers (profile photo, « Mes
         # images », a mail's attachments, an absence's proof) offer to take a

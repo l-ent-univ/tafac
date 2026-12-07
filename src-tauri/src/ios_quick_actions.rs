@@ -24,8 +24,9 @@
 //   lifecycle, open on the scene's;
 // - the one method wrapped: the scene's scene:willConnectToSession:options:,
 //   where the scene lifecycle hands the action that opened the app (its
-//   options' shortcutItem) and nowhere else. It reads it, then calls tao's
-//   own, unchanged.
+//   options' shortcutItem) and nowhere else. It reads it, and the link that
+//   opened the app, which comes there the same way (its URLContexts,
+//   ios_settings_link.rs), then calls tao's own, unchanged.
 // A Tauri plugin can't do this: Tauri's iOS plugins hear of the web view,
 // never of the app's or the scene's delegate.
 
@@ -66,7 +67,7 @@ struct BoolBlock {
     invoke: unsafe extern "C" fn(*mut BoolBlock, Bool),
 }
 
-unsafe fn text(object: *mut AnyObject) -> Option<String> {
+pub(crate) unsafe fn text(object: *mut AnyObject) -> Option<String> {
     if object.is_null() {
         return None;
     }
@@ -122,6 +123,7 @@ unsafe extern "C-unwind" fn will_connect(
     options: *mut AnyObject,
 ) {
     if !options.is_null() {
+        crate::ios_settings_link::connecting(options);
         let item: *mut AnyObject = msg_send![options, shortcutItem];
         if let Some(tab) = tab_of(item) {
             #[cfg(debug_assertions)]
@@ -226,7 +228,9 @@ fn picked(tab: &str, open: bool) {
     }
 }
 
-fn close_what_is_over() {
+// Also before the page asks about settings a link brought
+// (ios_settings_link.rs).
+pub(crate) fn close_what_is_over() {
     let Some(window) = APP.get().and_then(|app| app.get_webview_window("main")) else { return };
     let _ = window.with_webview(|webview| unsafe {
         let controller: *mut AnyObject = webview.view_controller().cast();

@@ -25,10 +25,12 @@ function text(value) {
 // `events` as the next-class cache keeps them (classOfCourse, or the
 // sidebar card's decorated ones), `assigned` the courses' colours handed
 // out so far (usePlanningWeeks' readAssigned), `lookaheadDays` the window
-// asked from `now`'s day. → { payload, assigned }: `assigned` with the
-// courses first seen here, to keep (a course keeps its colour).
-export function buildWidgetPayload(events, { assigned = {}, lookaheadDays, now = new Date() } = {}) {
+// asked from `loadedAt`'s day (when the events came, `now` unless they come
+// from the cache). → { payload, assigned }: `assigned` with the courses
+// first seen here, to keep (a course keeps its colour).
+export function buildWidgetPayload(events, { assigned = {}, lookaheadDays, now = new Date(), loadedAt = now } = {}) {
   const nowMs = now.getTime()
+  const loadedMs = Math.min(new Date(loadedAt).getTime() || nowMs, nowMs)
   const seen = new Set()
   const classes = []
   for (const event of Array.isArray(events) ? events : []) {
@@ -53,8 +55,8 @@ export function buildWidgetPayload(events, { assigned = {}, lookaheadDays, now =
     return { ...item, accent: accentColor(given.index), accentDark: accentColor(given.index, true) }
   })
   const days = Math.max(1, Number(lookaheadDays) || 1)
-  const windowEnd = parseDayKey(addDays(toDayKey(now), days)).getTime()
+  const windowEnd = parseDayKey(addDays(toDayKey(new Date(loadedMs)), days)).getTime()
   // Classes left out: the widget knows up to the first of them.
   const through = classes.length > shown.length ? Math.min(windowEnd, classes[shown.length].start) : windowEnd
-  return { payload: { classes: shown, through, loadedAt: nowMs }, assigned: next }
+  return { payload: { classes: shown, through, loadedAt: loadedMs }, assigned: next }
 }

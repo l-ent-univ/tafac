@@ -5,6 +5,7 @@ import { APP_STORE_URL, isIphoneHomeScreenApp } from '../appStore'
 import { IPHONE_FEATURES } from '../iphoneFeatures'
 import { r } from '../register.js'
 import { APP_NAME } from '../seo'
+import { buildSettingsTransferUrl, IOS_APP_TRANSFER_TARGET, transferableSettings } from '../settingsTransfer'
 import AppleLogo from './AppleLogo'
 import { AppFeatures } from './MacAppPanel'
 import SmoothSurface from './SmoothSurface'
@@ -14,6 +15,11 @@ import SmoothSurface from './SmoothSurface'
 // at the top right lets the student go on with the web app, for good on
 // this device (DISMISSED_KEY). Safari's tab, the other phones and the apps
 // never show it.
+//
+// Under the download, quieter, for a student who has the app already: a
+// link to the app's own scheme carrying this web app's settings (its local
+// storage is its own, the app can't read it). The app asks before taking
+// them (IosSettingsImport). Only when there are settings to carry.
 
 const DISMISSED_KEY = 'l-ent:iphone-app-takeover-dismissed'
 
@@ -28,6 +34,10 @@ function isDismissed() {
 export default function IphoneAppTakeover() {
   const [shown, setShown] = useState(() => isIphoneHomeScreenApp() && !isDismissed())
   const [leaving, setLeaving] = useState(false)
+  // Built once, as the screen opens: nothing changes the settings under it.
+  const [transferUrl] = useState(() => (
+    shown && Object.keys(transferableSettings()).length > 0 ? buildSettingsTransferUrl(IOS_APP_TRANSFER_TARGET) : null
+  ))
   // Seen, said once the statistics are known to be on (the session's first
   // answer): sent before, it would be dropped.
   const analyticsAvailable = useAnalyticsAvailable()
@@ -100,6 +110,15 @@ export default function IphoneAppTakeover() {
           <AppleLogo className="-mt-[3px] size-[20px]" />
           Télécharger sur l’App Store
         </a>
+        {transferUrl ? (
+          <a
+            href={transferUrl}
+            onClick={() => trackAppPromo('takeover', 'transfer', 'iphone')}
+            className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-6 font-body text-[15px] font-medium leading-[1.2] text-text-secondary no-underline"
+          >
+            J’ai l’app : transférer mes réglages
+          </a>
+        ) : null}
       </div>
     </div>
   )
