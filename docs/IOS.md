@@ -247,6 +247,48 @@ its tab (`src-tauri/src/ios_quick_actions.rs`, `quick_actions.rs`).
   action that opened the app on the scene lifecycle comes and nowhere else:
   it reads it, then calls tao's.
 
+## Settings from the website
+
+A student who used Tafac as the iPhone's home-screen web app (tafac.fr)
+can bring its settings into the app, whose web view keeps its own local
+storage. The web app's « Tafac a son app iPhone » screen
+(`src/components/IphoneAppTakeover.jsx`) has, under the download, « J’ai
+l’app : transférer mes réglages », when it has settings to carry.
+
+- **A link to the app's own scheme**, `fr.tafac.ios://import/#import=…`,
+  the settings in the fragment, as the old l'ent address did for tafac.fr
+  (`src/settingsTransfer.js`): the same keys, each in the shape its reader
+  takes, no session, no custom background or profile photo (whole images).
+  The scheme is declared in `project.yml`'s `info` (`CFBundleURLTypes`).
+  Not a tafac.fr link: iOS never opens an app for a link of the domain the
+  page tapping it is on, and the home-screen web app is tafac.fr. Not
+  `tafac:` either: the page is served on it inside the app (`links.rs` keeps
+  any `tafac:` address in the window), and a word that short could be
+  another app's; the bundle id's form is Tafac's alone.
+- **How the app gets it** (`src-tauri/src/ios_settings_link.rs`,
+  `settings_link.rs`): the app running, from tao's delegates, which hand
+  it on as Tauri's `RunEvent::Opened` (`ios.rs`); the link opening the app,
+  on the scene lifecycle, only in the options of the scene's
+  `scene:willConnectToSession:options:` (its `URLContexts`), which tao
+  reads nothing of: the method `ios_quick_actions.rs` wraps already reads
+  them too. Only that link, base64url after `#import=`, at most the page's
+  cap, is kept; anything else of the scheme is left alone.
+- **The page takes it once** (`src/iosSettingsLink.js`): the app tells it
+  by a `tafac:settings-link` event (what shows over the page, the browser
+  sheet, the share sheet, goes first), and the page asks
+  `POST /__ios/settingslink`: 200 `{ settings }` or 204. It asks as it
+  starts too: a link that opened the app came before the page could hear
+  of it.
+- **The student says yes first** (`src/components/IosSettingsImport.jsx`):
+  any page can open such a link, so where the old address was checked by
+  the referrer, the app asks « Importer vos réglages du site ? », with what
+  would come over (« Établissement, Favoris et Couleurs »): only the
+  settings the app doesn't have yet, since one set in the app is kept.
+  « Importer » stores them and the page loads again with them; then the
+  student signs in, as usual. Nothing left to bring: « Rien à importer ».
+- Safari asks before opening the app (« Ouvrir dans « Tafac » ? »). The app
+  not installed, the link opens nothing: the action says « J’ai l’app ».
+
 ## The page's top
 
 As in every app of the system's (`src/pageTop.js`, `src/iosPageTop.js`,
@@ -971,6 +1013,10 @@ What is left:
 - **Sending an attachment** from the composer: fixed by sending its bytes
   (« Links », Sending a file), checked in WebKit on a Mac with a page of
   its own, not yet in the app with a real mailbox.
+- **Settings from the website** (« Settings from the website »): the
+  takeover's link, the question and the import checked in a browser with
+  the app's address and its route answered by hand; the scheme opening the
+  app, closed and running, not yet on an iPhone.
 - **The tab bar over the sign-in form**, sometimes: the bar now goes as
   the page loads again (« The tab bar »). Not reproduced: if it shows
   again, it is another way to the form than a page replaced.
