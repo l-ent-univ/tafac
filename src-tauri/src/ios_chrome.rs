@@ -50,6 +50,15 @@
 // and what is picked comes back as a `tafac:menu` event, { token, id }
 // (src/iosMenu.js).
 //
+// A question in the app's words is the system's alert (the same plugin):
+//
+//   POST /__ios/alert  { token, title, message?, buttons: [{ id, label,
+//                      style?, preferred? }] }: 204, or 501 where the
+//                      system can't (the page asks in its own way)
+//
+// and the button pressed comes back as a `tafac:alert` event, { token, id }
+// (src/iosAlert.js).
+//
 // The controls of the page's own chrome (the pills and round buttons of a
 // header, of a bar) are of the system's glass (plugins/glass), where there
 // is one (iOS 26, a phone):
@@ -98,6 +107,7 @@ pub const PREFIX: &str = "/__ios/";
 const CHROME_PATH: &str = "/__ios/chrome";
 const TAB_BAR_PATH: &str = "/__ios/tabbar";
 const MENU_PATH: &str = "/__ios/menu";
+const ALERT_PATH: &str = "/__ios/alert";
 const GLASS_PATH: &str = "/__ios/glass";
 const REFRESH_PATH: &str = "/__ios/refresh";
 const QUICK_ACTIONS_PATH: &str = "/__ios/quickactions";
@@ -159,6 +169,7 @@ pub fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Respon
         CHROME_PATH => chrome(app, request),
         TAB_BAR_PATH => tab_bar(app, request),
         MENU_PATH => menu(app, request),
+        ALERT_PATH => alert(app, request),
         GLASS_PATH => glass(app, request),
         REFRESH_PATH => refresh(app, request),
         QUICK_ACTIONS_PATH => status(crate::ios_quick_actions::route(app, request.body())),
@@ -263,6 +274,18 @@ fn menu(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec
         Ok(false) => status(501),
         Err(error) => {
             eprintln!("[tafac] menu: {error}");
+            status(400)
+        }
+    }
+}
+
+fn alert(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    let Ok(body) = serde_json::from_slice::<serde_json::Value>(request.body()) else { return status(400) };
+    match app.state::<tauri_plugin_menu::Menu<tauri::Wry>>().alert(body) {
+        Ok(true) => status(204),
+        Ok(false) => status(501),
+        Err(error) => {
+            eprintln!("[tafac] alert: {error}");
             status(400)
         }
     }

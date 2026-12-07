@@ -3,6 +3,8 @@
 // and lies over the page's slot (src/components/MoodlePage.jsx): the page
 // tells it where the slot is, when to show and when to hide.
 
+import { NATIVE_ALERT_CLASS } from './iosAlert.js'
+
 const HEADERS = { 'X-Tafac-Desktop': '1', 'Content-Type': 'application/json' }
 
 const PHASES = new Set(['none', 'opening', 'ready', 'signin', 'expired', 'failed', 'elsewhere', 'gone'])
@@ -79,6 +81,8 @@ function isRendered(element) {
 export function isSlotCovered(slot, doc = document) {
   const rect = slot.getBoundingClientRect()
   if (rect.width < 1 || rect.height < 1) return true
+  // The system's alert over the app (src/iosAlert.js).
+  if (doc.body?.classList?.contains(NATIVE_ALERT_CLASS)) return true
   if ([...doc.querySelectorAll(DIALOGS)].some((element) => !slot.contains(element) && isRendered(element))) return true
   if ([...doc.querySelectorAll(POPUPS)].some((element) => !slot.contains(element) && isRendered(element) && rectsOverlap(element.getBoundingClientRect(), rect))) return true
   // Anything else: what takes a press at a point of the slot is on top there.

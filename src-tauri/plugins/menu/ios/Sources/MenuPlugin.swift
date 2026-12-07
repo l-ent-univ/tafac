@@ -9,6 +9,11 @@
 // through the app: src-tauri/src/ios_chrome.rs) and hears what is picked: a
 // `tafac:menu` event on window, detail { token, id }, id null when the menu
 // closed without a pick.
+//
+// The system's alert too (UIAlertController), for a question the app asks
+// in its own words (`alert`): a title, a line, its buttons. The button
+// pressed comes back the same way, as a `tafac:alert` event, detail
+// { token, id }, id null when another alert took its place.
 
 import SwiftRs
 import Tauri
@@ -50,6 +55,23 @@ struct CloseArgs: Decodable {
   let token: String
 }
 
+struct AlertButton: Decodable {
+  let id: String
+  let label: String
+  // "cancel" (one at most: UIKit refuses a second), "destructive", or none.
+  let style: String?
+  // The one Return presses, in bold.
+  let preferred: Bool?
+}
+
+struct AlertArgs: Decodable {
+  // The page's name for this alert, given back with the answer.
+  let token: String
+  let title: String
+  let message: String?
+  let buttons: [AlertButton]
+}
+
 // The button the menu opens from. It says when its menu has gone. A finger
 // never finds it (it lies over the page's own button): the app opens its
 // menu. It stays a working control all along: UIKit sends the item picked
@@ -80,6 +102,9 @@ class MenuPlugin: Plugin {
   private var anchor: MenuAnchor?
   // The menu shown, until the page has its answer.
   private var token: String?
+  // The alert shown, until the page has its answer.
+  private var alertToken: String?
+  private weak var alertShown: UIAlertController?
 
   override func load(webview: WKWebView) {
     self.webview = webview
@@ -103,6 +128,59 @@ class MenuPlugin: Plugin {
       }
     }
     invoke.resolve()
+  }
+
+  @objc public func alert(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(AlertArgs.self)
+    DispatchQueue.main.async {
+      invoke.resolve(["shown": self.presentAlert(args)])
+    }
+  }
+
+  private func presentAlert(_ args: AlertArgs) -> Bool {
+    guard !args.buttons.isEmpty, webview?.window?.rootViewController != nil else { return false }
+    // One at a time: the one before goes, unanswered.
+    if let shown = alertShown, shown.presentingViewController != nil {
+      if let before = alertToken {
+        answer("tafac:alert", before, nil)
+      }
+      alertToken = nil
+      shown.dismiss(animated: false) { [weak self] in
+        _ = self?.showAlert(args)
+      }
+      return true
+    }
+    return showAlert(args)
+  }
+
+  private func showAlert(_ args: AlertArgs) -> Bool {
+    // Over whatever is over the page.
+    guard var top = webview?.window?.rootViewController else { return false }
+    while let above = top.presentedViewController, !above.isBeingDismissed {
+      top = above
+    }
+    let alert = UIAlertController(title: args.title, message: args.message, preferredStyle: .alert)
+    var hasCancel = false
+    for button in args.buttons {
+      var style: UIAlertAction.Style = .default
+      if button.style == "destructive" {
+        style = .destructive
+      } else if button.style == "cancel" && !hasCancel {
+        style = .cancel
+        hasCancel = true
+      }
+      let action = UIAlertAction(title: button.label, style: style) { [weak self] _ in
+        self?.answer("tafac:alert", args.token, button.id)
+      }
+      alert.addAction(action)
+      if button.preferred == true {
+        alert.preferredAction = action
+      }
+    }
+    alertToken = args.token
+    alertShown = alert
+    top.present(alert, animated: true)
+    return true
   }
 
   private func present(_ args: ShowArgs) -> Bool {
@@ -181,15 +259,24 @@ class MenuPlugin: Plugin {
     return image.withRenderingMode(item.template == false ? .alwaysOriginal : .alwaysTemplate)
   }
 
-  // Once per menu: the pick, or nothing.
+  // Once per menu or alert: the pick, or nothing.
   private func answer(_ answered: String, _ id: String?) {
-    guard token == answered else { return }
-    token = nil
+    answer("tafac:menu", answered, id)
+  }
+
+  private func answer(_ event: String, _ answered: String, _ id: String?) {
+    if event == "tafac:alert" {
+      guard alertToken == answered else { return }
+      alertToken = nil
+    } else {
+      guard token == answered else { return }
+      token = nil
+    }
     guard let data = try? JSONEncoder().encode(["token": answered, "id": id]),
       let detail = String(data: data, encoding: .utf8)
     else { return }
     webview?.evaluateJavaScript(
-      "window.dispatchEvent(new CustomEvent('tafac:menu', { detail: \(detail) }))", completionHandler: nil)
+      "window.dispatchEvent(new CustomEvent('\(event)', { detail: \(detail) }))", completionHandler: nil)
   }
 }
 
