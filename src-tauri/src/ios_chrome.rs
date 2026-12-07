@@ -80,6 +80,10 @@
 //                    501 where no scroll view of the page's is that part
 //                    (the page scrolls it itself)
 //
+// The settings a link from the website brought (ios_settings_link.rs), once:
+//
+//   POST /__ios/settingslink: 200 { settings }, or 204 for none
+//
 // Like the desktop's routes (desktop.rs), all ask for a header no link,
 // image or form can send.
 
@@ -99,6 +103,7 @@ const REFRESH_PATH: &str = "/__ios/refresh";
 const QUICK_ACTIONS_PATH: &str = "/__ios/quickactions";
 const TOP_PATH: &str = "/__ios/top";
 const SWIPE_BACK_PATH: &str = "/__ios/swipeback";
+const SETTINGS_LINK_PATH: &str = "/__ios/settingslink";
 const REQUIRED_HEADER: &str = "x-tafac-ios";
 
 // --color-bg in both themes (src/tokens.css, index.html's theme-color),
@@ -159,6 +164,7 @@ pub fn handle(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Respon
         QUICK_ACTIONS_PATH => status(crate::ios_quick_actions::route(app, request.body())),
         TOP_PATH => top(app, request),
         SWIPE_BACK_PATH => swipe_back(app, request),
+        SETTINGS_LINK_PATH => crate::ios_settings_link::route(),
         _ => status(404),
     }
 }

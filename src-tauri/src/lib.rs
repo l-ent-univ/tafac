@@ -60,6 +60,13 @@ mod ios_windows;
 mod ios_quick_actions;
 #[cfg(any(target_os = "ios", test))]
 mod quick_actions;
+// The website's settings, brought by a link to the app's scheme
+// (ios_settings_link.rs the system's side; settings_link.rs, tested on any
+// system, which link and what it carries).
+#[cfg(target_os = "ios")]
+mod ios_settings_link;
+#[cfg(any(target_os = "ios", test))]
+mod settings_link;
 // The home screen's widget (« Prochains cours »): what it is given.
 #[cfg(any(target_os = "ios", test))]
 mod ios_widget;

@@ -89,6 +89,7 @@
 		6BE42ED4155F809AD1F5989C /* app.rs */ = {isa = PBXFileReference; path = app.rs; sourceTree = "<group>"; };
 		6CDFCC5B434924B392463EB1 /* head_start.rs */ = {isa = PBXFileReference; path = head_start.rs; sourceTree = "<group>"; };
 		708C957F345AA8B369E2A5E5 /* moodle.rs */ = {isa = PBXFileReference; path = moodle.rs; sourceTree = "<group>"; };
+		70CAB3BCB56267011E01485E /* settings_link.rs */ = {isa = PBXFileReference; path = settings_link.rs; sourceTree = "<group>"; };
 		70E7541A7D03B617A1BF493F /* CollabSans-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "CollabSans-OFL.txt"; sourceTree = "<group>"; };
 		76D9FA59DB9C0A437B72AC83 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		78D2E46B142D1AE163FB026D /* moodle_native.rs */ = {isa = PBXFileReference; path = moodle_native.rs; sourceTree = "<group>"; };
@@ -96,6 +97,7 @@
 		8B37DF684862EA0CF5DD71F8 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		916A7D50131D6F10A4EAF072 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		91EC9B99E3419165B26CA266 /* links.rs */ = {isa = PBXFileReference; path = links.rs; sourceTree = "<group>"; };
+		926073338741310F4F6BDEDB /* ios_settings_link.rs */ = {isa = PBXFileReference; path = ios_settings_link.rs; sourceTree = "<group>"; };
 		95D9B3F1E336851D03F1D49D /* CollabSans-Medium.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "CollabSans-Medium.otf"; sourceTree = "<group>"; };
 		976F66505EB769740876DC23 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		9933E35B87AB59FC1047A4CE /* ios_chrome.rs */ = {isa = PBXFileReference; path = ios_chrome.rs; sourceTree = "<group>"; };
@@ -242,6 +244,7 @@
 				D72C2740532B97ACD486A9FD /* ios_downloads.rs */,
 				EEE1209FD30FED80F28675F6 /* ios_notifications.rs */,
 				AE238317E84F384FC7CF2B52 /* ios_quick_actions.rs */,
+				926073338741310F4F6BDEDB /* ios_settings_link.rs */,
 				AD455F5958EE5428D3C45C3E /* ios_widget.rs */,
 				A5E1513C0D7004919B965AD5 /* ios_windows.rs */,
 				FC462FE777777C8AC2E17CB4 /* ios.rs */,
@@ -263,6 +266,7 @@
 				A1C1BDED955D0C140988B159 /* quick_actions.rs */,
 				CF2EBDC95A82F99DDC1B0CAC /* remote_settings.rs */,
 				D37D72EF1075CE66754B321F /* secret.rs */,
+				70CAB3BCB56267011E01485E /* settings_link.rs */,
 				C15C1209195246E37F40A8F6 /* signin.rs */,
 				4D3DE93F88295E568ECA82C7 /* updater.rs */,
 				EA1AADE522532B58D8949C1B /* window.rs */,
@@ -298,14 +302,14 @@
 			path = "tafac-desktop";
 			sourceTree = "<group>";
 		};
-		"TEMP_9E08DC91-47F3-4EEC-A237-973EBCE858C0" /* x86_64 */ = {
+		"TEMP_2ADF03B5-A532-492E-83DA-736138DFF7E1" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
 			sourceTree = "<group>";
 		};
-		"TEMP_A7E45C23-E09F-444D-AF5D-C2A6CD73842F" /* arm64 */ = {
+		"TEMP_DB1E29E9-4500-43EA-B80C-D480F2965967" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
