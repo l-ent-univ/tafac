@@ -1846,6 +1846,20 @@
   --lent-button-rim-bottom: 0.05;
 }
 
+/* Black, for the App Store's download (the landing's hero on a phone),
+   in both themes: on the dark theme's near-black, a grey edge outlines it,
+   as Apple's own black badge. */
+.lent-button.lent-button--black {
+  --lent-button-fill: #000000;
+  --lent-button-fill-hover: #262626;
+  --lent-button-ink: #ffffff;
+  --lent-button-edge: #000000;
+}
+
+:where([data-theme="dark"]) .lent-button.lent-button--black {
+  --lent-button-edge: #5c5c5c;
+}
+
 .lent-button:disabled:not([aria-busy="true"]) {
   --lent-button-near: 0 0 0 0 transparent;
   --lent-button-far: 0 0 0 0 transparent;

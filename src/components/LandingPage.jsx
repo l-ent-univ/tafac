@@ -156,7 +156,7 @@ function LandingPage({ onLogin }) {
               <div className="mt-6 flex flex-col items-center md:hidden">
                 <a
                   href={APP_STORE_URL}
-                  className="lent-button relative inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full px-9 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap no-underline"
+                  className="lent-button lent-button--black relative inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full px-9 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap no-underline"
                 >
                   <SmoothSurface />
                   <AppleLogo className="-mt-[3px] size-[22px] shrink-0 overflow-visible" />
