@@ -4,7 +4,9 @@ import { Icon } from '@iconify/react'
 import universityConfig from '@university'
 import { copy, copyText } from '../landingCopy'
 import { scrollToSection } from '../landingMotion'
+import { APP_STORE_URL } from '../appStore'
 import { PRIVACY_POLICY_PATH } from '../privacyPolicy'
+import AppleLogo from './AppleLogo'
 import LogoBut1 from './LogoBut1'
 import PapillonBadge from './PapillonBadge'
 import SmoothSurface from './SmoothSurface'
@@ -178,11 +180,20 @@ function LandingHeader({ onLogin, page = 'landing' }) {
               <button
                 type="button"
                 onClick={onLogin}
-                className="lent-button min-h-10 whitespace-nowrap rounded-full px-5 text-[15px] font-medium cursor-pointer max-md:px-4"
+                className="not-iphone lent-button min-h-10 whitespace-nowrap rounded-full px-5 text-[15px] font-medium cursor-pointer max-md:px-4"
               >
                 <SmoothSurface />
                 {copyText(copy.header.login)}
               </button>
+              {/* On an iPhone, the App Store's app instead (src/appStore.js). */}
+              <a
+                href={APP_STORE_URL}
+                className="iphone-only lent-button lent-button--black inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[15px] font-medium no-underline"
+              >
+                <SmoothSurface />
+                <AppleLogo className="-mt-[2px] size-[17px]" />
+                {copyText(copy.header.download)}
+              </a>
               <button
                 type="button"
                 aria-label={isMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}

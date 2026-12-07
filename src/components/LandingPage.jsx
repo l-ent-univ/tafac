@@ -13,7 +13,7 @@ import { useIsDarkTheme } from '../useUeColor'
 import { listShowcaseTabs, showsFilm } from '../landingShowcase'
 import { scrollToShowcaseTab } from '../landingShowcaseScroll'
 import { getPapillonUrl, readPapillonDebugOverride } from '../papillon'
-import { isNativeApp } from '../desktopApp'
+import { APP_STORE_URL } from '../appStore'
 import FeatureShowcase from './FeatureShowcase'
 import FilmShowcase from './FilmShowcase'
 import FloatingWidgets from './FloatingWidgets'
@@ -28,6 +28,7 @@ import PapillonVision from './PapillonVision'
 import UniversityMarquee from './UniversityMarquee'
 import SecurityShowcase from './SecurityShowcase'
 import SmoothSurface from './SmoothSurface'
+import AppleLogo from './AppleLogo'
 
 // Papillon's block at the end instead of the free/contact one (the same
 // switch as every other mention, src/papillon.js).
@@ -38,21 +39,6 @@ const SHOWCASE_TABS = listShowcaseTabs(universityConfig)
 // The film of every page on a phone, where the university has them all
 // (src/landingShowcase.js); the device section otherwise.
 const SHOWS_FILM = showsFilm(universityConfig)
-
-// The iPhone app on the App Store (the same app as index.html's banner).
-const APP_STORE_URL = 'https://apps.apple.com/fr/app/tafac-ent-de-ta-fac/id6835580411'
-// On a phone's width, the hero's button downloads the app instead of
-// signing in (the header still signs in); not inside the apps themselves.
-const DOWNLOAD_ON_PHONE = !isNativeApp()
-
-// Apple's logo, its own drawing (Simple Icons, CC0), in the button's ink.
-function AppleLogo({ className }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
-      <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
-    </svg>
-  )
-}
 
 // The phone's film, in the theme's colours (the dark theme's own render, on
 // its near-black). With reduced motion it doesn't play: it shows its last
@@ -149,24 +135,24 @@ function LandingPage({ onLogin }) {
             <p className="m-0 max-w-[40ch] text-balance text-lg font-medium leading-snug text-text-muted font-body md:mt-5 max-md:text-base">
               {copyText(copy.hero.subtitle)}
             </p>
-            <LentButton className={`mt-7 min-h-[60px]! px-9! text-[19px]! max-md:mt-6 ${DOWNLOAD_ON_PHONE ? 'max-md:hidden!' : ''}`} onClick={onLogin}>
+            {/* On an iPhone, the App Store's app instead of signing in
+                here (src/appStore.js). */}
+            <LentButton className="not-iphone mt-7 min-h-[60px]! px-9! text-[19px]! max-md:mt-6" onClick={onLogin}>
               {copyText(copy.hero.cta)}
             </LentButton>
-            {DOWNLOAD_ON_PHONE ? (
-              <div className="mt-6 flex flex-col items-center md:hidden">
-                <a
-                  href={APP_STORE_URL}
-                  className="lent-button lent-button--black relative inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full px-9 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap no-underline"
-                >
-                  <SmoothSurface />
-                  <AppleLogo className="-mt-[3px] size-[22px] shrink-0 overflow-visible" />
-                  {copyText(copy.hero.download)}
-                </a>
-                <p className="m-0 mt-2 text-[13px] font-medium leading-snug text-text-muted font-body">
-                  {copyText(copy.hero.iosOnly)}
-                </p>
-              </div>
-            ) : null}
+            <div className="iphone-only mt-6 flex flex-col items-center md:mt-7 md:items-start">
+              <a
+                href={APP_STORE_URL}
+                className="lent-button lent-button--black relative inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full px-9 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap no-underline"
+              >
+                <SmoothSurface />
+                <AppleLogo className="-mt-[3px] size-[22px]" />
+                {copyText(copy.hero.download)}
+              </a>
+              <p className="m-0 mt-2 text-[13px] font-medium leading-snug text-text-muted font-body">
+                {copyText(copy.hero.iosOnly)}
+              </p>
+            </div>
             {/* What Tafac is, right where it asks for the ENT password. */}
             <p className="m-0 mt-3 max-w-[44ch] text-balance text-[13px] font-semibold leading-snug text-text-secondary font-body">
               {copyText(copy.hero.disclaimer)}
@@ -194,7 +180,9 @@ function LandingPage({ onLogin }) {
       {/* What happens to the password and the data, then who makes Tafac:
           Papillon's team and vision while it shows it's part of Papillon,
           otherwise free, the team and how to reach them. */}
-      <SecurityShowcase className="pb-20 max-md:pb-14" />
+      {/* Not on an iPhone: it tells how the site relays the ENT, and the
+          app there signs in from the phone itself. */}
+      <SecurityShowcase className="not-iphone pb-20 max-md:pb-14" />
       {/* What students ask before signing in. */}
       <LandingFaq className="pb-24 max-md:pb-16" />
       {/* A word from the team: it's still in beta. */}

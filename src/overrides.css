@@ -1846,7 +1846,7 @@
   --lent-button-rim-bottom: 0.05;
 }
 
-/* Black, for the App Store's download (the landing's hero on a phone),
+/* Black, for the App Store's download (the landing on an iPhone),
    in both themes: on the dark theme's near-black, a grey edge outlines it,
    as Apple's own black badge. */
 .lent-button.lent-button--black {
@@ -11177,4 +11177,13 @@ div:has(> .justify-ticket) {
   .mac-choice-name {
     animation: none;
   }
+}
+
+/* ── iPhone (index.html) ──
+   On an iPhone's browser, index.html marks the page data-device="iphone"
+   before it paints: the landing then offers the App Store's app
+   (.iphone-only) instead of signing in on the site (.not-iphone). */
+:root:not([data-device="iphone"]) .iphone-only,
+:root[data-device="iphone"] .not-iphone {
+  display: none !important;
 }

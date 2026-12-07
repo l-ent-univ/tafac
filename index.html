@@ -113,6 +113,12 @@
             root.style.setProperty('--p-brand-c', palette.brandC)
           }
         } catch (error) {}
+        // An iPhone's browser: the landing offers the App Store's app
+        // (src/appStore.js). Not in the iOS app itself, on its own scheme
+        // (src/desktopApp.js).
+        if (/iPhone|iPod/.test(navigator.userAgent) && location.protocol !== 'tafac:') {
+          document.documentElement.setAttribute('data-device', 'iphone')
+        }
       })()
     </script>
 
