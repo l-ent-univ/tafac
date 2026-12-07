@@ -13,7 +13,9 @@ import SidebarNextClass from './SidebarNextClass'
 import { SIDEBAR_NEXT_CLASS_ENABLED, useSidebarNextClassShown } from '../sidebarNextClassPref'
 import Tooltip from './Tooltip'
 import { MAC_PLATFORMS, macDownloadUrl, resolveMacDownloads, shouldOfferMacApp } from '../macAppDownload'
-import MacAppDownloadModal from './MacAppDownloadModal'
+import { isNativeApp } from '../desktopApp'
+import AppStoreQrModal from './AppStoreQrModal'
+import AppsDownloadModal from './AppsDownloadModal'
 import { buildNavItems, openNavItemLink } from '../navItems'
 import {
   COMPACT_SIDEBAR_WIDTH,
@@ -204,56 +206,77 @@ function CompactTooltip(props) {
   return <Tooltip side="right" {...props} />
 }
 
-// Website on a Mac only: the desktop app's newest disk image (the apps and
-// other systems show nothing). Folded, under the account; unfolded, at the
-// foot's end. A browser that says the processor (Chromium) downloads
-// straight away; Safari and Firefox ask which one (MacAppDownloadModal).
-function MacAppDownloadButton({ compact = false }) {
-  const [offered] = useState(shouldOfferMacApp)
+// The apps, on the website (the apps themselves show nothing). Folded,
+// under the account; unfolded, at the foot's end. On a Mac: one button for
+// both, the Mac's download icon that now and then shrinks into a phone and
+// back (.apps-button, overrides.css), opening the apps' modal on the one it
+// shows (AppsDownloadModal). Elsewhere: the phone alone, the iPhone app's
+// QR code (AppStoreQrModal). The sidebar is a wide screen's: a phone never
+// shows it.
+function AppsButton({ compact = false }) {
+  const [offersMac] = useState(shouldOfferMacApp)
+  const [offersIphone] = useState(() => !isNativeApp())
   const [download, setDownload] = useState(() => ({
     platform: null,
     installers: Object.fromEntries(MAC_PLATFORMS.map((platform) => [platform, macDownloadUrl(platform)])),
   }))
-  const [isChooserOpen, setIsChooserOpen] = useState(false)
-  const closeChooser = useCallback(() => setIsChooserOpen(false), [])
+  const [openTab, setOpenTab] = useState(null)
+  const buttonRef = useRef(null)
+  const close = useCallback(() => setOpenTab(null), [])
 
   useEffect(() => {
-    if (!offered) return undefined
+    if (!offersMac) return undefined
     let cancelled = false
     void resolveMacDownloads().then((resolved) => {
       if (!cancelled) setDownload(resolved)
     })
     return () => { cancelled = true }
-  }, [offered])
+  }, [offersMac])
 
-  if (!offered) return null
-  // A round of solid glass (its hover darkens it a touch), the app's material.
-  const className = 'glass-solid group relative inline-flex shrink-0 items-center justify-center size-8 rounded-full p-0 text-text cursor-pointer no-underline'
-  const content = (
-    <>
-      <Icon icon="ph:download-simple" className="w-4 h-4" aria-hidden="true" />
-      {compact ? (
-        <CompactTooltip title="Tafac pour Mac" detail="Télécharger l’app" />
-      ) : (
-        // Held to the button's end: the sidebar's edge is close.
-        <Tooltip title="Télécharger Tafac pour Mac" side="top-end" />
-      )}
-    </>
-  )
+  if (!offersIphone) return null
 
-  if (download.platform) {
-    return (
-      <a href={download.installers[download.platform]} className={className} aria-label="Télécharger Tafac pour Mac">
-        {content}
-      </a>
-    )
+  // The tab of the icon shown: the phone's stretch of the loop (.apps-button).
+  const handleClick = () => {
+    if (!offersMac) {
+      setOpenTab('iphone')
+      return
+    }
+    const phone = buttonRef.current?.querySelector('.apps-button-phone')
+    setOpenTab(phone && Number(getComputedStyle(phone).opacity) > 0.5 ? 'iphone' : 'mac')
   }
+
+  const title = offersMac ? 'Apps Tafac' : 'Tafac sur iPhone'
+  const detail = offersMac ? 'Mac et iPhone' : 'Télécharger l’app'
+
   return (
     <>
-      <button type="button" className={className} aria-label="Télécharger Tafac pour Mac" aria-haspopup="dialog" onClick={() => setIsChooserOpen(true)}>
-        {content}
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`glass-solid group relative inline-flex shrink-0 items-center justify-center size-8 rounded-full p-0 text-text cursor-pointer ${offersMac ? 'apps-button' : ''}`}
+        aria-label={offersMac ? 'Télécharger les apps Tafac, Mac et iPhone' : 'Tafac sur iPhone'}
+        aria-haspopup="dialog"
+        onClick={handleClick}
+      >
+        {offersMac ? (
+          <span className="apps-button-icons relative block size-4" aria-hidden="true">
+            <Icon icon="ph:download-simple" className="apps-button-download absolute inset-0 size-4" />
+            <Icon icon="ph:device-mobile" className="apps-button-phone absolute inset-0 size-4" />
+          </span>
+        ) : (
+          <Icon icon="ph:device-mobile" className="w-4 h-4" aria-hidden="true" />
+        )}
+        {compact ? (
+          <CompactTooltip title={title} detail={detail} />
+        ) : (
+          // Held to the button's end: the sidebar's edge is close.
+          <Tooltip title={title} detail={detail} side="top-end" />
+        )}
       </button>
-      <MacAppDownloadModal open={isChooserOpen} onClose={closeChooser} installers={download.installers} />
+      {openTab === 'iphone' && !offersMac ? <AppStoreQrModal open onClose={close} /> : null}
+      {openTab && offersMac ? (
+        <AppsDownloadModal open onClose={close} initialTab={openTab} installers={download.installers} initialPlatform={download.platform} />
+      ) : null}
     </>
   )
 }
@@ -568,7 +591,7 @@ function Sidebar({
               <Icon icon="ph:gear-six" className="w-4 h-4 transition-opacity duration-120 ease-in-out group-hover:opacity-70" aria-hidden="true" />
               <Tooltip title="Réglages" side="top" />
             </button>
-            <MacAppDownloadButton />
+            <AppsButton />
           </div>
         ) : null}
       </div>
@@ -659,7 +682,7 @@ function Sidebar({
                   </span>
                   <CompactTooltip title={userName || 'Mon compte'} detail={userSubtitle} />
                 </button>
-                <MacAppDownloadButton compact />
+                <AppsButton compact />
               </>
             ) : null}
           </div>

@@ -27,7 +27,7 @@ export function shouldOfferMacApp(nav = globalThis.navigator) {
 
 // The platform for a processor family the browser told ('arm', 'x86'),
 // null when it didn't: only Chromium tells (userAgentData). Safari and
-// Firefox get the chooser (MacAppDownloadModal).
+// Firefox get the chooser (MacAppPanel); either way the apps' modal opens (AppsDownloadModal).
 export function macPlatform(architecture) {
   if (architecture === 'x86') return 'darwin-x86_64'
   if (architecture === 'arm') return 'darwin-aarch64'

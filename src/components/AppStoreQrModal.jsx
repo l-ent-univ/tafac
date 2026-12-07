@@ -3,15 +3,16 @@ import { createPortal } from 'react-dom'
 import appIcon from '../assets/ios-app-icon.webp'
 import { APP_STORE_URL } from '../appStore'
 import { APP_STORE_QR_ROWS } from '../appStoreQr'
-import { copy, copyText } from '../landingCopy'
+import { r } from '../register.js'
+import { APP_NAME } from '../seo'
 import AppleLogo from './AppleLogo'
 import CloseButton from './CloseButton'
 import SmoothSurface from './SmoothSurface'
 
 // « Tafac sur iPhone »: on a computer (or any device but a phone), the
-// landing's second button shows the App Store's QR code, to scan with the
-// iPhone's camera, and the store's page for the one who'd rather open it
-// here. Opens and closes as the app's modals do (MacAppDownloadModal).
+// landing's second button and the sidebar's phone show the App Store's QR
+// code, to scan with the iPhone's camera, and the store's page for the one
+// who'd rather open it here. Opens and closes as the app’s modals do (AppsDownloadModal).
 
 const SIZE = APP_STORE_QR_ROWS.length
 // The three corners' finder squares (7 modules), drawn as rounded squares
@@ -69,6 +70,39 @@ function AppStoreQr({ className = '' }) {
   )
 }
 
+// The code, what to do with it and the store's page: the landing's modal
+// below, and the iPhone tab of the apps' modal (AppsDownloadModal).
+export function AppStoreQrPanel({ titleId, bodyId }) {
+  return (
+    <>
+      {/* The code on its white tile, in an engraved well. */}
+      <span className="engraved block corners-[30px] p-2.5">
+        <span className="block corners-[22px] bg-white p-4 shadow-[0_1px_2px_rgb(0_0_0/0.08),0_4px_14px_-4px_rgb(0_0_0/0.14)]">
+          <AppStoreQr className="w-[200px]" />
+        </span>
+      </span>
+
+      <h2 id={titleId} className="m-0 mt-7 font-display text-[26px] font-bold leading-[1.1] tracking-[-0.01em]">
+        {APP_NAME} sur iPhone
+      </h2>
+      <p id={bodyId} className="m-0 mt-2 max-w-[30ch] text-balance text-[15px] leading-[1.4] text-text-secondary">
+        {r('Scanne le code avec l’appareil photo de ton iPhone', 'Scannez le code avec l’appareil photo de votre iPhone')}
+      </p>
+
+      <a
+        href={APP_STORE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="lent-button lent-button--black relative mt-6 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 font-body text-[16px] font-medium leading-[1.1] whitespace-nowrap no-underline"
+      >
+        <SmoothSurface />
+        <AppleLogo className="-mt-[2px] size-[18px]" />
+        Ouvrir l’App Store
+      </a>
+    </>
+  )
+}
+
 function AppStoreQrModal({ open, onClose }) {
   const dialogRef = useRef(null)
 
@@ -106,30 +140,7 @@ function AppStoreQrModal({ open, onClose }) {
       >
         <CloseButton className="absolute top-4 right-4 z-10" label="Fermer" onClick={onClose} />
 
-        {/* The code on its white tile, in an engraved well. */}
-        <span className="engraved block corners-[30px] p-2.5">
-          <span className="block corners-[22px] bg-white p-4 shadow-[0_1px_2px_rgb(0_0_0/0.08),0_4px_14px_-4px_rgb(0_0_0/0.14)]">
-            <AppStoreQr className="w-[200px]" />
-          </span>
-        </span>
-
-        <h2 id="app-store-qr-title" className="m-0 mt-7 font-display text-[26px] font-bold leading-[1.1] tracking-[-0.01em]">
-          {copyText(copy.appStoreQr.title)}
-        </h2>
-        <p id="app-store-qr-body" className="m-0 mt-2 max-w-[30ch] text-balance text-[15px] leading-[1.4] text-text-secondary">
-          {copyText(copy.appStoreQr.body)}
-        </p>
-
-        <a
-          href={APP_STORE_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="lent-button lent-button--black relative mt-6 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 font-body text-[16px] font-medium leading-[1.1] whitespace-nowrap no-underline"
-        >
-          <SmoothSurface />
-          <AppleLogo className="-mt-[2px] size-[18px]" />
-          {copyText(copy.appStoreQr.open)}
-        </a>
+        <AppStoreQrPanel titleId="app-store-qr-title" bodyId="app-store-qr-body" />
       </section>
     </div>,
     document.body,

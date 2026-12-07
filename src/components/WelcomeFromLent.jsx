@@ -3,6 +3,7 @@ import { Icon } from '@iconify/react'
 import transitionDoneImage from '../assets/login/transition-done.webp'
 import { r } from '../register.js'
 import { isNativeApp } from '../desktopApp'
+import { isIphoneBrowser } from '../appStore'
 
 // What a transferred setting looks like to a student. Several keys share a
 // label (favourites and pins are both "Favoris"). The weather city still
@@ -111,7 +112,12 @@ export default function WelcomeFromLent({ visible, importedKeys = [], signedIn =
               >
                 <Icon icon="ph:device-mobile-speaker" className="h-5 w-5 shrink-0 text-text-muted" aria-hidden="true" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-body leading-snug">
-                  <span className="text-[0.9rem] font-semibold">{r("Ajoute Tafac à ton écran d'accueil", "Ajoutez Tafac à votre écran d'accueil")}</span>
+                  {/* On an iPhone, the install sheet offers the App Store's app. */}
+                  <span className="text-[0.9rem] font-semibold">
+                    {isIphoneBrowser()
+                      ? r('Télécharge l’app Tafac', 'Téléchargez l’app Tafac')
+                      : r("Ajoute Tafac à ton écran d'accueil", "Ajoutez Tafac à votre écran d'accueil")}
+                  </span>
                   <span className="text-[0.8rem] text-text-muted">{r("Puis supprime l'ancienne icône l'ent", "Puis supprimez l'ancienne icône l'ent")}</span>
                 </span>
                 <Icon icon="ph:caret-right" className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />

@@ -11161,7 +11161,7 @@ div:has(> .justify-ticket) {
   }
 }
 
-/* ── « Tafac pour Mac » (MacAppDownloadModal) ──
+/* ── « Tafac pour Mac » (MacAppPanel) ──
    The download button's chip name slides in when the pick changes. */
 .mac-choice-name {
   display: inline-block;
@@ -11175,6 +11175,70 @@ div:has(> .justify-ticket) {
 
 @media (prefers-reduced-motion: reduce) {
   .mac-choice-name {
+    animation: none;
+  }
+}
+
+/* ── The sidebar's apps button (Sidebar, AppsButton) ──
+   The Mac's download icon most of the time; every 14 s the button sinks
+   slowly, comes back up as a phone (the iPhone app), holds it, and sinks
+   back into the download. Each icon gives way at the button's smallest.
+   Hovered or focused, it holds still. Reduced motion: the download alone.
+   The panel of the apps' modal fades in as its tab changes
+   (AppsDownloadModal). */
+.apps-button {
+  animation: apps-button-dip 14s cubic-bezier(0.65, 0, 0.35, 1) 4s infinite;
+}
+
+.apps-button-download {
+  animation: apps-button-download 14s linear 4s infinite;
+}
+
+.apps-button-phone {
+  opacity: 0;
+  animation: apps-button-phone 14s linear 4s infinite;
+}
+
+.apps-button:is(:hover, :focus-visible),
+.apps-button:is(:hover, :focus-visible) .apps-button-download,
+.apps-button:is(:hover, :focus-visible) .apps-button-phone {
+  animation-play-state: paused;
+}
+
+@keyframes apps-button-dip {
+  0%, 50% { transform: scale(1); }
+  54% { transform: scale(0.78); }
+  58%, 86% { transform: scale(1); }
+  90% { transform: scale(0.78); }
+  94%, 100% { transform: scale(1); }
+}
+
+@keyframes apps-button-download {
+  0%, 53% { opacity: 1; transform: none; }
+  55%, 89% { opacity: 0; transform: scale(0.6); }
+  91%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes apps-button-phone {
+  0%, 53% { opacity: 0; transform: scale(0.6); }
+  55%, 89% { opacity: 1; transform: none; }
+  91%, 100% { opacity: 0; transform: scale(0.6); }
+}
+
+.apps-tab-panel {
+  animation: apps-tab-panel 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes apps-tab-panel {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apps-button,
+  .apps-button-download,
+  .apps-button-phone,
+  .apps-tab-panel {
     animation: none;
   }
 }

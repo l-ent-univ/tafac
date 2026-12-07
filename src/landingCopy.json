@@ -7,11 +7,6 @@
     "login": "Se connecter",
     "download": "Télécharger"
   },
-  "appStoreQr": {
-    "title": "{appName} sur iPhone",
-    "body": "Scannez le code avec l’appareil photo de votre iPhone",
-    "open": "Ouvrir l’App Store"
-  },
   "hero": {
     "title": "Votre journée à la fac, en un coup d’œil.",
     "universityTitle": "Votre journée à {university}, en un coup d’œil.",
@@ -305,7 +300,7 @@
       },
       "appareils": {
         "question": "Sur quels appareils fonctionne {appName} ?",
-        "answer": "Sur téléphone, tablette et ordinateur, depuis un navigateur récent, sans téléchargement. Sur téléphone, vous pouvez aussi l’ajouter à votre écran d’accueil"
+        "answer": "Sur iPhone, avec l’app {appName} de l’[App Store](appStore). Sur Android, tablette et ordinateur, depuis un navigateur récent, sans téléchargement. Sur Android, vous pouvez aussi l’ajouter à votre écran d’accueil"
       },
       "identifiants": {
         "question": "Avec quels identifiants se connecter ?",
@@ -333,7 +328,7 @@
       },
       "installer": {
         "question": "Comment l’installer sur mon téléphone ?",
-        "answer": "Vous pouvez ajouter {appName} à votre écran d’accueil depuis votre navigateur.\n\nSur iPhone, ouvrez {appName} dans Safari, touchez « Partager », puis « Sur l’écran d’accueil ». Sur Android, ouvrez {appName} dans Chrome, puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil » dans le menu.\n\n{appName} s’ouvre ensuite en plein écran, comme une application"
+        "answer": "Sur iPhone, téléchargez l’app {appName} sur l’[App Store](appStore).\n\nSur Android, ouvrez {appName} dans Chrome, puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil » dans le menu. {appName} s’ouvre ensuite en plein écran, comme une application"
       },
       "notes": {
         "question": "Pourquoi je ne vois pas mes notes ou mon prochain cours ?",

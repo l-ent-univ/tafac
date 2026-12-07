@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import universityConfig from '@university'
 import { getPapillonUrl, readPapillonDebugOverride } from './papillon'
 import landingCopy from './landingCopy.json'
+import { APP_STORE_URL } from './appStore'
 
 // Every string of the landing page, in landingCopy.json (edited by hand).
 // The strings are plain text with a little markup, read by renderCopy:
@@ -21,6 +22,7 @@ const LINKS = {
   issues: repoUrl ? `${repoUrl}/issues` : null,
   addUniversity: repoUrl ? `${repoUrl}/blob/main/docs/ADDING_A_UNIVERSITY.md` : null,
   papillon: getPapillonUrl(universityConfig.branding, readPapillonDebugOverride()),
+  appStore: APP_STORE_URL,
 }
 
 const VARIABLES = {

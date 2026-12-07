@@ -7,3 +7,13 @@ export const APP_STORE_URL = 'https://apps.apple.com/fr/app/tafac-ent-de-ta-fac/
 // (src/appStoreQr.js): fewer modules, the store opens in the phone's own
 // country.
 export const APP_STORE_SHORT_URL = 'https://apps.apple.com/app/id6835580411'
+
+// The website on an iPhone, as index.html marked it before the first paint
+// (data-device="iphone"; never the iOS app itself, on its own scheme).
+export function isIphoneBrowser() {
+  try {
+    return document.documentElement.dataset.device === 'iphone'
+  } catch {
+    return false
+  }
+}

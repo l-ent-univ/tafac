@@ -4,15 +4,14 @@ import { Icon } from '@iconify/react'
 import heroImage from '../assets/mac-app/hero.webp'
 import appleMenuShot from '../assets/mac-app/apple-menu.webp'
 import aboutThisMacShot from '../assets/mac-app/about-this-mac.webp'
-import CloseButton from './CloseButton'
 import { ChipAppleSilicon, ChipIntel } from './MacChip'
 import LentButton from './LentButton'
 import { r } from '../register.js'
 
-// « Tafac pour Mac » (Figma: toutatice, node 901:1287): the website on a Mac
-// whose browser doesn't say its processor (Safari, Firefox) asks which disk
-// image to download. Apple Silicon first, chosen: every Mac sold since
-// late 2020. `installers`: { 'darwin-aarch64': url, 'darwin-x86_64': url }
+// « Tafac pour Mac » (Figma: toutatice, node 901:1287): the Mac tab of the
+// apps' modal (AppsDownloadModal), the disk image to download for this
+// Mac's chip. Apple Silicon first, chosen: every Mac sold since late 2020.
+// `installers`: { 'darwin-aarch64': url, 'darwin-x86_64': url }
 // (src/macAppDownload.js).
 
 const CHOICES = [
@@ -318,98 +317,60 @@ function HowToTell() {
   )
 }
 
-function MacAppDownloadModal({ open, onClose, installers }) {
-  const [platform, setPlatform] = useState('darwin-aarch64')
-  const dialogRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return undefined
-    // Into the dialog, not onto a button: no focus ring before a key is pressed.
-    dialogRef.current?.focus({ preventScroll: true })
-    function handleKeyDown(event) {
-      if (event.key === 'Escape') {
-        event.stopImmediatePropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown, true)
-    return () => window.removeEventListener('keydown', handleKeyDown, true)
-  }, [open, onClose])
-
-  if (!open) return null
-
+// « Tafac pour Mac », as a panel of the apps' modal (AppsDownloadModal):
+// its picture, the chip to choose and the download. `initialPlatform`: the
+// chip the browser told (Chromium), else Apple Silicon. `onDone`: once the
+// download starts (the disk image comes as an attachment: the page stays).
+export function MacAppPanel({ installers, initialPlatform = null, onDone }) {
+  const [platform, setPlatform] = useState(initialPlatform ?? 'darwin-aarch64')
   const chosen = CHOICES.find((choice) => choice.platform === platform) ?? CHOICES[0]
-  // The disk image is sent as an attachment: the page stays where it is.
   const handleDownload = () => {
     const url = installers?.[platform]
     if (url) window.location.assign(url)
-    onClose()
+    onDone?.()
   }
 
-  return createPortal(
-    <div
-      className="weather-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-5 animate-modal-backdrop-in max-sm:p-[14px]"
-      onClick={onClose}
-      role="presentation"
-    >
-      <section
-        ref={dialogRef}
-        tabIndex={-1}
-        className="glass-solid glass--quiet modal-surface relative flex outline-none w-[min(560px,100%)] max-h-[calc(var(--app-h)-40px)] flex-col overflow-y-auto overflow-x-hidden corners-[32px] border font-body text-[var(--color-text)] animate-modal-card-in"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="mac-app-modal-title"
-        onClick={(event) => event.stopPropagation()}
-      >
+  return (
+    <>
+      <span className="mx-7 block shrink-0 overflow-hidden corners-[22px] max-sm:mx-5">
         <img
           src={heroImage}
           alt=""
           width="558"
           height="248"
-          className="block aspect-[558/248] w-full shrink-0 object-cover"
+          className="block aspect-[558/248] w-full object-cover"
           draggable="false"
         />
-        <CloseButton glass className="absolute top-4 right-4 z-10" label="Fermer" onClick={onClose} />
+      </span>
 
-        <div className="flex flex-col gap-5 px-7 pt-6 pb-2 max-sm:px-5">
-          <div className="flex flex-col gap-1.5">
-            <h2 id="mac-app-modal-title" className="m-0 font-display text-[28px] font-bold leading-[1.1] tracking-[-0.01em]">
-              Tafac pour Mac
-            </h2>
-            <p className="m-0 text-[15px] leading-[1.4] text-text-secondary">
-              {r('Choisis la version qui correspond à la puce de ce Mac', 'Choisissez la version qui correspond à la puce de ce Mac')}
-            </p>
-          </div>
-
-          <ChipChooser value={platform} onChange={setPlatform} />
-
-          <HowToTell />
-
-          <MacFeatures />
+      <div className="flex flex-col gap-5 px-7 pt-6 pb-2 max-sm:px-5">
+        <div className="flex flex-col gap-1.5">
+          <h2 id="apps-modal-title-mac" className="m-0 font-display text-[28px] font-bold leading-[1.1] tracking-[-0.01em]">
+            Tafac pour Mac
+          </h2>
+          <p className="m-0 text-[15px] leading-[1.4] text-text-secondary">
+            {r('Choisis la version qui correspond à la puce de ce Mac', 'Choisissez la version qui correspond à la puce de ce Mac')}
+          </p>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 px-7 pt-5 pb-7 max-sm:px-5 max-sm:flex-col-reverse max-sm:items-stretch">
-          <button
-            type="button"
-            className="glass-solid inline-flex min-h-[44px] items-center justify-center rounded-full border px-5 text-[15px] font-semibold text-text cursor-pointer"
-            onClick={onClose}
-          >
-            Annuler
-          </button>
-          <LentButton className="font-semibold!" onClick={handleDownload}>
-            <Icon icon="ph:download-simple" className="size-[18px]" aria-hidden="true" />
-            Télécharger pour
-            {/* The chip's name slides in when the pick changes, the button's
-                width easing to it. */}
-            <EasedWidth>
-              <span key={chosen.platform} className="mac-choice-name">{chosen.title}</span>
-            </EasedWidth>
-          </LentButton>
-        </div>
-      </section>
-    </div>,
-    document.body,
+        <ChipChooser value={platform} onChange={setPlatform} />
+
+        <HowToTell />
+
+        <MacFeatures />
+      </div>
+
+      <div className="flex items-center justify-end gap-2.5 px-7 pt-5 pb-7 max-sm:px-5 max-sm:flex-col max-sm:items-stretch">
+        <LentButton className="font-semibold!" onClick={handleDownload}>
+          <Icon icon="ph:download-simple" className="size-[18px]" aria-hidden="true" />
+          Télécharger pour
+          {/* The chip's name slides in when the pick changes, the button's
+              width easing to it. */}
+          <EasedWidth>
+            <span key={chosen.platform} className="mac-choice-name">{chosen.title}</span>
+          </EasedWidth>
+        </LentButton>
+      </div>
+    </>
   )
 }
-
-export default MacAppDownloadModal
