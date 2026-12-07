@@ -76,7 +76,7 @@ async function sendToServer(url, init) {
   const startedAt = import.meta.env.DEV ? performance.now() : 0
   const response = await fetch(url, init)
   // Development: which side answered (the Rust gateway or the Node server),
-  // for src/dev/BackendMarks.jsx.
+  // noted in src/dev/backendTrace.js.
   if (import.meta.env.DEV) noteBackendAnswer(url, response, performance.now() - startedAt)
   sessionSignal.note(sentUnder, (name) => response.headers.get(name))
   return response

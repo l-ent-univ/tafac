@@ -11,6 +11,10 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="%LENT_APP_NAME%" />
+    <!-- Safari on iPhone and iPad shows Apple's own banner for the App Store
+         app at the top of the page. The app's web view and the home-screen
+         web app ignore it. -->
+    <meta name="apple-itunes-app" content="app-id=6835580411" />
     <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
     <meta name="googlebot" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
     <title>%LENT_SEO_TITLE%</title>
@@ -74,6 +78,20 @@
           "isAccessibleForFree": true,
           "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
           "sameAs": ["%LENT_REPO_URL%"]
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "MobileApplication",
+          "name": "%LENT_APP_NAME%",
+          "url": "https://apps.apple.com/fr/app/tafac-ent-de-ta-fac/id6835580411",
+          "installUrl": "https://apps.apple.com/fr/app/tafac-ent-de-ta-fac/id6835580411",
+          "image": "__PUBLIC_ORIGIN__/og-image.jpg",
+          "description": "%LENT_SEO_DESCRIPTION%",
+          "applicationCategory": "EducationalApplication",
+          "operatingSystem": "iOS",
+          "inLanguage": "fr-FR",
+          "isAccessibleForFree": true,
+          "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
         }
       ]
     </script>
@@ -109,6 +127,15 @@
             root.style.setProperty('--p-brand-c', palette.brandC)
           }
         } catch (error) {}
+        // An iPhone's browser: the landing offers the App Store's app
+        // (src/appStore.js). Not in the iOS app itself, on its own scheme
+        // (src/desktopApp.js). An Android phone: no QR code to scan with
+        // the phone showing it.
+        if (/iPhone|iPod/.test(navigator.userAgent) && location.protocol !== 'tafac:') {
+          document.documentElement.setAttribute('data-device', 'iphone')
+        } else if (/Android.*Mobile/.test(navigator.userAgent)) {
+          document.documentElement.setAttribute('data-device', 'android')
+        }
       })()
     </script>
 

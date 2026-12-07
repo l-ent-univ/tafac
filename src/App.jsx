@@ -15,6 +15,7 @@ import { isPrivacyPolicyPath } from './privacyPolicy'
 import { playOtpSound } from './otpSound'
 import OnboardingCompletionPage from './components/OnboardingCompletionPage'
 import PwaInstallPrompt from './components/PwaInstallPrompt'
+import IphoneAppTakeover from './components/IphoneAppTakeover'
 import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
@@ -127,9 +128,6 @@ const DEBUG_MENU_ENABLED = import.meta.env.DEV
 // Dev only: a constant false in production builds, so the menu's chunk is
 // never emitted there.
 const DebugMenu = DEBUG_MENU_ENABLED ? lazy(() => import('./components/debug/DebugMenu')) : null
-// Dev only: outlines what the Rust gateway answered, and lists every route
-// asked (src/dev/BackendMarks.jsx).
-const BackendMarks = import.meta.env.DEV ? lazy(() => import('./dev/BackendMarks')) : null
 // The privacy policy (/confidentialite): its own chunk, loaded only there.
 const PrivacyPolicyPage = lazy(() => import('./components/PrivacyPolicyPage'))
 const ACCOUNT_MODAL_PROFILE_PHOTO_TIMEOUT_MS = 3000
@@ -3446,18 +3444,14 @@ function App() {
         onVisibleChange={setIsInstallPromptVisible}
       />
       <ChangelogSheet />
+      {/* The iPhone's home-screen web app: the App Store's app first. */}
+      <IphoneAppTakeover />
       <PwaUpdateManager
         forceOpen={forceUpdatePrompt}
         onForceOpenChange={setForceUpdatePrompt}
         onUpdateAvailable={() => setHasPendingUpdate(true)}
         onApplyHandlerChange={(fn) => { applyUpdateRef.current = fn }}
       />
-
-      {BackendMarks ? (
-        <Suspense fallback={null}>
-          <BackendMarks />
-        </Suspense>
-      ) : null}
 
       {DebugMenu ? (
         <Suspense fallback={null}>

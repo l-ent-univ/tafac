@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import universityConfig from '@university'
 import heroVideo from '../assets/landing/landing-hero.mp4'
 import heroPoster from '../assets/landing/landing-hero-poster.webp'
@@ -13,6 +13,7 @@ import { useIsDarkTheme } from '../useUeColor'
 import { listShowcaseTabs, showsFilm } from '../landingShowcase'
 import { scrollToShowcaseTab } from '../landingShowcaseScroll'
 import { getPapillonUrl, readPapillonDebugOverride } from '../papillon'
+import { APP_STORE_URL } from '../appStore'
 import FeatureShowcase from './FeatureShowcase'
 import FilmShowcase from './FilmShowcase'
 import FloatingWidgets from './FloatingWidgets'
@@ -26,6 +27,10 @@ import LentButton from './LentButton'
 import PapillonVision from './PapillonVision'
 import UniversityMarquee from './UniversityMarquee'
 import SecurityShowcase from './SecurityShowcase'
+import SmoothSurface from './SmoothSurface'
+import AppleLogo from './AppleLogo'
+import AppStoreQrModal from './AppStoreQrModal'
+import { trackAppPromo } from '../analytics'
 
 // Papillon's block at the end instead of the free/contact one (the same
 // switch as every other mention, src/papillon.js).
@@ -79,6 +84,8 @@ function HeroFilm({ theme }) {
 function LandingPage({ onLogin }) {
   const [preview] = useState(() => buildLandingPreview())
   const [selectedShowcaseTab, setShowcaseTabId] = useState(SHOWCASE_TABS[0]?.id ?? null)
+  const [isQrOpen, setQrOpen] = useState(false)
+  const closeQr = useCallback(() => setQrOpen(false), [])
   const isDark = useIsDarkTheme()
 
   // An address to a page's panel (/#messagerie): that tab, scrolled to
@@ -132,9 +139,36 @@ function LandingPage({ onLogin }) {
             <p className="m-0 max-w-[40ch] text-balance text-lg font-medium leading-snug text-text-muted font-body md:mt-5 max-md:text-base">
               {copyText(copy.hero.subtitle)}
             </p>
-            <LentButton className="mt-7 min-h-[60px]! px-9! text-[19px]! max-md:mt-6" onClick={onLogin}>
-              {copyText(copy.hero.cta)}
-            </LentButton>
+            {/* On an iPhone, the App Store's app instead of signing in
+                here (src/appStore.js). */}
+            <div className="not-iphone mt-7 flex flex-wrap items-center justify-center gap-3 md:justify-start max-md:mt-6">
+              <LentButton className="min-h-[60px]! px-9! text-[19px]!" onClick={onLogin}>
+                {copyText(copy.hero.cta)}
+              </LentButton>
+              {/* Elsewhere than on a phone, the iPhone app's QR code. */}
+              <button
+                type="button"
+                onClick={() => { trackAppPromo('landing_hero', 'opened', 'iphone'); setQrOpen(true) }}
+                className="not-phone glass-solid inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full border px-7 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap text-text cursor-pointer"
+              >
+                <AppleLogo className="-mt-[3px] size-[20px]" />
+                {copyText(copy.hero.qr)}
+              </button>
+            </div>
+            <div className="iphone-only mt-6 flex flex-col items-center md:mt-7 md:items-start">
+              <a
+                href={APP_STORE_URL}
+                onClick={() => trackAppPromo('landing_hero', 'download', 'iphone')}
+                className="lent-button lent-button--black relative inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full px-9 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap no-underline"
+              >
+                <SmoothSurface />
+                <AppleLogo className="-mt-[3px] size-[22px]" />
+                {copyText(copy.hero.download)}
+              </a>
+              <p className="m-0 mt-2 text-[13px] font-medium leading-snug text-text-muted font-body">
+                {copyText(copy.hero.iosOnly)}
+              </p>
+            </div>
             {/* What Tafac is, right where it asks for the ENT password. */}
             <p className="m-0 mt-3 max-w-[44ch] text-balance text-[13px] font-semibold leading-snug text-text-secondary font-body">
               {copyText(copy.hero.disclaimer)}
@@ -162,7 +196,9 @@ function LandingPage({ onLogin }) {
       {/* What happens to the password and the data, then who makes Tafac:
           Papillon's team and vision while it shows it's part of Papillon,
           otherwise free, the team and how to reach them. */}
-      <SecurityShowcase className="pb-20 max-md:pb-14" />
+      {/* Not on an iPhone: it tells how the site relays the ENT, and the
+          app there signs in from the phone itself. */}
+      <SecurityShowcase className="not-iphone pb-20 max-md:pb-14" />
       {/* What students ask before signing in. */}
       <LandingFaq className="pb-24 max-md:pb-16" />
       {/* A word from the team: it's still in beta. */}
@@ -179,6 +215,7 @@ function LandingPage({ onLogin }) {
         </div>
         <LandingFooter onLogin={onLogin} />
       </div>
+      <AppStoreQrModal open={isQrOpen} onClose={closeQr} surface="landing_hero" />
     </>
   )
 }

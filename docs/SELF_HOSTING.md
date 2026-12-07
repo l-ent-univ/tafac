@@ -108,6 +108,6 @@ Le workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) :
 - sur chaque pull request : lint, tests, build (un seul pour toutes les universités), tests du serveur (`cargo test` dans `back/`) et build Docker (sans publication) ;
 - sur chaque push sur `main` : la même vérification, puis une release `vX.Y.Z` avec des notes générées depuis les PR, puis l'image Docker.
 
-Le numéro de version suit les messages de commit depuis la dernière release : `feat` incrémente la mineure, `type!:` ou `BREAKING CHANGE` la majeure (la mineure tant qu'on est en 0.x), le reste le correctif. Mettre `[skip release]` dans le message du commit de tête pour ne rien publier.
+Le numéro de version suit les messages de commit depuis la dernière release : `feat` incrémente la mineure, `type!:` ou `BREAKING CHANGE` la majeure (la mineure tant qu'on est en 0.x), le reste le correctif. Une ligne `Release-As: x.y.z` dans l'un de ces commits impose la version (la plus récente l'emporte). Mettre `[skip release]` dans le message du commit de tête pour ne rien publier.
 
 Après la toute première publication, rendre le paquet public : organisation GitHub → **Packages** → `l-ent` → **Package settings** → **Change visibility** → Public. Sinon il faut un `docker login ghcr.io` pour le télécharger.

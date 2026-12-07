@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="https://apps.apple.com/fr/app/tafac-ent-de-ta-fac/id6835580411">Télécharger sur l’App Store</a> ·
   <a href="https://tafac.fr">Accéder à Tafac</a> ·
   <a href="#démarrer-en-local">Développer</a> ·
   <a href="#auto-hébergement">Auto-héberger</a> ·

@@ -22,7 +22,7 @@ import { useDesktopUpdate } from '../desktopUpdate'
 import { isIosApp } from '../desktopApp'
 import { iosAboutDisclaimer } from '../iosSignInNote'
 
-/* global __BUILD_HASH__ */
+/* global __BUILD_HASH__, __APP_VERSION__ */
 
 const about = universityConfig.branding.about ?? {}
 // The iOS app keeps the identifiers in the Keychain: the disclaimer says so
@@ -40,6 +40,16 @@ function playBetaTagSound() {
 }
 
 const BUILD_LABEL = import.meta.env.DEV ? 'dev' : `build ${typeof __BUILD_HASH__ !== 'undefined' ? __BUILD_HASH__ : 'dev'}`
+// The release's version the page was built for (vite.config.js), null in a
+// local build.
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : null
+
+// The corner's tag: the version, then the build. The desktop app says its
+// own version.
+function buildTag(desktopVersion) {
+  const version = desktopVersion ?? APP_VERSION
+  return version ? `${version} · ${BUILD_LABEL}` : BUILD_LABEL
+}
 
 // The row of icons above the name, as « Accueil »'s greeting shows it: each
 // tilted its own way, coming into focus one after the other.
@@ -58,7 +68,7 @@ const ARROW = <Icon icon="ph:arrow-up-right" className="h-4 w-4 shrink-0 text-te
 // (not in the iOS app), the one-line intro, and the build in the corner.
 function AboutHero() {
   const { appName } = universityConfig.branding
-  // Desktop app: its own version before the build (src/desktopUpdate.js).
+  // Desktop app: its own version (src/desktopUpdate.js).
   const desktopVersion = useDesktopUpdate()?.current
   return (
     <div className="relative flex flex-col gap-[10px] overflow-hidden modal-inner-corners engraved px-[18px] pb-[18px] pt-[16px]">
@@ -73,7 +83,7 @@ function AboutHero() {
           ))}
         </div>
         <span className="glass-solid shrink-0 rounded-full px-[8px] py-[3px] font-mono text-[11px] leading-[1.3] text-text-50">
-          {desktopVersion ? `${desktopVersion} · ${BUILD_LABEL}` : BUILD_LABEL}
+          {buildTag(desktopVersion)}
         </span>
       </div>
       <div className="flex items-center gap-2">

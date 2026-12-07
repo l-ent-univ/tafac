@@ -6,6 +6,8 @@
 #   "type!:" or "BREAKING CHANGE" → major (minor while still 0.x)
 #   "feat"                        → minor
 #   anything else                 → patch
+# A "Release-As: x.y.z" line in one of those commits sets the version instead
+# (the newest such line wins), e.g. a patch release that carries features.
 # Add [skip release] to the head commit message to skip publishing.
 #
 # Each release also proves where its files come from (docs/VERIFYING.md):
@@ -95,7 +97,10 @@ jobs:
           else
             IFS=. read -r major minor patch <<< "${last#v}"
             log=$(git log "$last"..HEAD --format='%s%n%b')
-            if printf '%s\n' "$log" | grep -qE '^[a-z]+(\([^)]*\))?!:|BREAKING CHANGE'; then
+            forced=$(printf '%s\n' "$log" | sed -nE 's/^Release-As: v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' | head -n 1)
+            if [ -n "$forced" ]; then
+              IFS=. read -r major minor patch <<< "$forced"
+            elif printf '%s\n' "$log" | grep -qE '^[a-z]+(\([^)]*\))?!:|BREAKING CHANGE'; then
               if [ "$major" -eq 0 ]; then minor=$((minor + 1)); patch=0; else major=$((major + 1)); minor=0; patch=0; fi
             elif printf '%s\n' "$log" | grep -qE '^feat(\([^)]*\))?:'; then
               minor=$((minor + 1)); patch=0
@@ -184,7 +189,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: BUILD_HASH=${{ github.sha }}
+          build-args: |
+            BUILD_HASH=${{ github.sha }}
+            TAFAC_APP_VERSION=${{ needs.release.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Attest the image

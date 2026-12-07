@@ -38,6 +38,10 @@ const ASSIDUITY_ACTIONS: &[&str] = &["semester_changed", "mark_picked", "subject
 const JUSTIFY_STEPS: &[&str] = &["opened", "reason_picked", "proof_chosen", "review_shown", "composed", "closed"];
 const JUSTIFY_REACHED: &[&str] = &["reason", "proof", "review", "composed"];
 const PLANNING_VIEWS: &[&str] = &["day", "two_days", "week", "list"];
+// Where the site offers the apps (app_promo): the home-screen web app's
+// screen, the install sheet, the landing's hero, header and footer, the
+// sidebar's apps button.
+const APP_PROMO_SURFACES: &[&str] = &["takeover", "install_sheet", "landing_hero", "landing_header", "landing_footer", "sidebar"];
 const PLANNING_ACTIONS: &[&str] = &[
     "view_changed", "day_changed", "week_changed", "today", "calendar_picked", "day_opened", "course_opened", "occurrence_opened", "retry", "open_account", "ics_exported",
     "share_opened", "directory_opened", "directory_picked",
@@ -418,6 +422,18 @@ const EVENTS: &[Event] = &[
         },
         without_session: false,
     },
+    // The apps, offered on the site: where (`surface`), and what the visitor
+    // did there: saw it, opened the QR code or the apps' modal, went to the
+    // download, closed it. `app`: the one downloaded, or the modal's tab
+    // opened. Signed out too: the landing and the home-screen screen come
+    // before any sign-in.
+    Event {
+        name: "app_promo",
+        properties: &[("surface", OneOf(APP_PROMO_SURFACES)), ("action", OneOf(&["shown", "opened", "download", "dismissed"])), ("app", OneOf(&["iphone", "mac"]))],
+        required: &["surface", "action"],
+        refine: as_is,
+        without_session: true,
+    },
     // A page's launch announcement. Versions from before the Planning's only
     // announced « Mes notes », and don't say which.
     Event {
@@ -480,6 +496,19 @@ mod tests {
 
     fn kept(event_name: &str, properties: Value) -> Option<Value> {
         keep(event_name, properties, true)
+    }
+
+    #[test]
+    fn app_promo_says_where_and_what_signed_in_or_not() {
+        for surface in APP_PROMO_SURFACES {
+            for action in ["shown", "opened", "download", "dismissed"] {
+                assert_eq!(keep("app_promo", json!({ "surface": surface, "action": action }), false), Some(json!({ "surface": surface, "action": action })));
+            }
+        }
+        assert_eq!(kept("app_promo", json!({ "surface": "sidebar", "action": "opened", "app": "mac", "tab": "x" })), Some(json!({ "surface": "sidebar", "action": "opened", "app": "mac" })));
+        assert_eq!(kept("app_promo", json!({ "surface": "sidebar", "action": "opened", "app": "android" })), Some(json!({ "surface": "sidebar", "action": "opened" })));
+        assert!(kept("app_promo", json!({ "surface": "banner", "action": "shown" })).is_none());
+        assert!(kept("app_promo", json!({ "surface": "takeover" })).is_none());
     }
 
     #[test]

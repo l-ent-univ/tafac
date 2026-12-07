@@ -13,8 +13,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# Commit shown in "À propos" (the build context has no .git).
+# Commit shown in "À propos" (the build context has no .git), and the
+# release's version next to it (vite.config.js).
 ARG BUILD_HASH
+ARG TAFAC_APP_VERSION
 RUN npm run build
 
 # --- The server: the gateway, built with tonAPI at the commit back/ pins ---

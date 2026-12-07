@@ -207,6 +207,13 @@ export function track(event, properties = {}) {
   }
 }
 
+// The apps, offered on the site (app_promo, the gateway's schema.rs):
+// `surface` where, `action` what ('shown', 'opened': the QR code or the
+// apps' modal, 'download', 'dismissed'), `app` 'iphone' or 'mac'.
+export function trackAppPromo(surface, action, app = null) {
+  track('app_promo', app ? { surface, action, app } : { surface, action })
+}
+
 export function getDurationBucket(durationMs) {
   if (durationMs < 500) return '<500ms'
   if (durationMs < 1000) return '<1s'
