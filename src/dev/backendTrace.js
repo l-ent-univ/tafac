@@ -4,9 +4,8 @@ import { createElement } from 'react'
 // gateway (back/crates/tafac-gateway) says so on the answers it makes itself
 // (`x-tafac-answered-by: tonapi`); every other answer is the Node server's,
 // but the demo account's, which the page makes itself (src/demoServer.js).
-// src/entApi.js notes each answer here, and src/dev/BackendMarks.jsx draws
-// what was noted: an outline around what a route feeds, and a panel listing
-// every route asked.
+// src/entApi.js notes each answer here. Its panel (« Qui répond ? » and the
+// outlines) was removed: what is noted stays in getBackendAnswers().
 
 const ANSWERED_BY_HEADER = 'x-tafac-answered-by'
 const answers = new Map()
@@ -53,8 +52,8 @@ export function getBackendAnswers() {
 }
 
 // A component whose content comes from these routes: in development it is
-// wrapped in an element without a box of its own (display: contents), which
-// BackendMarks finds and outlines. In a build it is the component itself.
+// wrapped in an element without a box of its own (display: contents), its
+// routes on it (data-backend-routes). In a build it is the component itself.
 export function markBackend(Component, routes) {
   if (!import.meta.env.DEV) return Component
 
