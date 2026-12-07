@@ -179,6 +179,11 @@ const gitHash = (() => {
   catch { return 'dev' }
 })()
 
+// The release's version (x.y.z) the page is built for, shown in « À propos »
+// (AboutModal): CI passes it (ci.yml's image, ios.yml's app). A local
+// build has none: « À propos » shows the commit alone.
+const appVersion = /^\d+\.\d+\.\d+$/.test(process.env.TAFAC_APP_VERSION ?? '') ? process.env.TAFAC_APP_VERSION : null
+
 // Collab Sans under the file names the versions up to v0.28.0 ask for. Those
 // files spaced every letter apart on Windows (src/index.css). A browser still
 // on one of those versions keeps its stylesheet (the service worker's) but
@@ -247,6 +252,7 @@ export default defineConfig(({ command, isSsrBuild }) => ({
   },
   define: {
     __BUILD_HASH__: JSON.stringify(gitHash),
+    __APP_VERSION__: JSON.stringify(appVersion),
     __TAFAC_MCP_SHA256__: JSON.stringify(command === 'build' ? mcpSha256 : null),
   },
   plugins: [

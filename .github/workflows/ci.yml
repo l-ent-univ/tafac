@@ -184,7 +184,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: BUILD_HASH=${{ github.sha }}
+          build-args: |
+            BUILD_HASH=${{ github.sha }}
+            TAFAC_APP_VERSION=${{ needs.release.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Attest the image
