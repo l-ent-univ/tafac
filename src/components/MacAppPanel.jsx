@@ -173,10 +173,12 @@ const MAC_FEATURES = [
   },
 ]
 
-function MacFeatures() {
+// What an app does that the website doesn't, two by two: the Mac's here,
+// the iPhone's in the apps' modal (AppsDownloadModal).
+export function AppFeatures({ features, label }) {
   return (
-    <ul className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-3.5 p-0 max-[480px]:grid-cols-1" aria-label="Seulement dans l’app Mac">
-      {MAC_FEATURES.map((feature) => (
+    <ul className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-3.5 p-0 max-[480px]:grid-cols-1" aria-label={label}>
+      {features.map((feature) => (
         <li key={feature.title} className="flex min-w-0 items-start gap-2.5">
           <span
             className="lent-button lent-button--tag relative flex size-8 shrink-0 items-center justify-center rounded-[10px]"
@@ -321,7 +323,9 @@ function HowToTell() {
 // its picture, the chip to choose and the download. `initialPlatform`: the
 // chip the browser told (Chromium), else Apple Silicon. `onDone`: once the
 // download starts (the disk image comes as an attachment: the page stays).
+// A chip the browser told needs no choosing: no chooser, one download.
 export function MacAppPanel({ installers, initialPlatform = null, onDone }) {
+  const known = initialPlatform != null
   const [platform, setPlatform] = useState(initialPlatform ?? 'darwin-aarch64')
   const chosen = CHOICES.find((choice) => choice.platform === platform) ?? CHOICES[0]
   const handleDownload = () => {
@@ -349,15 +353,20 @@ export function MacAppPanel({ installers, initialPlatform = null, onDone }) {
             Tafac pour Mac
           </h2>
           <p className="m-0 text-[15px] leading-[1.4] text-text-secondary">
-            {r('Choisis la version qui correspond à la puce de ce Mac', 'Choisissez la version qui correspond à la puce de ce Mac')}
+            {known
+              ? `La version pour la puce de ce Mac, ${chosen.title}`
+              : r('Choisis la version qui correspond à la puce de ce Mac', 'Choisissez la version qui correspond à la puce de ce Mac')}
           </p>
         </div>
 
-        <ChipChooser value={platform} onChange={setPlatform} />
+        {known ? null : (
+          <>
+            <ChipChooser value={platform} onChange={setPlatform} />
+            <HowToTell />
+          </>
+        )}
 
-        <HowToTell />
-
-        <MacFeatures />
+        <AppFeatures features={MAC_FEATURES} label="Seulement dans l’app Mac" />
       </div>
 
       <div className="flex items-center justify-end gap-2.5 px-7 pt-5 pb-7 max-sm:px-5 max-sm:flex-col max-sm:items-stretch">
@@ -365,10 +374,12 @@ export function MacAppPanel({ installers, initialPlatform = null, onDone }) {
           <Icon icon="ph:download-simple" className="size-[18px]" aria-hidden="true" />
           Télécharger pour
           {/* The chip's name slides in when the pick changes, the button's
-              width easing to it. */}
-          <EasedWidth>
-            <span key={chosen.platform} className="mac-choice-name">{chosen.title}</span>
-          </EasedWidth>
+              width easing to it. Told by the browser: just « Mac ». */}
+          {known ? ' Mac' : (
+            <EasedWidth>
+              <span key={chosen.platform} className="mac-choice-name">{chosen.title}</span>
+            </EasedWidth>
+          )}
         </LentButton>
       </div>
     </>

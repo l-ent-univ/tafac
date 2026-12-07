@@ -11225,6 +11225,16 @@ div:has(> .justify-ticket) {
   91%, 100% { opacity: 0; transform: scale(0.6); }
 }
 
+/* The apps' modals scroll without a bar: on a short window it would show,
+   and while the card scales in it flashes and goes. */
+.apps-modal {
+  scrollbar-width: none;
+}
+
+.apps-modal::-webkit-scrollbar {
+  display: none;
+}
+
 .apps-tab-panel {
   animation: apps-tab-panel 320ms cubic-bezier(0.32, 0.72, 0, 1);
 }

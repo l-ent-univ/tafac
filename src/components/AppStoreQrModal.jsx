@@ -41,7 +41,7 @@ const DOTS = APP_STORE_QR_ROWS.flatMap((row, y) => [...row].flatMap((cell, x) =>
 
 // The code, dark on white in both themes (cameras read it best so), its
 // finders as rounded squares and the app's icon in its middle.
-function AppStoreQr({ className = '' }) {
+export function AppStoreQr({ className = '' }) {
   // An image keeps its own size between its edges: placed and sized here.
   const iconStart = `${((ICON_START + 0.5) / SIZE) * 100}%`
   const iconSize = `${((ICON_MODULES - 1) / SIZE) * 100}%`
@@ -131,7 +131,7 @@ function AppStoreQrModal({ open, onClose }) {
       <section
         ref={dialogRef}
         tabIndex={-1}
-        className="glass-solid glass--quiet modal-surface relative flex outline-none w-[min(400px,100%)] max-h-[calc(var(--app-h)-40px)] flex-col items-center overflow-y-auto overflow-x-hidden corners-[32px] border px-8 pt-10 pb-8 text-center font-body text-[var(--color-text)] animate-modal-card-in max-sm:px-6"
+        className="apps-modal glass-solid glass--quiet modal-surface relative flex outline-none w-[min(400px,100%)] max-h-[calc(var(--app-h)-40px)] flex-col items-center overflow-y-auto overflow-x-hidden corners-[32px] border px-8 pt-10 pb-8 text-center font-body text-[var(--color-text)] animate-modal-card-in max-sm:px-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby="app-store-qr-title"
