@@ -15,6 +15,7 @@ import { isPrivacyPolicyPath } from './privacyPolicy'
 import { playOtpSound } from './otpSound'
 import OnboardingCompletionPage from './components/OnboardingCompletionPage'
 import PwaInstallPrompt from './components/PwaInstallPrompt'
+import IphoneAppTakeover from './components/IphoneAppTakeover'
 import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
@@ -3443,6 +3444,8 @@ function App() {
         onVisibleChange={setIsInstallPromptVisible}
       />
       <ChangelogSheet />
+      {/* The iPhone's home-screen web app: the App Store's app first. */}
+      <IphoneAppTakeover />
       <PwaUpdateManager
         forceOpen={forceUpdatePrompt}
         onForceOpenChange={setForceUpdatePrompt}

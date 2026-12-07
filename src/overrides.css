@@ -11264,3 +11264,26 @@ div:has(> .justify-ticket) {
 :root[data-device] .not-phone {
   display: none !important;
 }
+
+/* ── The iPhone's home-screen web app (IphoneAppTakeover) ──
+   The App Store's app over the whole screen: in as the page opens, out
+   quickly once dismissed. */
+.iphone-app-takeover {
+  animation: iphone-app-takeover-in 320ms ease-out;
+}
+
+.iphone-app-takeover.is-leaving {
+  opacity: 0;
+  transition: opacity 220ms ease-in;
+}
+
+@keyframes iphone-app-takeover-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iphone-app-takeover {
+    animation: none;
+  }
+}

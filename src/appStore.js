@@ -17,3 +17,13 @@ export function isIphoneBrowser() {
     return false
   }
 }
+
+// The web app on an iPhone's home screen (Safari's « Sur l'écran
+// d'accueil »): it opens on the App Store's app (IphoneAppTakeover).
+export function isIphoneHomeScreenApp() {
+  try {
+    return isIphoneBrowser() && (window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches)
+  } catch {
+    return false
+  }
+}
