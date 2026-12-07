@@ -7,6 +7,11 @@
     "login": "Se connecter",
     "download": "Télécharger"
   },
+  "appStoreQr": {
+    "title": "{appName} sur iPhone",
+    "body": "Scannez le code avec l’appareil photo de votre iPhone",
+    "open": "Ouvrir l’App Store"
+  },
   "hero": {
     "title": "Votre journée à la fac, en un coup d’œil.",
     "universityTitle": "Votre journée à {university}, en un coup d’œil.",
@@ -14,6 +19,7 @@
     "cta": "Me connecter avec mon ENT",
     "download": "Télécharger l’app",
     "iosOnly": "iOS uniquement",
+    "qr": "Télécharger l’app",
     "disclaimer": "Projet étudiant indépendant, non officiel, non affilié à {university}",
     "compatible": "Compatible avec :"
   },

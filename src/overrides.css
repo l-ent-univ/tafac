@@ -11182,8 +11182,11 @@ div:has(> .justify-ticket) {
 /* ── iPhone (index.html) ──
    On an iPhone's browser, index.html marks the page data-device="iphone"
    before it paints: the landing then offers the App Store's app
-   (.iphone-only) instead of signing in on the site (.not-iphone). */
+   (.iphone-only) instead of signing in on the site (.not-iphone). On an
+   Android phone, data-device="android": no App Store QR code (.not-phone)
+   on either phone. */
 :root:not([data-device="iphone"]) .iphone-only,
-:root[data-device="iphone"] .not-iphone {
+:root[data-device="iphone"] .not-iphone,
+:root[data-device] .not-phone {
   display: none !important;
 }

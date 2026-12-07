@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import universityConfig from '@university'
 import heroVideo from '../assets/landing/landing-hero.mp4'
 import heroPoster from '../assets/landing/landing-hero-poster.webp'
@@ -29,6 +29,7 @@ import UniversityMarquee from './UniversityMarquee'
 import SecurityShowcase from './SecurityShowcase'
 import SmoothSurface from './SmoothSurface'
 import AppleLogo from './AppleLogo'
+import AppStoreQrModal from './AppStoreQrModal'
 
 // Papillon's block at the end instead of the free/contact one (the same
 // switch as every other mention, src/papillon.js).
@@ -82,6 +83,8 @@ function HeroFilm({ theme }) {
 function LandingPage({ onLogin }) {
   const [preview] = useState(() => buildLandingPreview())
   const [selectedShowcaseTab, setShowcaseTabId] = useState(SHOWCASE_TABS[0]?.id ?? null)
+  const [isQrOpen, setQrOpen] = useState(false)
+  const closeQr = useCallback(() => setQrOpen(false), [])
   const isDark = useIsDarkTheme()
 
   // An address to a page's panel (/#messagerie): that tab, scrolled to
@@ -137,9 +140,20 @@ function LandingPage({ onLogin }) {
             </p>
             {/* On an iPhone, the App Store's app instead of signing in
                 here (src/appStore.js). */}
-            <LentButton className="not-iphone mt-7 min-h-[60px]! px-9! text-[19px]! max-md:mt-6" onClick={onLogin}>
-              {copyText(copy.hero.cta)}
-            </LentButton>
+            <div className="not-iphone mt-7 flex flex-wrap items-center justify-center gap-3 md:justify-start max-md:mt-6">
+              <LentButton className="min-h-[60px]! px-9! text-[19px]!" onClick={onLogin}>
+                {copyText(copy.hero.cta)}
+              </LentButton>
+              {/* Elsewhere than on a phone, the iPhone app's QR code. */}
+              <button
+                type="button"
+                onClick={() => setQrOpen(true)}
+                className="not-phone glass-solid inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full border px-7 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap text-text cursor-pointer"
+              >
+                <AppleLogo className="-mt-[3px] size-[20px]" />
+                {copyText(copy.hero.qr)}
+              </button>
+            </div>
             <div className="iphone-only mt-6 flex flex-col items-center md:mt-7 md:items-start">
               <a
                 href={APP_STORE_URL}
@@ -199,6 +213,7 @@ function LandingPage({ onLogin }) {
         </div>
         <LandingFooter onLogin={onLogin} />
       </div>
+      <AppStoreQrModal open={isQrOpen} onClose={closeQr} />
     </>
   )
 }
