@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import universityConfig from '@university'
+import { APP_STORE_URL } from '../appStore'
 import { copy, copyText } from '../landingCopy'
 import { scrollToSection } from '../landingMotion'
 import { getPapillonUrl, readPapillonDebugOverride } from '../papillon'
@@ -7,6 +9,8 @@ import BetaTag from './BetaTag'
 import FooterHills from './FooterHills'
 import LogoBut1 from './LogoBut1'
 import PapillonBadge from './PapillonBadge'
+import AppStoreQrModal from './AppStoreQrModal'
+import { trackAppPromo } from '../analytics'
 
 const repoUrl = universityConfig.branding.about?.repoUrl?.replace(/\/$/, '') ?? null
 const papillonUrl = getPapillonUrl(universityConfig.branding, readPapillonDebugOverride())
@@ -28,6 +32,7 @@ function FooterLink({ href, children }) {
 // Under them, across the whole width, the meadow the page ends on
 // (FooterHills): its empty sky sits behind the last line.
 function LandingFooter({ onLogin }) {
+  const [isQrOpen, setQrOpen] = useState(false)
   return (
     <footer className="border-t border-border/60">
       <div className="relative z-10 mx-auto flex w-full max-w-[1128px] flex-col gap-10 px-6 pt-12 pb-10 max-md:px-4 max-md:pt-10 max-md:pb-8">
@@ -54,6 +59,14 @@ function LandingFooter({ onLogin }) {
               <a href="#faq" className={LINK_CLASSES} onClick={(event) => scrollToSection(event, 'faq')}>
                 {copyText(copy.footer.faq)}
               </a>
+              {/* The iPhone app: the App Store on an iPhone, its QR code
+                  elsewhere, nothing on an Android phone (overrides.css). */}
+              <a href={APP_STORE_URL} onClick={() => trackAppPromo('landing_footer', 'download', 'iphone')} className={`iphone-only ${LINK_CLASSES}`}>
+                {copyText(copy.footer.iphoneApp)}
+              </a>
+              <button type="button" className={`not-phone ${BUTTON_CLASSES}`} onClick={() => { trackAppPromo('landing_footer', 'opened', 'iphone'); setQrOpen(true) }}>
+                {copyText(copy.footer.iphoneApp)}
+              </button>
               <button type="button" className={BUTTON_CLASSES} onClick={onLogin}>
                 {copyText(copy.footer.login)}
               </button>
@@ -71,6 +84,7 @@ function LandingFooter({ onLogin }) {
         </p>
       </div>
       <FooterHills className="-mt-[13vw]" />
+      <AppStoreQrModal open={isQrOpen} onClose={() => setQrOpen(false)} surface="landing_footer" />
     </footer>
   )
 }
