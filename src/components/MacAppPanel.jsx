@@ -352,11 +352,12 @@ export function MacAppPanel({ installers, initialPlatform = null, onDone }) {
           <h2 id="apps-modal-title-mac" className="m-0 font-display text-[28px] font-bold leading-[1.1] tracking-[-0.01em]">
             Tafac pour Mac
           </h2>
-          <p className="m-0 text-[15px] leading-[1.4] text-text-secondary">
-            {known
-              ? `La version pour la puce de ce Mac, ${chosen.title}`
-              : r('Choisis la version qui correspond à la puce de ce Mac', 'Choisissez la version qui correspond à la puce de ce Mac')}
-          </p>
+          {/* A chip the browser told: nothing to choose, nothing to say. */}
+          {known ? null : (
+            <p className="m-0 text-[15px] leading-[1.4] text-text-secondary">
+              {r('Choisis la version qui correspond à la puce de ce Mac', 'Choisissez la version qui correspond à la puce de ce Mac')}
+            </p>
+          )}
         </div>
 
         {known ? null : (
