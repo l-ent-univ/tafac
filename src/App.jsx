@@ -16,6 +16,7 @@ import { playOtpSound } from './otpSound'
 import OnboardingCompletionPage from './components/OnboardingCompletionPage'
 import PwaInstallPrompt from './components/PwaInstallPrompt'
 import IphoneAppTakeover from './components/IphoneAppTakeover'
+import IosSettingsImport from './components/IosSettingsImport'
 import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
@@ -3446,6 +3447,8 @@ function App() {
       <ChangelogSheet />
       {/* The iPhone's home-screen web app: the App Store's app first. */}
       <IphoneAppTakeover />
+      {/* The iOS app: the website's settings, brought by its link. */}
+      <IosSettingsImport />
       <PwaUpdateManager
         forceOpen={forceUpdatePrompt}
         onForceOpenChange={setForceUpdatePrompt}
