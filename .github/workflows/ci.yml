@@ -72,8 +72,9 @@ jobs:
         with:
           context: .
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # The same cache as the release's Intel build (docker-platform).
+          cache-from: type=gha,scope=amd64
+          cache-to: type=gha,scope=amd64,mode=max
 
   release:
     name: GitHub release
@@ -152,9 +153,73 @@ jobs:
       tag: v${{ needs.release.outputs.version }}
     secrets: inherit
 
+  # The image, for Intel and ARM servers: each platform built on its own
+  # machine, natively (the ARM half emulated on an Intel machine took 30 to
+  # 50 minutes, the gateway's Rust compiled under QEMU), both at once. Each
+  # pushes its image by digest only and hands over its frontend; the job
+  # after puts them under the release's tags.
+  docker-platform:
+    name: Docker image (${{ matrix.arch }})
+    needs: release
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ${{ env.IMAGE }}
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            BUILD_HASH=${{ github.sha }}
+            TAFAC_APP_VERSION=${{ needs.release.outputs.version }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+      # The frontend as this platform's image serves it, compared with the
+      # other's in the job after.
+      - name: Take the frontend out of the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          id=$(docker create --platform "linux/${{ matrix.arch }}" "$IMAGE@$DIGEST")
+          docker cp "$id:/app/dist" "dist-${{ matrix.arch }}"
+          docker rm "$id" > /dev/null
+          mkdir digest && touch "digest/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: |
+            digest
+            dist-${{ matrix.arch }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   docker-publish:
     name: Docker image
-    needs: release
+    needs: [release, docker-platform]
     runs-on: ubuntu-latest
     permissions:
       # contents: write to add the manifest to the release; id-token and
@@ -164,8 +229,10 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
@@ -181,45 +248,34 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=v${{ needs.release.outputs.version }}
             type=raw,value=latest
             type=sha
-      - id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            BUILD_HASH=${{ github.sha }}
-            TAFAC_APP_VERSION=${{ needs.release.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      # One image for both platforms, under every tag: the two digests
+      # pushed above.
+      - id: manifest
+        name: Put both platforms under the release's tags
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          args=()
+          while read -r tag; do args+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          for file in digest/*; do args+=("$IMAGE@sha256:$(basename "$file")"); done
+          # Both platforms, or nothing is published.
+          test "$(find digest -type f | wc -l)" -eq 2
+          docker buildx imagetools create "${args[@]}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Attest the image
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
           push-to-registry: true
-      # The frontend as the image serves it, from both platforms: they must
-      # match byte for byte (the build is reproducible), or nothing is
-      # attested. .prerender/ isn't served (dotfiles), robots.txt is
+      # The two platforms' frontends must match byte for byte (the build is
+      # reproducible), or nothing is attested. .prerender/ isn't served
+      # (dotfiles): the server reads it into the pages it sends, never
+      # serves it as a file (left out of the manifest too); robots.txt is
       # generated by the server.
-      - name: Take the frontend out of the image
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+      - name: Compare the two platforms' frontends
         run: |
-          for platform in amd64 arm64; do
-            id=$(docker create --platform "linux/$platform" "$IMAGE@$DIGEST")
-            docker cp "$id:/app/dist" "dist-$platform"
-            docker rm "$id" > /dev/null
-            # One multi-platform digest can't be pulled for a second
-            # platform while the first is stored ("cannot overwrite
-            # digest"): dropped before the next.
-            docker image rm "$IMAGE@$DIGEST" > /dev/null
-          done
-          # The two platforms' frontends are the same files, the pre-rendered
-          # pages aside: the server reads .prerender into the pages it sends,
-          # never serves it as a file (left out of the manifest too).
           diff -r -x .prerender dist-amd64 dist-arm64
           (cd dist-amd64 && find . -type f ! -path './.prerender/*' ! -name robots.txt | sed 's|^\./||' | LC_ALL=C sort | xargs -d '\n' sha256sum) > dist-manifest.sha256
           cp dist-amd64/index.html index.template.html
