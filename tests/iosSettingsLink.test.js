@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { listenForSettingsLinks, SETTINGS_LINK_EVENT, takeSettingsLink } from '../src/iosSettingsLink.js'
+import { isSettingsLinkHeld, listenForSettingsLinks, SETTINGS_LINK_EVENT, settingsImportQuestion, takeSettingsLink } from '../src/iosSettingsLink.js'
+import { ONBOARDING_DONE, ONBOARDING_STARTED, readOnboarding, resolveOnboardingStep, writeOnboarding } from '../src/iosOnboarding.js'
+import { setRegister } from '../src/register.js'
 
 // The app's route: the link kept, given once.
 function appRoute(links = []) {
@@ -67,4 +69,53 @@ test('nothing is asked outside the iOS app', async () => {
   await settle()
   assert.deepEqual(route.asked, [])
   assert.deepEqual(links, [])
+})
+
+function createStorage() {
+  const map = new Map()
+  return { getItem: (key) => (map.has(key) ? map.get(key) : null), setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key) }
+}
+
+test('the question waits for the first launch\'s story, and the reload after it never shows the story again', () => {
+  // Before the first session check: what the first launch shows isn't known.
+  assert.equal(isSettingsLinkHeld({ checked: false, step: null }), true)
+
+  // A first launch, as the app opened by the link finds it.
+  const storage = createStorage()
+  const first = resolveOnboardingStep({ stored: readOnboarding(storage) })
+  assert.equal(first.step, 'story')
+  assert.equal(isSettingsLinkHeld({ checked: true, step: first.step }), true)
+
+  // The story over, or skipped with « Passer » (leaveStory): its end stored.
+  writeOnboarding(ONBOARDING_STARTED, storage)
+  const after = resolveOnboardingStep({ stored: readOnboarding(storage) })
+  assert.equal(after.step, 'university')
+  assert.equal(isSettingsLinkHeld({ checked: true, step: after.step }), false)
+
+  // « Importer »: the page loads again, past the story.
+  const reloaded = resolveOnboardingStep({ stored: readOnboarding(storage), hasUniversity: true })
+  assert.notEqual(reloaded.step, 'story')
+
+  // The other steps, or none, don't hold it.
+  for (const step of ['university', 'signin', 'group', 'notifications', null]) {
+    assert.equal(isSettingsLinkHeld({ checked: true, step }), false, String(step))
+  }
+  assert.equal(resolveOnboardingStep({ stored: ONBOARDING_DONE }).step, null)
+})
+
+test('the question, in the student\'s register, with what would come over', () => {
+  setRegister('vous')
+  assert.deepEqual(settingsImportQuestion(['l-ent:establishment', 'l-ent:local-pins']), {
+    title: 'Importer vos réglages du site ?',
+    message: 'Établissement et Favoris',
+    buttons: [
+      { id: 'cancel', label: 'Annuler', style: 'cancel' },
+      { id: 'import', label: 'Importer', preferred: true },
+    ],
+  })
+  setRegister('tu')
+  assert.equal(settingsImportQuestion(['l-ent:weather-city']).title, 'Importer tes réglages du site ?')
+  assert.equal(settingsImportQuestion(['l-ent:weather-city']).message, 'Quelques réglages')
+  setRegister('vous')
+  assert.deepEqual(settingsImportQuestion([]), { title: 'Rien à importer', message: 'L’app a déjà ces réglages', buttons: [{ id: 'ok', label: 'OK' }] })
 })

@@ -17,6 +17,7 @@ import OnboardingCompletionPage from './components/OnboardingCompletionPage'
 import PwaInstallPrompt from './components/PwaInstallPrompt'
 import IphoneAppTakeover from './components/IphoneAppTakeover'
 import IosSettingsImport from './components/IosSettingsImport'
+import { isSettingsLinkHeld } from './iosSettingsLink'
 import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
@@ -3447,8 +3448,9 @@ function App() {
       <ChangelogSheet />
       {/* The iPhone's home-screen web app: the App Store's app first. */}
       <IphoneAppTakeover />
-      {/* The iOS app: the website's settings, brought by its link. */}
-      <IosSettingsImport />
+      {/* The iOS app: the website's settings, brought by its link; asked
+          once the first launch's story is over. */}
+      <IosSettingsImport held={isSettingsLinkHeld({ checked: hasCheckedInitialSession, step: iosOnboarding.step })} />
       <PwaUpdateManager
         forceOpen={forceUpdatePrompt}
         onForceOpenChange={setForceUpdatePrompt}
