@@ -281,11 +281,24 @@ l’app : transférer mes réglages », when it has settings to carry.
   of it.
 - **The student says yes first** (`src/components/IosSettingsImport.jsx`):
   any page can open such a link, so where the old address was checked by
-  the referrer, the app asks « Importer vos réglages du site ? », with what
-  would come over (« Établissement, Favoris et Couleurs »): only the
-  settings the app doesn't have yet, since one set in the app is kept.
-  « Importer » stores them and the page loads again with them; then the
-  student signs in, as usual. Nothing left to bring: « Rien à importer ».
+  the referrer, the app asks « Importer vos réglages du site ? » in the
+  system's alert (« Menus », the alert), with what would come over
+  (« Établissement, Favoris et Couleurs »): only the settings the app
+  doesn't have yet, since one set in the app is kept. « Importer » (the
+  preferred button) stores them and the page loads again with them; then
+  the student signs in, as usual. Nothing left to bring: « Rien à
+  importer », one « OK ». Where the system's alert can't show, the page's
+  own dialog asks the same.
+- **Never over the first launch's story**: the question waits for the
+  first session check and, on a first launch, for the story's end (or
+  « Passer »), which stores that it is over (`isSettingsLinkHeld`,
+  `src/iosSettingsLink.js`). The page loading again after « Importer »
+  goes on to the university's step, never through the story again.
+- **Moodle's view** leaves the screen under the question, by the page's
+  own rule (`isSlotCovered`, `src/desktopMoodle.js`: the body's
+  `native-alert-open` while the alert is up, as under the page's dialogs),
+  and comes back after « Annuler »; « Importer » reloads the page, which
+  hides it anyway.
 - Safari asks before opening the app (« Ouvrir dans « Tafac » ? »). The app
   not installed, the link opens nothing: the action says « J’ai l’app ».
 
@@ -346,6 +359,15 @@ second small plugin (`src-tauri/plugins/menu`).
 - **Where it can't be the system's, it is the page's own**, as on the web:
   before iOS 17.4 (the app's route answers 501, once), and a list the
   system couldn't draw (each label in its own font).
+
+**The alert** is the same plugin's (`alert`, `POST /__ios/alert`,
+`src/iosAlert.js`): a `UIAlertController` with a title, a line and its
+buttons (one in the cancel style at most, the preferred one in bold),
+presented over whatever is over the page. The button pressed comes back
+as a `tafac:alert` event, `{ token, id }`; a second alert replaces the
+first, which answers `null`. 501 where it can't show: the page asks in its
+own dialog. Used for the website's settings (« Settings from the
+website »).
 
 ## Glass
 
@@ -1014,9 +1036,11 @@ What is left:
   (« Links », Sending a file), checked in WebKit on a Mac with a page of
   its own, not yet in the app with a real mailbox.
 - **Settings from the website** (« Settings from the website »): the
-  takeover's link, the question and the import checked in a browser with
-  the app's address and its route answered by hand; the scheme opening the
-  app, closed and running, not yet on an iPhone.
+  takeover's link, the wait for the story, the question and the import
+  checked in a browser with the app's address and its routes answered by
+  hand; the alert's Swift compiled on its own (`swift build` of the menu
+  plugin for the iOS SDKs), never shown; the scheme opening the app,
+  closed and running, not yet on an iPhone.
 - **The tab bar over the sign-in form**, sometimes: the bar now goes as
   the page loads again (« The tab bar »). Not reproduced: if it shows
   again, it is another way to the form than a page replaced.
