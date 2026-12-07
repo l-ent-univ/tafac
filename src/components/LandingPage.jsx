@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Icon } from '@iconify/react'
 import universityConfig from '@university'
 import heroVideo from '../assets/landing/landing-hero.mp4'
 import heroPoster from '../assets/landing/landing-hero-poster.webp'
@@ -45,6 +44,15 @@ const APP_STORE_URL = 'https://apps.apple.com/fr/app/tafac-ent-de-ta-fac/id68355
 // On a phone's width, the hero's button downloads the app instead of
 // signing in (the header still signs in); not inside the apps themselves.
 const DOWNLOAD_ON_PHONE = !isNativeApp()
+
+// Apple's logo, its own drawing (Simple Icons, CC0), in the button's ink.
+function AppleLogo({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
+    </svg>
+  )
+}
 
 // The phone's film, in the theme's colours (the dark theme's own render, on
 // its near-black). With reduced motion it doesn't play: it shows its last
@@ -151,7 +159,7 @@ function LandingPage({ onLogin }) {
                   className="lent-button relative inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full px-9 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap no-underline"
                 >
                   <SmoothSurface />
-                  <Icon icon="ph:apple-logo-fill" className="size-[22px]" aria-hidden="true" />
+                  <AppleLogo className="-mt-[3px] size-[22px] shrink-0 overflow-visible" />
                   {copyText(copy.hero.download)}
                 </a>
                 <p className="m-0 mt-2 text-[13px] font-medium leading-snug text-text-muted font-body">
