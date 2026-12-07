@@ -302,14 +302,14 @@
 			path = "tafac-desktop";
 			sourceTree = "<group>";
 		};
-		"TEMP_2ADF03B5-A532-492E-83DA-736138DFF7E1" /* x86_64 */ = {
+		"TEMP_9E08DC91-47F3-4EEC-A237-973EBCE858C0" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
 			sourceTree = "<group>";
 		};
-		"TEMP_DB1E29E9-4500-43EA-B80C-D480F2965967" /* arm64 */ = {
+		"TEMP_A7E45C23-E09F-444D-AF5D-C2A6CD73842F" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
