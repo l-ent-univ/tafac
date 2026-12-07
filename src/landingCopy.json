@@ -11,6 +11,8 @@
     "universityTitle": "Votre journée à {university}, en un coup d’œil.",
     "subtitle": "Consultez votre prochain cours, vos notes, vos mails et vos devoirs à rendre dans une seule app.",
     "cta": "Me connecter avec mon ENT",
+    "download": "Télécharger l’app",
+    "iosOnly": "iOS uniquement",
     "disclaimer": "Projet étudiant indépendant, non officiel, non affilié à {university}",
     "compatible": "Compatible avec :"
   },

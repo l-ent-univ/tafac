@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Icon } from '@iconify/react'
 import universityConfig from '@university'
 import heroVideo from '../assets/landing/landing-hero.mp4'
 import heroPoster from '../assets/landing/landing-hero-poster.webp'
@@ -13,6 +14,7 @@ import { useIsDarkTheme } from '../useUeColor'
 import { listShowcaseTabs, showsFilm } from '../landingShowcase'
 import { scrollToShowcaseTab } from '../landingShowcaseScroll'
 import { getPapillonUrl, readPapillonDebugOverride } from '../papillon'
+import { isNativeApp } from '../desktopApp'
 import FeatureShowcase from './FeatureShowcase'
 import FilmShowcase from './FilmShowcase'
 import FloatingWidgets from './FloatingWidgets'
@@ -26,6 +28,7 @@ import LentButton from './LentButton'
 import PapillonVision from './PapillonVision'
 import UniversityMarquee from './UniversityMarquee'
 import SecurityShowcase from './SecurityShowcase'
+import SmoothSurface from './SmoothSurface'
 
 // Papillon's block at the end instead of the free/contact one (the same
 // switch as every other mention, src/papillon.js).
@@ -36,6 +39,12 @@ const SHOWCASE_TABS = listShowcaseTabs(universityConfig)
 // The film of every page on a phone, where the university has them all
 // (src/landingShowcase.js); the device section otherwise.
 const SHOWS_FILM = showsFilm(universityConfig)
+
+// The iPhone app on the App Store (the same app as index.html's banner).
+const APP_STORE_URL = 'https://apps.apple.com/fr/app/tafac-ent-de-ta-fac/id6835580411'
+// On a phone's width, the hero's button downloads the app instead of
+// signing in (the header still signs in); not inside the apps themselves.
+const DOWNLOAD_ON_PHONE = !isNativeApp()
 
 // The phone's film, in the theme's colours (the dark theme's own render, on
 // its near-black). With reduced motion it doesn't play: it shows its last
@@ -132,9 +141,24 @@ function LandingPage({ onLogin }) {
             <p className="m-0 max-w-[40ch] text-balance text-lg font-medium leading-snug text-text-muted font-body md:mt-5 max-md:text-base">
               {copyText(copy.hero.subtitle)}
             </p>
-            <LentButton className="mt-7 min-h-[60px]! px-9! text-[19px]! max-md:mt-6" onClick={onLogin}>
+            <LentButton className={`mt-7 min-h-[60px]! px-9! text-[19px]! max-md:mt-6 ${DOWNLOAD_ON_PHONE ? 'max-md:hidden!' : ''}`} onClick={onLogin}>
               {copyText(copy.hero.cta)}
             </LentButton>
+            {DOWNLOAD_ON_PHONE ? (
+              <div className="mt-6 flex flex-col items-center md:hidden">
+                <a
+                  href={APP_STORE_URL}
+                  className="lent-button relative inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full px-9 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap no-underline"
+                >
+                  <SmoothSurface />
+                  <Icon icon="ph:apple-logo-fill" className="size-[22px]" aria-hidden="true" />
+                  {copyText(copy.hero.download)}
+                </a>
+                <p className="m-0 mt-2 text-[13px] font-medium leading-snug text-text-muted font-body">
+                  {copyText(copy.hero.iosOnly)}
+                </p>
+              </div>
+            ) : null}
             {/* What Tafac is, right where it asks for the ENT password. */}
             <p className="m-0 mt-3 max-w-[44ch] text-balance text-[13px] font-semibold leading-snug text-text-secondary font-body">
               {copyText(copy.hero.disclaimer)}
