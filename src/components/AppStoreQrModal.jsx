@@ -8,11 +8,13 @@ import { APP_NAME } from '../seo'
 import AppleLogo from './AppleLogo'
 import CloseButton from './CloseButton'
 import SmoothSurface from './SmoothSurface'
+import { trackAppPromo } from '../analytics'
 
 // « Tafac sur iPhone »: on a computer (or any device but a phone), the
 // landing's second button and the sidebar's phone show the App Store's QR
 // code, to scan with the iPhone's camera, and the store's page for the one
-// who'd rather open it here. Opens and closes as the app’s modals do (AppsDownloadModal).
+// who'd rather open it here. `surface`: where it was opened, for the
+// statistics (trackAppPromo). Opens and closes as the app’s modals do (AppsDownloadModal).
 
 const SIZE = APP_STORE_QR_ROWS.length
 // The three corners' finder squares (7 modules), drawn as rounded squares
@@ -72,7 +74,7 @@ export function AppStoreQr({ className = '' }) {
 
 // The code, what to do with it and the store's page: the landing's modal
 // below, and the iPhone tab of the apps' modal (AppsDownloadModal).
-export function AppStoreQrPanel({ titleId, bodyId }) {
+export function AppStoreQrPanel({ titleId, bodyId, surface }) {
   return (
     <>
       {/* The code on its white tile, in an engraved well. */}
@@ -91,6 +93,7 @@ export function AppStoreQrPanel({ titleId, bodyId }) {
 
       <a
         href={APP_STORE_URL}
+        onClick={() => trackAppPromo(surface, 'download', 'iphone')}
         target="_blank"
         rel="noopener noreferrer"
         className="lent-button lent-button--black relative mt-6 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 font-body text-[16px] font-medium leading-[1.1] whitespace-nowrap no-underline"
@@ -103,7 +106,7 @@ export function AppStoreQrPanel({ titleId, bodyId }) {
   )
 }
 
-function AppStoreQrModal({ open, onClose }) {
+function AppStoreQrModal({ open, onClose, surface }) {
   const dialogRef = useRef(null)
 
   useEffect(() => {
@@ -140,7 +143,7 @@ function AppStoreQrModal({ open, onClose }) {
       >
         <CloseButton className="absolute top-4 right-4 z-10" label="Fermer" onClick={onClose} />
 
-        <AppStoreQrPanel titleId="app-store-qr-title" bodyId="app-store-qr-body" />
+        <AppStoreQrPanel titleId="app-store-qr-title" bodyId="app-store-qr-body" surface={surface} />
       </section>
     </div>,
     document.body,

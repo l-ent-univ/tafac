@@ -10,6 +10,7 @@ import AppleLogo from './AppleLogo'
 import LogoBut1 from './LogoBut1'
 import PapillonBadge from './PapillonBadge'
 import SmoothSurface from './SmoothSurface'
+import { trackAppPromo } from '../analytics'
 
 const repoUrl = universityConfig.branding.about?.repoUrl
 const LINK_CLASSES = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 border-0 bg-transparent text-[15px] font-semibold text-text no-underline transition-[background-color,box-shadow] duration-150 hover:bg-card hover:shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-text)_9%,transparent),0_1px_2px_rgb(0_0_0/0.06)] dark:hover:bg-white/8 dark:hover:shadow-[0_0_0_1px_rgb(255_255_255/0.06)]'
@@ -188,6 +189,7 @@ function LandingHeader({ onLogin, page = 'landing' }) {
               {/* On an iPhone, the App Store's app instead (src/appStore.js). */}
               <a
                 href={APP_STORE_URL}
+                onClick={() => trackAppPromo('landing_header', 'download', 'iphone')}
                 className="iphone-only lent-button lent-button--black inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[15px] font-medium no-underline"
               >
                 <SmoothSurface />

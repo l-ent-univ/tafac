@@ -9,6 +9,7 @@ import CloseButton from './CloseButton'
 import { AppFeatures, MacAppPanel } from './MacAppPanel'
 import { IPHONE_FEATURES } from '../iphoneFeatures'
 import SmoothSurface from './SmoothSurface'
+import { trackAppPromo } from '../analytics'
 
 // The apps of Tafac, in one modal (the sidebar's apps button, on a Mac's
 // website): « Mac », the disk image for this Mac's chip (MacAppPanel), and
@@ -48,6 +49,7 @@ function IphoneAppPanel() {
       <div className="mt-auto flex items-center justify-end gap-2.5 px-7 pt-5 pb-7 max-sm:px-5 max-sm:flex-col max-sm:items-stretch">
         <a
           href={APP_STORE_URL}
+          onClick={() => trackAppPromo('sidebar', 'download', 'iphone')}
           target="_blank"
           rel="noopener noreferrer"
           className="lent-button lent-button--black relative inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 font-body text-[15px] font-semibold leading-[1.1] whitespace-nowrap no-underline"
@@ -167,7 +169,7 @@ function AppsDownloadModal({ open, onClose, initialTab = 'mac', installers, init
             one fades in (.apps-tab-panel); the Mac's keeps its chip. */}
         <div className="grid">
           {[
-            { id: 'mac', content: <MacAppPanel installers={installers} initialPlatform={initialPlatform} onDone={onClose} /> },
+            { id: 'mac', content: <MacAppPanel installers={installers} initialPlatform={initialPlatform} onDone={() => { trackAppPromo('sidebar', 'download', 'mac'); onClose() }} /> },
             { id: 'iphone', content: <IphoneAppPanel /> },
           ].map((panel) => {
             const active = panel.id === tab

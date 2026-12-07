@@ -30,6 +30,7 @@ import SecurityShowcase from './SecurityShowcase'
 import SmoothSurface from './SmoothSurface'
 import AppleLogo from './AppleLogo'
 import AppStoreQrModal from './AppStoreQrModal'
+import { trackAppPromo } from '../analytics'
 
 // Papillon's block at the end instead of the free/contact one (the same
 // switch as every other mention, src/papillon.js).
@@ -147,7 +148,7 @@ function LandingPage({ onLogin }) {
               {/* Elsewhere than on a phone, the iPhone app's QR code. */}
               <button
                 type="button"
-                onClick={() => setQrOpen(true)}
+                onClick={() => { trackAppPromo('landing_hero', 'opened', 'iphone'); setQrOpen(true) }}
                 className="not-phone glass-solid inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full border px-7 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap text-text cursor-pointer"
               >
                 <AppleLogo className="-mt-[3px] size-[20px]" />
@@ -157,6 +158,7 @@ function LandingPage({ onLogin }) {
             <div className="iphone-only mt-6 flex flex-col items-center md:mt-7 md:items-start">
               <a
                 href={APP_STORE_URL}
+                onClick={() => trackAppPromo('landing_hero', 'download', 'iphone')}
                 className="lent-button lent-button--black relative inline-flex min-h-[60px] items-center justify-center gap-2 rounded-full px-9 font-body text-[19px] font-medium leading-[1.1] whitespace-nowrap no-underline"
               >
                 <SmoothSurface />
@@ -213,7 +215,7 @@ function LandingPage({ onLogin }) {
         </div>
         <LandingFooter onLogin={onLogin} />
       </div>
-      <AppStoreQrModal open={isQrOpen} onClose={closeQr} />
+      <AppStoreQrModal open={isQrOpen} onClose={closeQr} surface="landing_hero" />
     </>
   )
 }

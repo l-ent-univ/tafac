@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { trackAppPromo, useAnalyticsAvailable } from '../analytics'
 import appIcon from '../assets/ios-app-icon.webp'
 import { APP_STORE_URL, isIphoneHomeScreenApp } from '../appStore'
 import { IPHONE_FEATURES } from '../iphoneFeatures'
@@ -27,10 +28,20 @@ function isDismissed() {
 export default function IphoneAppTakeover() {
   const [shown, setShown] = useState(() => isIphoneHomeScreenApp() && !isDismissed())
   const [leaving, setLeaving] = useState(false)
+  // Seen, said once the statistics are known to be on (the session's first
+  // answer): sent before, it would be dropped.
+  const analyticsAvailable = useAnalyticsAvailable()
+  const reportedShown = useRef(false)
+  useEffect(() => {
+    if (!shown || !analyticsAvailable || reportedShown.current) return
+    reportedShown.current = true
+    trackAppPromo('takeover', 'shown')
+  }, [shown, analyticsAvailable])
 
   if (!shown) return null
 
   const dismiss = () => {
+    trackAppPromo('takeover', 'dismissed')
     try {
       localStorage.setItem(DISMISSED_KEY, '1')
     } catch {
@@ -82,6 +93,7 @@ export default function IphoneAppTakeover() {
 
         <a
           href={APP_STORE_URL}
+          onClick={() => trackAppPromo('takeover', 'download', 'iphone')}
           className="lent-button lent-button--black relative mt-10 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full px-6 font-body text-[18px] font-medium leading-[1.1] whitespace-nowrap no-underline"
         >
           <SmoothSurface />

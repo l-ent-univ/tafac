@@ -4,6 +4,7 @@ import { APP_NAME } from '../seo'
 import { r } from '../register.js'
 import { isNativeApp } from '../desktopApp'
 import { APP_STORE_URL, isIphoneBrowser } from '../appStore'
+import { trackAppPromo } from '../analytics'
 import AppleLogo from './AppleLogo'
 import SmoothSurface from './SmoothSurface'
 
@@ -50,6 +51,11 @@ export default function PwaInstallPrompt({ forceShow = false, forceIos = false, 
     onVisibleChange?.(visible)
   }, [onVisibleChange, visible])
 
+  // The App Store's sheet, seen (it opens signed in: the statistics are known).
+  useEffect(() => {
+    if (visible && kind === 'app-store') trackAppPromo('install_sheet', 'shown')
+  }, [visible, kind])
+
   useEffect(() => {
     if (forceShow) {
       isForced.current = true
@@ -86,12 +92,17 @@ export default function PwaInstallPrompt({ forceShow = false, forceIos = false, 
 
   if (!visible) return null
   const appStore = kind === 'app-store'
+  // « Plus tard » or the backdrop: closed, not downloaded.
+  const closeByStudent = () => {
+    if (appStore) trackAppPromo('install_sheet', 'dismissed')
+    dismiss()
+  }
 
   return (
     <>
       <div
         className={`fixed inset-0 z-40 bg-backdrop ${animatingOut ? 'animate-[pwa-backdrop-out_280ms_ease-in_forwards]' : 'animate-[pwa-backdrop-in_280ms_ease-out]'}`}
-        onClick={dismiss}
+        onClick={closeByStudent}
       />
       <div
         className={`fixed bottom-0 left-0 right-0 z-50 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] ${animatingOut ? 'animate-[pwa-slide-out_280ms_ease-in_forwards]' : 'animate-[pwa-slide-in_350ms_cubic-bezier(0.16,1,0.3,1)]'}`}
@@ -120,7 +131,7 @@ export default function PwaInstallPrompt({ forceShow = false, forceIos = false, 
                 {/* Off to the App Store: the sheet closes, not to come back. */}
                 <a
                   href={APP_STORE_URL}
-                  onClick={dismiss}
+                  onClick={() => { trackAppPromo('install_sheet', 'download', 'iphone'); dismiss() }}
                   className="lent-button lent-button--black relative inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 font-body text-[16px] font-medium leading-[1.1] whitespace-nowrap no-underline"
                 >
                   <SmoothSurface />
@@ -158,7 +169,7 @@ export default function PwaInstallPrompt({ forceShow = false, forceIos = false, 
           </div>
           <button
             type="button"
-            onClick={dismiss}
+            onClick={closeByStudent}
             className="w-full py-3.5 border-t border-border bg-transparent text-text font-body font-semibold text-[0.95rem] active:bg-bg-subtle transition-colors"
           >
             Plus tard

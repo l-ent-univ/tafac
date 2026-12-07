@@ -16,6 +16,7 @@ import { MAC_PLATFORMS, macDownloadUrl, resolveMacDownloads, shouldOfferMacApp }
 import { isNativeApp } from '../desktopApp'
 import AppStoreQrModal from './AppStoreQrModal'
 import AppsDownloadModal from './AppsDownloadModal'
+import { trackAppPromo } from '../analytics'
 import { buildNavItems, openNavItemLink } from '../navItems'
 import {
   COMPACT_SIDEBAR_WIDTH,
@@ -237,12 +238,10 @@ function AppsButton({ compact = false }) {
 
   // The tab of the icon shown: the phone's stretch of the loop (.apps-button).
   const handleClick = () => {
-    if (!offersMac) {
-      setOpenTab('iphone')
-      return
-    }
     const phone = buttonRef.current?.querySelector('.apps-button-phone')
-    setOpenTab(phone && Number(getComputedStyle(phone).opacity) > 0.5 ? 'iphone' : 'mac')
+    const tab = !offersMac || (phone && Number(getComputedStyle(phone).opacity) > 0.5) ? 'iphone' : 'mac'
+    trackAppPromo('sidebar', 'opened', tab)
+    setOpenTab(tab)
   }
 
   const title = offersMac ? 'Apps Tafac' : 'Tafac sur iPhone'
@@ -273,7 +272,7 @@ function AppsButton({ compact = false }) {
           <Tooltip title={title} detail={detail} side="top-end" />
         )}
       </button>
-      {openTab === 'iphone' && !offersMac ? <AppStoreQrModal open onClose={close} /> : null}
+      {openTab === 'iphone' && !offersMac ? <AppStoreQrModal open onClose={close} surface="sidebar" /> : null}
       {openTab && offersMac ? (
         <AppsDownloadModal open onClose={close} initialTab={openTab} installers={download.installers} initialPlatform={download.platform} />
       ) : null}
