@@ -42,6 +42,9 @@ const PLANNING_VIEWS: &[&str] = &["day", "two_days", "week", "list"];
 // screen, the install sheet, the landing's hero, header and footer, the
 // sidebar's apps button.
 const APP_PROMO_SURFACES: &[&str] = &["takeover", "install_sheet", "landing_hero", "landing_header", "landing_footer", "sidebar"];
+// What the student does there; `transfer`: the home-screen web app's
+// settings sent to the iPhone app (« J'ai l'app : transférer mes réglages »).
+const APP_PROMO_ACTIONS: &[&str] = &["shown", "opened", "download", "dismissed", "transfer"];
 const PLANNING_ACTIONS: &[&str] = &[
     "view_changed", "day_changed", "week_changed", "today", "calendar_picked", "day_opened", "course_opened", "occurrence_opened", "retry", "open_account", "ics_exported",
     "share_opened", "directory_opened", "directory_picked",
@@ -429,7 +432,7 @@ const EVENTS: &[Event] = &[
     // before any sign-in.
     Event {
         name: "app_promo",
-        properties: &[("surface", OneOf(APP_PROMO_SURFACES)), ("action", OneOf(&["shown", "opened", "download", "dismissed"])), ("app", OneOf(&["iphone", "mac"]))],
+        properties: &[("surface", OneOf(APP_PROMO_SURFACES)), ("action", OneOf(APP_PROMO_ACTIONS)), ("app", OneOf(&["iphone", "mac"]))],
         required: &["surface", "action"],
         refine: as_is,
         without_session: true,
@@ -501,7 +504,7 @@ mod tests {
     #[test]
     fn app_promo_says_where_and_what_signed_in_or_not() {
         for surface in APP_PROMO_SURFACES {
-            for action in ["shown", "opened", "download", "dismissed"] {
+            for action in APP_PROMO_ACTIONS {
                 assert_eq!(keep("app_promo", json!({ "surface": surface, "action": action }), false), Some(json!({ "surface": surface, "action": action })));
             }
         }
@@ -509,6 +512,8 @@ mod tests {
         assert_eq!(kept("app_promo", json!({ "surface": "sidebar", "action": "opened", "app": "android" })), Some(json!({ "surface": "sidebar", "action": "opened" })));
         assert!(kept("app_promo", json!({ "surface": "banner", "action": "shown" })).is_none());
         assert!(kept("app_promo", json!({ "surface": "takeover" })).is_none());
+        assert_eq!(kept("app_promo", json!({ "surface": "takeover", "action": "transfer", "app": "iphone" })), Some(json!({ "surface": "takeover", "action": "transfer", "app": "iphone" })));
+        assert!(kept("app_promo", json!({ "surface": "takeover", "action": "import" })).is_none());
     }
 
     #[test]
