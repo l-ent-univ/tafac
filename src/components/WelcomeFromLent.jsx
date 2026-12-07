@@ -4,24 +4,7 @@ import transitionDoneImage from '../assets/login/transition-done.webp'
 import { r } from '../register.js'
 import { isNativeApp } from '../desktopApp'
 import { isIphoneBrowser } from '../appStore'
-
-// What a transferred setting looks like to a student. Several keys share a
-// label (favourites and pins are both "Favoris"). The weather city still
-// moves over, it just isn't listed.
-const SETTING_LABELS = {
-  'l-ent:establishment': 'Établissement',
-  'l-ent:student-tp': 'Groupe',
-  'l-ent:ade-lookahead-days': 'Planning',
-  'l-ent:greeting-hidden': 'Widgets',
-  'l-ent:hidden-widgets': 'Widgets',
-  'l-ent:show-app-descriptions': 'Applications',
-  'l-ent:anonymous-analytics': 'Confidentialité',
-  'l-ent:favorites-order': 'Favoris',
-  'l-ent:local-pins': 'Favoris',
-  'l-ent:local-favorites': 'Favoris',
-  'l-ent:grade-colors': 'Couleurs',
-  'l-ent:class-colors': 'Couleurs',
-}
+import { settingLabels } from '../settingsTransfer'
 
 function isMobile() {
   return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
@@ -40,7 +23,7 @@ function isStandalone() {
 // do. Same frame as the PWA install/update prompts.
 export default function WelcomeFromLent({ visible, importedKeys = [], signedIn = false, onInstall, onDismiss }) {
   const [animatingOut, setAnimatingOut] = useState(false)
-  const labels = [...new Set(importedKeys.map((key) => SETTING_LABELS[key]).filter(Boolean))]
+  const labels = settingLabels(importedKeys)
   const showInstall = Boolean(onInstall) && isMobile() && !isStandalone()
 
   // `then` runs once the sheet is gone (the install prompt opens after it).
