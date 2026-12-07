@@ -115,9 +115,11 @@ pub fn run() {
                 // was opened for, whatever in the page asked.
                 if matches!(request.uri().path(), "/__ent_auth/logout" | "/__ent_auth/login") {
                     moodle::close(&app);
-                    // The home screen's widget forgets the classes too.
-                    ios_widget::forget(&app);
                 }
+                // The home screen's widget forgets the classes on the
+                // student's own sign-out only: not on an expiry, nor on a
+                // sign-in (the page gives the new session's classes).
+                ios_widget::before(&app, &request);
                 ios_notifications::before(&app, &request);
                 let response = if request.uri().path() == ios_notifications::PATH {
                     ios_notifications::handle(&app, &request).await

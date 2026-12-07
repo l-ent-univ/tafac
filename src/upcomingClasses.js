@@ -11,6 +11,32 @@ import { classOfCourse } from './planningEvents'
 export const NEXT_CLASS_CACHE_KEY = 'l-ent:next-class-cache'
 export const NEXT_CLASS_CACHE_TTL_MS = 48 * 60 * 60 * 1000
 export const NEXT_CLASS_LOOKAHEAD_DAYS = 21
+// Whose classes the iOS widget was last given: it keeps them past an
+// expired session, not past another student's sign-in.
+const WIDGET_OWNER_KEY = 'l-ent:widget-owner'
+
+function userOfCacheKey(cacheKey) {
+  const index = String(cacheKey ?? '').indexOf('::')
+  return index > 0 ? cacheKey.slice(0, index) : ''
+}
+
+function giveWidget(cacheKey, events, loadedAt) {
+  try {
+    localStorage.setItem(WIDGET_OWNER_KEY, userOfCacheKey(cacheKey))
+  } catch {
+    // Storage unavailable
+  }
+  giveWidgetClasses(events, lookaheadOfCacheKey(cacheKey), loadedAt)
+}
+
+function forgetWidget() {
+  try {
+    localStorage.removeItem(WIDGET_OWNER_KEY)
+  } catch {
+    // Storage unavailable
+  }
+  forgetWidgetClasses()
+}
 
 function formatDateOnly(date) {
   const year = date.getFullYear()
@@ -96,9 +122,11 @@ export function readNextClassCache(cacheKey) {
 }
 
 // Signed out: the classes kept for the next visit go with the session.
-export function clearNextClassCache() {
+// The iOS widget's go on the student's own sign-out only (`widget`): an
+// expired session is the same student's, signed in again.
+export function clearNextClassCache({ widget = true } = {}) {
   academicYears.clear()
-  forgetWidgetClasses()
+  if (widget) forgetWidget()
   try {
     localStorage.removeItem(NEXT_CLASS_CACHE_KEY)
   } catch {
@@ -123,7 +151,34 @@ export function persistNextClassCache(cacheKey, result) {
     // Storage unavailable
   }
   // Fresh classes: the iOS app's widget has them too (src/iosWidget.js).
-  giveWidgetClasses(result.events, lookaheadOfCacheKey(cacheKey))
+  giveWidget(cacheKey, result.events)
+}
+
+// The iOS app's launch, `sessionUser` signed in: the widget is given the
+// classes kept here, so that one whose file went (an update, a sign-out
+// the student came back from) has them without waiting for the planning
+// to be asked again, the cache past. Another student's classes: the widget
+// forgets them until this one's come.
+export function giveWidgetCachedClasses(sessionUser) {
+  const user = String(sessionUser ?? '').trim()
+  if (!user) return
+  let owner = null
+  let entry = null
+  try {
+    owner = localStorage.getItem(WIDGET_OWNER_KEY)
+    entry = JSON.parse(localStorage.getItem(NEXT_CLASS_CACHE_KEY) ?? 'null')
+  } catch {
+    // Storage unavailable, or not ours
+  }
+  const cachedAt = Number(entry?.cachedAt ?? 0)
+  const fresh = typeof entry?.cacheKey === 'string' && Array.isArray(entry.events)
+    && userOfCacheKey(entry.cacheKey) === user
+    && cachedAt > 0 && Date.now() - cachedAt <= NEXT_CLASS_CACHE_TTL_MS
+  if (fresh) {
+    giveWidget(entry.cacheKey, entry.events, new Date(cachedAt))
+  } else if (owner && owner !== user) {
+    forgetWidget()
+  }
 }
 
 // The ids a selection asks the planning for: ADE's resources, digits only.

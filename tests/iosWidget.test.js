@@ -37,6 +37,20 @@ test('the window ends at midnight after its last day', () => {
   assert.equal(payload.through, at(22, 0).getTime())
 })
 
+test('classes from the cache: the window and the time are those of their loading', () => {
+  const events = [event(1, 8, 10, 'Maths'), event(3, 9, 11, 'Droit')]
+  const { payload } = buildWidgetPayload(events, { lookaheadDays: 21, now: at(2, 9), loadedAt: at(1, 7) })
+  assert.deepEqual(payload.classes.map(({ title }) => title), ['Droit'])
+  assert.equal(payload.loadedAt, at(1, 7).getTime())
+  assert.equal(payload.through, at(22, 0).getTime())
+})
+
+test('a loading said to come later than now is now', () => {
+  const { payload } = buildWidgetPayload([], { lookaheadDays: 1, now: at(1, 10), loadedAt: at(5, 10) })
+  assert.equal(payload.loadedAt, at(1, 10).getTime())
+  assert.equal(payload.through, at(2, 0).getTime())
+})
+
 test('each course keeps the colour handed out, new ones get the next', () => {
   const assigned = { 'r5.02 anglais': 3 }
   const events = [event(1, 8, 10, 'R5.02  Anglais'), event(1, 10, 12, 'Maths'), event(2, 8, 10, 'maths')]
