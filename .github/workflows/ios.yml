@@ -140,6 +140,8 @@ jobs:
           # Anonymous statistics (src-tauri/src/bridge.rs): PostHog's public
           # project key, as tafac.fr's. Unset, the app sends nothing.
           TAFAC_POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
+          # The version « À propos » shows (vite.config.js), as the app's.
+          TAFAC_APP_VERSION: ${{ env.VERSION }}
         run: |
           npm run ios:build -- \
             --export-method app-store-connect \

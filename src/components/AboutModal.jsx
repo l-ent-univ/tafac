@@ -45,10 +45,11 @@ const BUILD_LABEL = import.meta.env.DEV ? 'dev' : `build ${typeof __BUILD_HASH__
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : null
 
 // The corner's tag: the version, then the build. The desktop app says its
-// own version.
+// own version; the iOS app shows the version alone, as the App Store does.
 function buildTag(desktopVersion) {
   const version = desktopVersion ?? APP_VERSION
-  return version ? `${version} · ${BUILD_LABEL}` : BUILD_LABEL
+  if (!version) return BUILD_LABEL
+  return IS_IOS_APP ? version : `${version} · ${BUILD_LABEL}`
 }
 
 // The row of icons above the name, as « Accueil »'s greeting shows it: each
