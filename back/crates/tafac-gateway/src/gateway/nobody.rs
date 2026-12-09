@@ -170,7 +170,7 @@ impl Gateway {
             }
             Moved::StudentPicture => json(401, &json!({ "error": AUTHENTICATION_REQUIRED })),
             Moved::CertificateStatus => json(401, &json!({ "available": false, "error": AUTHENTICATION_REQUIRED })),
-            Moved::Certificate | Moved::AppIcons => json(401, &json!({ "ok": false, "error": AUTHENTICATION_REQUIRED })),
+            Moved::Certificate | Moved::AppIcons | Moved::Bde => json(401, &json!({ "ok": false, "error": AUTHENTICATION_REQUIRED })),
             Moved::Timetable | Moved::TimetableTree | Moved::TimetableResources => planning::problem_answer(&Problem::new(ErrorCode::InvalidToken)),
             Moved::PortalProxy => self.portal_proxy(asked, None),
             // Answered before a session is looked for (mod.rs): the

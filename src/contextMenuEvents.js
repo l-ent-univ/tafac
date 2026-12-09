@@ -57,8 +57,10 @@ export function selectionAt(doc, x, y) {
 // The menu for a press on `target`. `host`: where the places are looked up
 // from (the target itself, or the frame it's in). `selectionText`: the
 // selection under the pointer. `touch`: a long press (only places that take
-// one; no selection or link menus).
-export function resolveMenu({ target, host = target, selectionText = '', touch = false, inFrame = false }) {
+// one; no selection or link menus). `point`: where it was pressed ({ x, y },
+// the window's), given to the place's menu (a planning's slot: the hour
+// there); null from the keyboard.
+export function resolveMenu({ target, host = target, selectionText = '', touch = false, inFrame = false, point = null }) {
   if (typeof target?.closest !== 'function') return null
   if (target.closest(EDITABLE_SELECTOR)) return null
   const chain = registrationsFrom(host)
@@ -95,7 +97,7 @@ export function resolveMenu({ target, host = target, selectionText = '', touch =
   }
 
   if (!own) return null
-  const menu = normalizeMenu(own.entry.build(own.key, { services, target }))
+  const menu = normalizeMenu(own.entry.build(own.key, { services, target, point }))
   return menu && { ...menu, label: menu.label ?? menu.title ?? 'Actions', kind: 'place' }
 }
 

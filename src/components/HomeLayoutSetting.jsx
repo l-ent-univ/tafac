@@ -3,6 +3,7 @@ import { Icon } from '@iconify/react'
 import appsIcon from '../assets/home-icons/apps.png'
 import assiduityIcon from '../assets/home-icons/assiduity.png'
 import averageIcon from '../assets/home-icons/average.png'
+import bdeIcon from '../assets/home-icons/bde.png'
 import calendarIcon from '../assets/home-icons/calendar.png'
 import gradesIcon from '../assets/home-icons/grades.png'
 import homeworkIcon from '../assets/home-icons/homework.png'
@@ -20,6 +21,7 @@ const CARD_ICONS = {
   latestGrade: gradesIcon,
   deadlines: homeworkIcon,
   assiduity: assiduityIcon,
+  bde: bdeIcon,
 }
 
 // A tile's place in the miniature's grid (layoutHomeCards).

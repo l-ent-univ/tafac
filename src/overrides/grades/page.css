@@ -99,3 +99,26 @@
     animation: none;
   }
 }
+
+/* « Moyenne générale »'s number masked (Réglages › Notes, MaskedAverage):
+   dots, muted, spaced like the digits; a tap shows the number. */
+.masked-average {
+  border-radius: 10px;
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.masked-average:not(.is-revealed) {
+  color: var(--color-text-muted);
+  letter-spacing: 0.04em;
+}
+
+@media (hover: hover) {
+  .masked-average:not(.is-revealed):hover {
+    color: var(--color-text);
+  }
+}
+
+.masked-average:focus-visible {
+  outline: 2px solid var(--focus-ring, currentColor);
+  outline-offset: 3px;
+}

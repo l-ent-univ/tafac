@@ -144,6 +144,18 @@ export function createDemoServer({
       return grades ? json(200, signedIn({ grades })) : json(404, { error: 'Unknown semester.' })
     }
 
+    // The bureaux des étudiants (docs/BDE.md): Tafac's own data, and the
+    // demo has none. No BDE (« Accueil »'s card says so, « Vie étudiante »
+    // isn't offered) and no role; the panel's routes as the server answers
+    // who has none, the rest as it answers what it doesn't know.
+    if (path === '/bde' || path.startsWith('/bde/')) {
+      if (method === 'GET' && path === '/bde/me') {
+        return json(200, { university: config.id ?? null, login: DEMO_ACCOUNT.preferred_username, admin: false, manages: [] })
+      }
+      if (method === 'GET' && path === '/bde/association') return json(200, { association: null, posts: [], events: [] })
+      return path === '/bde/admin' || path.startsWith('/bde/admin/') ? json(403, { error: 'forbidden' }) : json(404, { error: 'not_found' })
+    }
+
     switch (`${method} ${path}`) {
       case 'GET /session':
         return json(200, {

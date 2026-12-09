@@ -51,7 +51,7 @@ function buildGradesNavItem() {
 // page's own (src/demoSession.js): no session for the launch relay to sign
 // in with, nor for the apps' « Moodle » page to open on, so its links go to
 // the services' own addresses, in a tab.
-export function buildNavItems(establishment, { gradesSupported = true, demo = false } = {}) {
+export function buildNavItems(establishment, { gradesSupported = true, demo = false, studentLife = false } = {}) {
   // Grades nav only for establishments whose config enables grade widgets.
   const gradesNavItem = gradesSupported && universityConfig.establishments?.byId?.[establishment]?.gradeWidgets
     ? buildGradesNavItem()
@@ -75,6 +75,14 @@ export function buildNavItems(establishment, { gradesSupported = true, demo = fa
     // so on the same terms as the live « Mes notes » page.
     ...(gradesNavItem?.page === 'grades'
       ? [{ id: 'assiduity', label: 'Assiduité', icon: 'ph:user-check', iconActive: 'ph:user-check-fill', page: 'assiduity' }]
+      : []),
+    // « Vie étudiante » (StudentLifePage): the student's BDE's page (its
+    // events, its latest posts); only where the student has a BDE
+    // (`studentLife`, App.jsx: their formation's, else their
+    // establishment's or university's). Not on the phone's tab bar
+    // (`tabBar: false`, it's full): a tile on « Accueil » there.
+    ...(studentLife
+      ? [{ id: 'student-life', label: 'Vie étudiante', icon: 'ph:confetti', iconActive: 'ph:confetti-fill', page: 'student-life', tabBar: false }]
       : []),
     // Moodle: in the apps (desktop, iOS), a page of its own (MoodlePage,
     // Moodle in the window); in a browser, a new tab signed in through the
@@ -103,4 +111,21 @@ export function openNavItemLink(item, source) {
 // the bar's own home tab). Empty means no tab bar.
 export function getMobileTabItems(establishment, options) {
   return buildNavItems(establishment, options).filter((item) => item.id !== 'home')
+}
+
+// « Assiduité » (the ScoDoc absences) on the bar only when the student
+// asked for it (Réglages › Apparence, `showAssiduity`), in Moodle's place:
+// six tabs don't fit a phone. Moodle stays otherwise. An item with
+// `tabBar: false` never is.
+export function pickTabBarShortcuts(shortcuts, showAssiduity) {
+  const left = showAssiduity ? 'moodle' : 'assiduity'
+  return shortcuts.filter((item) => item.id !== left && item.tabBar !== false)
+}
+
+// The shortcuts the bar leaves out: on « Accueil », a tile each, first in
+// « Applications » (AvailableApplications), so every page has a way in on
+// a phone.
+export function getTabBarLeftOut(shortcuts, showAssiduity) {
+  const kept = new Set(pickTabBarShortcuts(shortcuts, showAssiduity).map((item) => item.id))
+  return shortcuts.filter((item) => !kept.has(item.id))
 }

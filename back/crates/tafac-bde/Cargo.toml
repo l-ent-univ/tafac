@@ -1,0 +1,23 @@
+# Tafac's own data: the student associations (bureaux des étudiants), who
+# runs them, and who runs Tafac's admin panel. Nothing of a university's:
+# tonAPI is asked nothing here. Only tafac.fr's server carries it (the
+# gateway's `server` feature): the apps don't hold the data, they ask
+# tafac.fr.
+[package]
+name = "tafac-bde"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# SQLite, built in (no system library to install, here, in CI or in the
+# Docker image).
+rusqlite = { version = "0.43", features = ["bundled"] }
+http = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.23"
+# « J'y vais »: a student's attendance kept under an HMAC-SHA256 of who they
+# are, never their login (store.rs, step 8).
+hmac = "0.12"
+sha2 = "0.10"

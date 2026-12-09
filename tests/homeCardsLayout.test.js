@@ -55,9 +55,9 @@ test('a card alone spans the row', () => {
 })
 
 test('« Prochains cours » runs down the left beside two cards', () => {
-  // « Assiduité », last, alone across its row.
+  // « Assiduité » beside « Bureau des étudiants », the last row.
   assert.deepEqual(layoutHomeCards(HOME_CARD_ORDER), {
-    nextClass: 'tall', average: 'half', mail: 'half', latestGrade: 'half', deadlines: 'half', assiduity: 'full',
+    nextClass: 'tall', average: 'half', mail: 'half', latestGrade: 'half', deadlines: 'half', assiduity: 'half', bde: 'half',
   })
   assert.deepEqual(layoutHomeCards(['deadlines', 'nextClass', 'latestGrade']), {
     nextClass: 'tall', latestGrade: 'half', deadlines: 'half',

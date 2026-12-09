@@ -60,6 +60,14 @@ export const DASHBOARD_WIDGETS = [
     icon: 'ph:check-square',
     isAvailable: () => Boolean(universityConfig.features?.moodleDeadlines),
   },
+  {
+    // The student's BDE (WidgetBde), beside « Assiduité »: its next event,
+    // its latest posts; a way to ask for it where it isn't on Tafac yet.
+    id: 'bde',
+    label: 'Bureau des étudiants',
+    icon: 'ph:confetti',
+    isAvailable: () => true,
+  },
 ]
 
 export function isWidgetAvailable(widgetId, establishment) {

@@ -16,6 +16,11 @@ import ContextMenu from './ContextMenu'
 import LoadingDots from './LoadingDots'
 import MailAttachDrawer, { ATTACH_CARD_CLASS, AttachDrawerNote } from './MailAttachDrawer'
 import SmoothSurface from './SmoothSurface'
+import assiduityIcon from '../assets/home-icons/assiduity.png'
+import bdeIcon from '../assets/home-icons/bde.png'
+import calendarIcon from '../assets/home-icons/calendar.png'
+import gradesIcon from '../assets/home-icons/grades.png'
+import mailIcon from '../assets/home-icons/mail.png'
 import { Skeleton } from 'skullet/react'
 import { useSkeletonsForced } from '../skeletonSamples'
 import { ENT_AUTH_PREFIX, ENT_ORIGIN, getApps, serverFetch } from '../entApi'
@@ -476,6 +481,17 @@ const IN_APP_PAGE_DESCRIPTIONS = {
 // `onOpenMailPage`: and for the webmail's app and the in-app mail page.
 // `onOpenMoodlePage`: and for Moodle's app and « Moodle », in the desktop
 // app only (elsewhere Moodle is a site, and its tile a link).
+
+// The 3D icons of Tafac's pages, for their tiles (the ones « Accueil »'s
+// header uses); Moodle keeps its logo.
+const TAB_TILE_ICONS = {
+  grades: gradesIcon,
+  planning: calendarIcon,
+  mail: mailIcon,
+  assiduity: assiduityIcon,
+  'student-life': bdeIcon,
+}
+
 function AvailableApplications({
   establishment = null,
   canUseServerLaunch = true,
@@ -494,6 +510,11 @@ function AvailableApplications({
   onOpenPlanningPage = null,
   onOpenMailPage = null,
   onOpenMoodlePage = null,
+  // The pages the phone's tab bar leaves out (navItems.js getTabBarLeftOut):
+  // a tile of Tafac's own each, first on « Accueil »'s row (phone layout
+  // only), opened by `onOpenTabBarLeftOut(item)`.
+  tabBarLeftOut = [],
+  onOpenTabBarLeftOut = null,
 }) {
   const skeletonsForced = useSkeletonsForced()
   const [viewState, setViewState] = useState({
@@ -1320,7 +1341,7 @@ function AvailableApplications({
     const favoriteItemClassName = isSidebarFavorites
       ? 'flex items-center gap-2.5 w-full p-1 corners-[13px]'
       : home
-        ? 'inline-flex items-center gap-2.5 max-w-full p-[5px] pr-3.5 corners-[14px] max-md:flex-col max-md:gap-1 max-md:w-[58px] max-md:p-1 max-md:corners-[14px] max-md:shrink-0'
+        ? 'inline-flex items-center gap-2.5 max-w-full p-[5px] pr-3.5 corners-[14px] max-md:flex-col max-md:gap-1 max-md:w-[64px] max-md:p-1 max-md:corners-[14px] max-md:shrink-0'
         : 'inline-flex items-center gap-2.5 max-w-full p-[5px] pr-3.5 corners-[14px] max-md:flex-col max-md:gap-1.5 max-md:w-[76px] max-md:p-1.5 max-md:corners-[20px] max-md:shrink-0'
     const favoriteIconClassName = isSidebarFavorites
       ? 'w-8 h-8 corners-[9px]'
@@ -1330,7 +1351,7 @@ function AvailableApplications({
     const favoriteTitleClassName = isSidebarFavorites
       ? 'flex-1 min-w-0 text-[14px] font-semibold leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis'
       : home
-        ? 'min-w-0 text-[14px] font-semibold leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis max-md:w-full max-md:text-[11px] max-md:text-center'
+        ? 'min-w-0 text-[14px] font-semibold leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis max-md:w-full max-md:h-[26px] max-md:text-[11px] max-md:leading-[1.18] max-md:text-center max-md:whitespace-normal max-md:break-words max-md:line-clamp-2'
         : 'min-w-0 text-[14px] font-semibold leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis max-md:w-full max-md:text-[12px] max-md:text-center max-md:whitespace-normal max-md:line-clamp-2'
 
     if (shouldHideFavoritesSection && !homeHasApps) return null
@@ -1388,6 +1409,30 @@ function AvailableApplications({
               </div>
             ) : (
           <div className={home ? 'flex min-w-0 items-start gap-1.5 max-md:gap-1' : 'contents'}>
+            {home && onOpenTabBarLeftOut ? tabBarLeftOut
+              // Not twice: a favourite of the same name (the portal's Moodle).
+              .filter((item) => !displayedFavorites.some((application) => application.title?.trim().toLowerCase() === item.label.toLowerCase()))
+              .map((item) => (
+                // Tafac's own page, not the portal's: its 3D icon on solid
+                // glass, its name in the brand's colour, before the
+                // favourites. Beside the row, not in it: the row's measure
+                // (how many favourites fit) leaves room for it.
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`app-card group relative shrink-0 cursor-pointer border text-inherit lg:hidden ${favoriteItemClassName}`}
+                  aria-label={`Ouvrir ${item.label}`}
+                  aria-description={item.page ? 'Une page de Tafac' : undefined}
+                  onClick={() => onOpenTabBarLeftOut(item)}
+                >
+                  <span className={`glass-solid inline-flex shrink-0 items-center justify-center border ${favoriteIconClassName}`} aria-hidden="true">
+                    {TAB_TILE_ICONS[item.id]
+                      ? <img src={TAB_TILE_ICONS[item.id]} alt="" width="30" height="30" draggable="false" className="size-[26px] select-none max-md:size-[30px]" />
+                      : <Icon icon={item.icon} className="size-[18px] text-text max-md:size-[22px]" />}
+                  </span>
+                  <span className={`${favoriteTitleClassName} text-brand`}>{item.label}</span>
+                </button>
+              )) : null}
             <div className={`${favoriteListClassName} ${isDragging && !home ? 'is-dragging' : ''}`} ref={home ? homeAppsRowRef : favoritesRowRef}>
               {displayedFavorites.map((application, index) => {
                 const applicationKey = getApplicationKey(application)

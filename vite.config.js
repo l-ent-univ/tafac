@@ -27,7 +27,8 @@ const pageBranding = multiUniversity ? neutralBranding : (await loadSharedConfig
 // Its first start builds it (a few minutes); the page's API answers once it
 // listens.
 //
-// SESSION_SECRET*, DATA_DIR, POSTHOG_*, ANALYTICS_* and UNIVERSITY,
+// SESSION_SECRET*, DATA_DIR, POSTHOG_*, ANALYTICS_*, TAFAC_ADMINS (the
+// admin panel's first admins, « univ-rennes:login ») and UNIVERSITY,
 // MULTI_UNIVERSITY, UNIVERSITIES may come from the shell or from .env /
 // .env.local (shell wins). Without SESSION_SECRET a random key is made for
 // this start: sessions then don't survive a restart. Without DATA_DIR,
@@ -44,7 +45,7 @@ const gatewayAddress = `http://127.0.0.1:${gatewayPort}`
 function startGateway(server) {
   if (process.env.TAFAC_DEV_GATEWAY === 'off') return
   const root = server.config.root
-  const env = loadEnv(server.config.mode, server.config.envDir || root, ['POSTHOG_', 'ANALYTICS_', 'SESSION_SECRET', 'DATA_DIR', 'UNIVERSITY', 'MULTI_UNIVERSITY', 'UNIVERSITIES'])
+  const env = loadEnv(server.config.mode, server.config.envDir || root, ['POSTHOG_', 'ANALYTICS_', 'SESSION_SECRET', 'DATA_DIR', 'UNIVERSITY', 'MULTI_UNIVERSITY', 'UNIVERSITIES', 'TAFAC_ADMINS'])
   let secret = env.SESSION_SECRET
   if (!secret) {
     secret = randomBytes(32).toString('hex')

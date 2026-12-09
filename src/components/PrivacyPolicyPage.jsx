@@ -12,11 +12,16 @@ import LandingHeader from './LandingHeader'
 //   the statistics                    docs/ANALYTICS.md, src/analytics.js
 //   the outside services              src/useRepoContributors.js (GitHub),
 //                                     src/iconBundle.js (Iconify), docs/MCP.md
+//   the bureaux des étudiants         docs/BDE.md, back/crates/tafac-bde
+//                                     (store.rs: what is kept; attendance.rs:
+//                                     what a BDE reads of « J'y vais »),
+//                                     deploy/backup-tafac-db.sh (how long a
+//                                     backup lives: its BACKUP_KEEP)
 // The responsible party and the hosting are the owner's answers (6 December
 // 2026): the Papillon association, a server of Papillon's in France,
 // Cloudflare in front of tafac.fr.
 
-const UPDATED = '6 décembre 2026'
+const UPDATED = '9 décembre 2026'
 const CONTACT = 'tom@tomthings.fr'
 const REPO_URL = 'https://github.com/l-ent-univ/tafac'
 const ANALYTICS_DOC = `${REPO_URL}/blob/main/docs/ANALYTICS.md`
@@ -61,6 +66,7 @@ const SUMMARY = [
   'Tafac n’a pas de compte à lui : vous vous connectez avec les identifiants de votre université',
   'Votre mot de passe n’est enregistré sur aucun serveur de Tafac. Dans les applis, il reste dans le trousseau de votre appareil',
   'Vos notes, mails, emploi du temps et absences ne sont pas enregistrés sur les serveurs de Tafac',
+  'Un « J’y vais » à un événement de BDE est gardé sans votre identifiant et effacé après l’événement',
   'Des statistiques anonymes, sans cookie ni adresse IP, que vous pouvez couper à tout moment',
   'Ni publicité ni pistage, et rien n’est vendu',
 ]
@@ -163,8 +169,72 @@ function PrivacyPolicyPage({ onLogin }) {
           </P>
           <P>
             Le serveur ne tient pas de journal des requêtes. Il note seulement des messages techniques, comme « session
-            expirée », sans votre identifiant. La seule chose qu’il écrit sur disque, ce sont les icônes choisies pour les
-            applications de l’ENT, les mêmes pour tous les étudiants d’une université.
+            expirée », sans votre identifiant. Il n’écrit sur disque que deux choses : les icônes choisies pour les
+            applications de l’ENT, les mêmes pour tous les étudiants d’une université, et les données des bureaux des
+            étudiants, décrites ci-dessous.
+          </P>
+        </Section>
+
+        <Section id="bde" title="Les bureaux des étudiants (BDE)">
+          <P>
+            Sur tafac.fr, le bureau des étudiants de votre formation ou de votre établissement peut avoir sa page, « Vie
+            étudiante », et ses événements dans votre emploi du temps. Les applis ne les affichent pas encore. Pour trouver
+            votre BDE, la page envoie au serveur votre établissement et votre formation (par exemple « BUT MMI », d’après le
+            groupe choisi dans Tafac). Le serveur s’en sert pour répondre et ne les garde pas.
+          </P>
+
+          <H3>Ce que publie un BDE</H3>
+          <P>
+            Ce qu’un BDE met sur sa page est visible des étudiants connectés à Tafac : son nom, son logo, sa présentation, sa
+            photo de couverture, sa couleur, la police de son titre, son compte Instagram et ses événements (titre, dates,
+            lieu, description). Pour chaque événement, Tafac garde aussi l’identifiant de la personne qui l’a créé. Il n’est
+            jamais affiché.
+          </P>
+
+          <H3>Les rôles</H3>
+          <P>
+            Les responsables d’un BDE et les admins de Tafac ont un rôle. Pour chaque rôle, Tafac garde l’université et
+            l’identifiant de la personne, le BDE concerné, qui lui a donné ce rôle et quand. Seuls les admins voient cette
+            liste. Un rôle retiré est effacé.
+          </P>
+
+          <H3>« J’y vais »</H3>
+          <P>
+            Quand vous dites « J’y vais » à un événement, Tafac n’enregistre pas votre identifiant. Il garde une empreinte,
+            calculée à partir de l’événement, de votre université, de votre identifiant et d’une clé que seul le serveur
+            détient, ainsi que le jour où vous l’avez dit. L’empreinte est différente pour chaque événement : rien ne relie
+            deux de vos « J’y vais » dans ce que Tafac garde.
+          </P>
+          <P>
+            Pour un événement ouvert à tout l’établissement, Tafac garde en plus votre formation, celle du groupe choisi dans
+            Tafac. C’est la page qui l’envoie : le serveur ne la vérifie pas auprès de votre université.
+          </P>
+          <P>Le BDE qui organise l’événement et les admins de Tafac voient des nombres, jamais des noms :</P>
+          <List>
+            <li>Le nombre de participants, exact et à jour, même s’il n’y en a qu’un ou deux</li>
+            <li>Pour un événement ouvert à tout l’établissement, le nombre de participants par formation</li>
+            <li>Le nombre de « J’y vais » par jour</li>
+          </List>
+          <P>
+            Les nombres par formation et par jour ne sont montrés que par groupes d’au moins trois : un groupe plus petit est
+            compté avec d’autres, ou seulement signalé comme « moins de 3 ». Les autres étudiants ne voient pas combien de
+            personnes y vont.
+          </P>
+          <P>
+            Sans la clé du serveur, l’empreinte ne permet pas de retrouver votre identifiant. Avec cette clé et la base, on
+            pourrait vérifier si un identifiant donné a dit « J’y vais » à un événement : c’est ainsi que Tafac vous réaffiche
+            votre choix. Seules les personnes qui administrent le serveur ont accès aux deux, et Tafac n’a aucune fonction qui
+            donne la liste des participants.
+          </P>
+          <P>
+            Vous pouvez retirer votre « J’y vais » à tout moment : l’empreinte est aussitôt effacée. Sinon, elle est effacée
+            après la fin de l’événement.
+          </P>
+
+          <H3>Sauvegardes</H3>
+          <P>
+            Les données des BDE sont sauvegardées chaque jour. Une sauvegarde est gardée 14 jours au plus : ce qui est
+            effacé entre-temps, un rôle ou un « J’y vais », y reste jusque-là.
           </P>
         </Section>
 
@@ -175,8 +245,8 @@ function PrivacyPolicyPage({ onLogin }) {
               une photo de profil que vous ajoutez reste sur l’appareil et n’est envoyée nulle part
             </li>
             <li>
-              Des copies de ce que Tafac a affiché (notes, emploi du temps, prochain cours), pour s’ouvrir vite. Elles sont
-              effacées à la déconnexion
+              Des copies de ce que Tafac a affiché (notes, emploi du temps, prochain cours, votre BDE et ses événements avec
+              vos « J’y vais »), pour s’ouvrir vite. Elles sont effacées à la déconnexion
             </li>
             <li>
               Dans l’appli iPhone : les dernières réponses de l’accueil (votre compte, votre photo, les cartes) pour l’afficher
@@ -260,6 +330,16 @@ function PrivacyPolicyPage({ onLogin }) {
               Iconify depuis votre appareil, ce qui reste rare
             </li>
             <li>
+              <strong className="font-semibold text-text">Instagram</strong> (Meta) : quand un BDE indique son compte, le
+              serveur de Tafac va chercher ses derniers posts avec un compte Instagram de Tafac, et vous les montre depuis
+              tafac.fr. Instagram ne reçoit rien de vous, sauf si vous ouvrez un post : vous êtes alors sur Instagram
+            </li>
+            <li>
+              <strong className="font-semibold text-text">Google Fonts</strong> (Google) : la police du titre d’une page de
+              BDE est téléchargée par le serveur de Tafac, puis servie par tafac.fr. Votre appareil ne demande rien à Google,
+              et aucune donnée d’étudiant ne lui est envoyée
+            </li>
+            <li>
               <strong className="font-semibold text-text">Apple</strong> : l’App Store, et les mots de passe de l’iPhone si
               vous choisissez d’y enregistrer les vôtres
             </li>
@@ -277,6 +357,10 @@ function PrivacyPolicyPage({ onLogin }) {
             <li>Mot de passe dans les applis : jusqu’à votre déconnexion</li>
             <li>Données de l’université sur le serveur : en mémoire, le temps de votre session</li>
             <li>Copies sur votre appareil : jusqu’à votre déconnexion</li>
+            <li>Pages et événements des BDE : jusqu’à leur suppression par le BDE ou un admin</li>
+            <li>Rôles des BDE : jusqu’à leur retrait</li>
+            <li>« J’y vais » : jusqu’à ce que vous le retiriez, sinon jusqu’à la fin de l’événement</li>
+            <li>Sauvegardes des données des BDE : 14 jours au plus</li>
             <li>Statistiques anonymes : 25 mois au plus</li>
           </List>
         </Section>
@@ -290,7 +374,9 @@ function PrivacyPolicyPage({ onLogin }) {
           <P>
             Tafac ne garde presque rien vous concernant : vous déconnecter efface votre session et les copies de votre
             appareil. Vos notes, mails et emploi du temps sont chez votre université, qui répond aux demandes qui les
-            concernent. Les statistiques ne peuvent pas être reliées à vous.
+            concernent. Les statistiques ne peuvent pas être reliées à vous. Un « J’y vais » se retire dans Tafac, à tout
+            moment. Si vous avez un rôle dans un BDE, ou si vous y avez créé des événements, écrivez-nous pour y accéder ou
+            les faire effacer.
           </P>
           <P>
             Si vous pensez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (<A href="https://www.cnil.fr">cnil.fr</A>).

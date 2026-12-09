@@ -13,6 +13,7 @@ import { getGrades, onGradesRefreshed, peekGrades } from '../entApi'
 import { listGradesSemesters } from '../gradesReport'
 import { buildGreeting } from '../greeting'
 import { layoutHomeCards } from '../homeCardsLayout'
+import { toFormationSlug } from '../formationSlug'
 import { isInHiddenPage } from '../keptPages'
 import { usePageReturn, usePageVisit } from '../pageVisit'
 import { NEXT_CLASS_LOOKAHEAD_DAYS, buildNextClassCacheEntryKey, buildResourceIdsFromSelection } from '../upcomingClasses'
@@ -23,6 +24,7 @@ import PlanningLaunchCard from './PlanningLaunchCard'
 import ServiceNotice from './ServiceNotice'
 import WidgetAssiduity from './WidgetAssiduity'
 import WidgetAverageGrade, { AverageGradeValues } from './WidgetAverageGrade'
+import WidgetBde from './WidgetBde'
 import WidgetDeadlines from './WidgetDeadlines'
 import WidgetNextClasses from './WidgetNextClasses'
 import WidgetRecentGrades from './WidgetRecentGrades'
@@ -211,6 +213,7 @@ function BlurInText({ text }) {
 // (WidgetRecentGrades), the dashboard's « Échéances » and « Mails récents ». Above
 // them, « Applications » (the favourites). With every card hidden, the way
 // back to them: Réglages › Accueil (`onOpenCardsSettings`).
+
 function HomeDraftPage({
   userName = '',
   sessionUser = null,
@@ -218,6 +221,10 @@ function HomeDraftPage({
   selection = null,
   lookaheadDays = NEXT_CLASS_LOOKAHEAD_DAYS,
   hiddenWidgets = [],
+  // The mail page's composer on a prefilled mail (App's handleComposeMail),
+  // where there's one; a card hidden (Réglages' « Accueil » brings it back).
+  onComposeMail = null,
+  onHideWidget = null,
   debugNextClass = false,
   wallpaper = null,
   onOpenPlanningDay = null,
@@ -236,6 +243,9 @@ function HomeDraftPage({
   // « Justifier » from the card's marks: where the page can (the Messagerie
   // writes the mail).
   assiduityJustifies = false,
+  // « Bureau des étudiants »'s « Voir la page »: « Vie étudiante », where
+  // the student has a BDE.
+  onOpenStudentLife = null,
   appsSlotRef = null,
   // The header on a phone (HomePhoneHeader): the logos as the student set
   // them, their photo and Mon compte, and what its icons open besides the
@@ -282,7 +292,7 @@ function HomeDraftPage({
   const showRecentGrades = showAverage && !hiddenWidgets.includes('latestGrade')
   const showAssiduityCard = showAssiduity && !hiddenWidgets.includes('assiduity')
   const [grades, retryGrades] = useNewestGrades(showAverageCard || showRecentGrades || showAssiduityCard)
-  const anyCard = isShown('nextClass') || showAverageCard || showRecentGrades || isShown('deadlines') || isShown('mail') || showAssiduityCard
+  const anyCard = isShown('nextClass') || showAverageCard || showRecentGrades || isShown('deadlines') || isShown('mail') || showAssiduityCard || isShown('bde')
   const gridRef = useRef(null)
   const [gridBoxRef, twoColumns] = useMinWidth(600, anyCard)
   const place = layoutHomeCards(useDrawnCards(gridRef))
@@ -331,7 +341,8 @@ function HomeDraftPage({
         // resized): one column on a phone; from 600px, two, the cards
         // placed by layoutHomeCards over the cards drawn: « Prochains
         // cours » down the left beside « Moyenne » over « Mails », then
-        // « Dernières notes » beside « Échéances »; without some, the others
+        // « Dernières notes » beside « Échéances », « Assiduité » beside
+        // « Bureau des étudiants »; without some, the others
         // two by two, a card left alone across its row. A card fills its
         // cell, so the cards of a row end level. « Prochains cours » down
         // the left shows the classes that fit the height the cards beside
@@ -418,6 +429,11 @@ function HomeDraftPage({
                   onOpenPage={onOpenAssiduity ? () => onOpenAssiduity() : null}
                   onOpenPlanning={onOpenPlanningDay}
                 />
+              </div>
+            ) : null}
+            {isShown('bde') ? (
+              <div data-card="bde" className={cellClasses('bde')}>
+                <WidgetBde user={sessionUser} establishment={establishment} formation={toFormationSlug(selection?.programLabel) || null} formationLabel={selection?.programLabel || null} onComposeMail={onComposeMail} onHide={onHideWidget ? () => onHideWidget('bde') : null} onOpenPage={onOpenStudentLife} />
               </div>
             ) : null}
           </div>

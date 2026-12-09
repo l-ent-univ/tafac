@@ -67,6 +67,9 @@ pub enum Moved {
     UniversityLogo,
     Analytics,
     AppIcons,
+    // Tafac's own data, kept on tafac.fr: the bureaux des étudiants and the
+    // admin panel (the tafac-bde crate). The apps have no such data: 404.
+    Bde,
     // /__ent_proxy/*: the portal's pages Node relayed. An old link to one
     // goes to the launch relay; nothing else is relayed any more
     // (gateway/portal_proxy.rs).
@@ -148,6 +151,7 @@ pub const ROUTES: &[Route] = &[
     // launch relay; anything else refused (gateway/portal_proxy.rs).
     moved("*", "/__ent_proxy/*", Moved::PortalProxy),
     moved("POST", "/__ent_auth/app-icons", Moved::AppIcons),
+    moved("*", "/__ent_auth/bde/*", Moved::Bde),
     // Tafac's own relay: a service opened signed in (launch/).
     moved("GET", "/__ent_auth/launch", Moved::Launch),
     moved("GET", "/__ent_auth/launch-preview", Moved::LaunchPreview),
@@ -265,7 +269,7 @@ pub fn read_only_may_ask(route: Moved) -> bool {
         | Moved::Logout => true,
         // Answered whoever asks, with a session or without: as for anyone.
         Moved::Login | Moved::Universities | Moved::UniversityLogo | Moved::Analytics => true,
-        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::AppIcons | Moved::PortalProxy | Moved::NotFound => false,
+        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::AppIcons | Moved::Bde | Moved::PortalProxy | Moved::NotFound => false,
     }
 }
 

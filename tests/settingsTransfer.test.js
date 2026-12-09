@@ -151,8 +151,8 @@ test('a setting only comes in the shape its reader takes', () => {
 })
 
 test('every transferable key has its rule', () => {
-  assert.equal(TRANSFERABLE_KEYS.length, 16)
-  assert.equal(new Set(TRANSFERABLE_KEYS).size, 16)
+  assert.equal(TRANSFERABLE_KEYS.length, 17)
+  assert.equal(new Set(TRANSFERABLE_KEYS).size, 17)
 })
 
 // The website's settings to the iOS app: the same link, on the app's scheme.

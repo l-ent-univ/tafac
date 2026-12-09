@@ -677,6 +677,13 @@ Rust for the rest (`src-tauri/src/ios_notifications.rs`,
   system's permission is asked (its sheet, once); refused, the choice stays
   off. The app keeps the choices and says what it can do through
   `POST /__ios/notifications`; the page only shows it.
+- **The BDE's events** (« Événements du BDE »: a new event, a reminder
+  before one the student said « J'y vais » to): not in the app yet, which
+  has no BDE data (`docs/BDE.md`, « Notifications »: what's missing and
+  how). The page is ready: the row shows only once the app's answer
+  carries `bde` (`iosNotificationKinds.js`, `fromApp`), and what is said
+  and when is `src/bdeNotifications.js`. The app's answer doesn't carry it
+  today, so nothing shows.
 - **Checked in the background**, by the system's background refresh
   (`BGAppRefreshTask`, `fr.tafac.ios.check` in `Info.plist` with the
   `fetch` background mode). Its handler is registered as the plugin is

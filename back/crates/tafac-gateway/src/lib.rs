@@ -67,6 +67,8 @@ mod universities;
 
 #[cfg(feature = "server")]
 pub mod proxy;
+#[cfg(feature = "server")]
+mod bde_fonts;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 

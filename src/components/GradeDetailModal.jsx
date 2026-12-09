@@ -12,6 +12,7 @@ import {
 import { loadEvaluationDistribution } from '../gradeDistributionClient'
 import { buildUeWash, formatScore, formatUeCode } from '../gradesSubjects'
 import GradeHistogram from './GradeHistogram'
+import { useGradeView } from '../gradePrivacy'
 import UeShareRing from './UeShareRing'
 import { useUeColor } from '../useUeColor'
 import { NewBadge } from './SubjectsList'
@@ -239,14 +240,24 @@ function WeightCard({ report, module, evaluation, titleId }) {
   )
 }
 
-// The promo's spread and the histogram of its grades, in one card.
-function PromoCard({ evaluation, semesterId, showPromoStats, titleId }) {
+// The promo's spread and the histogram of its grades, in one card. `view`:
+// which of them show (Réglages › Notes); the caller leaves the card out
+// when none does.
+function PromoCard({ evaluation, semesterId, showPromoStats, view, titleId }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const value = evaluation.grade.kind === 'number' ? evaluation.grade.value : null
-  const hasStats = showPromoStats && ['min', 'moy', 'max'].some((key) => evaluation.promo[key] != null)
+  // Only the figures the student keeps: min and max together, the mean apart.
+  const promo = {
+    min: view.minMax ? evaluation.promo.min : null,
+    moy: view.promoAverage ? evaluation.promo.moy : null,
+    max: view.minMax ? evaluation.promo.max : null,
+  }
+  const shownEvaluation = { ...evaluation, promo }
+  const hasStats = showPromoStats && ['min', 'moy', 'max'].some((key) => promo[key] != null)
 
   useEffect(() => {
+    if (!view.histogram) return undefined
     let isCurrent = true
     setState({ status: 'loading' })
     loadEvaluationDistribution({ semesterId, evaluationId: evaluation.id }).then((result) => {
@@ -255,33 +266,35 @@ function PromoCard({ evaluation, semesterId, showPromoStats, titleId }) {
     return () => {
       isCurrent = false
     }
-  }, [semesterId, evaluation.id, attempt])
+  }, [semesterId, evaluation.id, attempt, view.histogram])
 
-  const total = state.status === 'ok' ? state.total : null
+  const total = view.histogram && state.status === 'ok' ? state.total : null
 
   return (
     <section className={CARD} style={{ '--d': '120ms' }} aria-labelledby={titleId}>
       <SectionTitle id={titleId} icon="ph:users" aside={total ? `${total} ${total > 1 ? 'notes' : 'note'}` : null}>Dans la promo</SectionTitle>
-      {hasStats ? <PromoScale evaluation={evaluation} /> : null}
-      <div className={`grid gap-3 ${hasStats ? 'border-t border-border pt-4' : ''}`}>
-        {/* The chart's title says what the bars count; the key names the
-            dark bar. */}
-        <div className="flex items-center justify-between gap-3">
-          <h4 className="m-0 font-body text-[13px] font-semibold leading-none text-text-secondary">Étudiants par note</h4>
-          {state.status === 'ok' && value != null ? (
-            <span className="inline-flex items-center gap-[6px] font-body text-[12px] font-medium leading-none text-text-muted" aria-hidden="true">
-              <span className="h-[10px] w-[8px] rounded-t-[2px] bg-brand" />
-              {r('ta note', 'votre note')}
-            </span>
-          ) : null}
+      {hasStats ? <PromoScale evaluation={shownEvaluation} /> : null}
+      {view.histogram ? (
+        <div className={`grid gap-3 ${hasStats ? 'border-t border-border pt-4' : ''}`}>
+          {/* The chart's title says what the bars count; the key names the
+              dark bar. */}
+          <div className="flex items-center justify-between gap-3">
+            <h4 className="m-0 font-body text-[13px] font-semibold leading-none text-text-secondary">Étudiants par note</h4>
+            {state.status === 'ok' && value != null ? (
+              <span className="inline-flex items-center gap-[6px] font-body text-[12px] font-medium leading-none text-text-muted" aria-hidden="true">
+                <span className="h-[10px] w-[8px] rounded-t-[2px] bg-brand" />
+                {r('ta note', 'votre note')}
+              </span>
+            ) : null}
+          </div>
+          <GradeHistogram
+            state={state}
+            studentBucket={value != null ? gradeBucket(value) : null}
+            isPending={evaluation.grade.kind === 'pending'}
+            onRetry={() => setAttempt((count) => count + 1)}
+          />
         </div>
-        <GradeHistogram
-          state={state}
-          studentBucket={value != null ? gradeBucket(value) : null}
-          isPending={evaluation.grade.kind === 'pending'}
-          onRetry={() => setAttempt((count) => count + 1)}
-        />
-      </div>
+      ) : null}
     </section>
   )
 }
@@ -304,7 +317,13 @@ function GradeDetailModal({ report, module, evaluation, semesterId, icon = null,
   const ueColors = Object.fromEntries((report?.ues ?? []).map((ue) => [ue.code, paintUe(ue.color)]))
   const wash = buildUeWash(evaluation.weights, ueColors)
   const showPromoStats = Boolean(report?.showPromoStats)
-  const gap = showPromoStats ? describeGapToMean(evaluation) : null
+  // Réglages › Notes: what of the promo shows.
+  const view = useGradeView()
+  const gap = showPromoStats && view.promoAverage ? describeGapToMean(evaluation) : null
+  const hasPromoStats = showPromoStats && (
+    (view.minMax && (evaluation.promo.min != null || evaluation.promo.max != null))
+    || (view.promoAverage && evaluation.promo.moy != null)
+  )
   const date = formatDate(evaluation.date)
   // "SAE 5.01 · SAÉ" says it twice: the kind only when the code doesn't.
   const kindLabel = /^SA[EÉ]/i.test(module.code) ? null : KIND_LABELS[module.kind]
@@ -472,7 +491,9 @@ function GradeDetailModal({ report, module, evaluation, semesterId, icon = null,
                 <Hero evaluation={evaluation} gap={gap} summaryId={summaryId} />
               </div>
               <div className="grid gap-3">
-                <PromoCard evaluation={evaluation} semesterId={semesterId} showPromoStats={showPromoStats} titleId={promoTitleId} />
+                {view.histogram || hasPromoStats ? (
+                  <PromoCard evaluation={evaluation} semesterId={semesterId} showPromoStats={showPromoStats} view={view} titleId={promoTitleId} />
+                ) : null}
                 <WeightCard report={report} module={module} evaluation={evaluation} titleId={weightTitleId} />
               </div>
             </div>

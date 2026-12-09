@@ -9,6 +9,7 @@ import { usePlanningExport } from '../usePlanningExport'
 import { AboutPage } from './AboutModal'
 import DesktopUpdateSettings from './DesktopUpdateSettings'
 import NotificationsSettings from './NotificationsSettings'
+import GradeSettings from './GradeSettings'
 import SettingsGroup, { RowText, SwitchRow } from './SettingsGroup'
 import { CARD_CLASSES, MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { PrivacyContent } from './PrivacyModal'
@@ -826,6 +827,8 @@ function AccountModal({
   // Réglages › Agents IA: what the student has for McpSettings (null: no
   // such tab, the iOS app, the demo account).
   mcp = null,
+  // Réglages › Notes, where the university has grades.
+  hasGrades = false,
 }) {
   const [activeSectionId, setActiveSectionId] = useState(initialSectionId ?? 'account')
   // À propos › « Paramètres avancés »: the Agents IA tab, hidden until on.
@@ -943,6 +946,7 @@ function AccountModal({
     { id: 'account', label: 'Compte', icon: 'ph:user-circle', iconActive: 'ph:user-circle-fill' },
     { id: 'planning', label: 'Planning', icon: 'ph:calendar-blank', iconActive: 'ph:calendar-blank-fill' },
     mailSignature ? { id: 'mail', label: 'Messagerie', icon: 'ph:envelope-simple', iconActive: 'ph:envelope-simple-fill' } : null,
+    hasGrades ? { id: 'grades', label: 'Notes', icon: 'ph:exam', iconActive: 'ph:exam-fill' } : null,
     notifications ? { id: 'notifications', label: 'Notifications', icon: 'ph:bell', iconActive: 'ph:bell-fill' } : null,
     canToggleWidgets ? { id: 'dashboard', label: 'Accueil', icon: 'ph:layout', iconActive: 'ph:layout-fill' } : null,
     hasAppearance ? { id: 'appearance', label: 'Apparence', icon: 'ph:image', iconActive: 'ph:image-fill' } : null,
@@ -1218,6 +1222,9 @@ function AccountModal({
             )}
           />
         )
+
+      case 'grades':
+        return <GradeSettings />
 
       case 'mcp':
         return <McpSettings has={mcp} />

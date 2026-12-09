@@ -45,6 +45,7 @@
 
 mod analytics;
 mod apps;
+mod bde;
 mod behind;
 mod components;
 mod expiry;

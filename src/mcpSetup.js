@@ -107,11 +107,17 @@ export function readAdvancedSettings(storage = globalThis.localStorage) {
   }
 }
 
+export const ADVANCED_SETTINGS_EVENT = 'l-ent:advanced-settings-change'
+
 export function writeAdvancedSettings(on, storage = globalThis.localStorage) {
   try {
     if (on) storage?.setItem(ADVANCED_SETTINGS_KEY, 'on')
     else storage?.removeItem(ADVANCED_SETTINGS_KEY)
   } catch {
     // Storage blocked: the choice lasts while the page is open.
+  }
+  // For what shows only with them (useAdvancedSettings).
+  if (typeof globalThis.dispatchEvent === 'function' && typeof Event === 'function') {
+    globalThis.dispatchEvent(new Event(ADVANCED_SETTINGS_EVENT))
   }
 }

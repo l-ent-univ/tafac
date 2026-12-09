@@ -11,7 +11,7 @@
 //   go, so nothing of a session is kept into another.
 // « Moodle » isn't kept: its page is the place of a native view, which
 // keeps Moodle's own state itself (MoodlePage).
-const KEPT = new Set(['home', 'grades', 'planning', 'assiduity', 'mail'])
+const KEPT = new Set(['home', 'grades', 'planning', 'assiduity', 'student-life', 'mail'])
 
 // On a page's place while it is kept (KeptPage), `hidden` with it.
 export const KEPT_PAGE_CLASS = 'kept-page'

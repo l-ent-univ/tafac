@@ -58,11 +58,13 @@
 @import "./overrides/grades/ue-also-counts.css";
 @import "./overrides/shell/page-top-band.css";
 @import "./overrides/grades/page.css";
+@import "./overrides/grades/average-sparkline.css";
 @import "./overrides/grades/detail-sheet.css";
 @import "./overrides/grades/phones-and-tablets.css";
 @import "./overrides/planning/page.css";
 @import "./overrides/planning/states.css";
 @import "./overrides/planning/event-sheet.css";
+@import "./overrides/planning/bde-events.css";
 @import "./overrides/mail/drop-zone-and-format-bar.css";
 @import "./overrides/settings/home-cards.css";
 @import "./overrides/assiduity/page.css";
@@ -74,3 +76,5 @@
 @import "./overrides/platform/update-required.css";
 @import "./overrides/platform/moodle-view.css";
 @import "./overrides/platform/mac-download-modal.css";
+@import "./overrides/admin/theme.css";
+@import "./overrides/admin/editor.css";

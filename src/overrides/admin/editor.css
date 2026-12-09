@@ -1,0 +1,668 @@
+/* ── The BDE page's editor ──
+   /bde/admin/<id> (src/components/admin/BdePageEditor.jsx): the BDE's
+   « Vie étudiante » page as its students see it, each piece changed where
+   it sits. The page is the students' own (StudentLifePage); what is drawn
+   here is the editor around it and on it, in the panel's blue (theme.css):
+   the panel where the app's sidebar is, the bar on a phone, the frames
+   round what can be typed, the round button on a picture that can be
+   replaced, the empty slots, the cards opened from it. */
+
+/* The panel beside the page, in the sidebar's place and of its material
+   (.sidebar-panel): the page lies where its students have it, its photo
+   under the panel. The panel's dots across its top, fading down. */
+.bde-editor-rail {
+  isolation: isolate;
+}
+
+.bde-editor-rail::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 240px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgb(var(--admin-blue) / 0.22) 0.9px, transparent 1.3px),
+    linear-gradient(180deg, rgb(var(--admin-blue) / 0.07), transparent);
+  background-size: 8px 8px, 100% 100%;
+  -webkit-mask-image: linear-gradient(180deg, black 15%, transparent);
+  mask-image: linear-gradient(180deg, black 15%, transparent);
+}
+
+/* On a phone the panel is a bar over the page, which starts under it. */
+.bde-editor-bar {
+  isolation: isolate;
+  background-color: color-mix(in srgb, var(--color-bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.bde-editor-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgb(var(--admin-blue) / 0.2) 0.9px, transparent 1.3px),
+    linear-gradient(180deg, rgb(var(--admin-blue) / 0.06), transparent);
+  background-size: 8px 8px, 100% 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 70%);
+  mask-image: linear-gradient(90deg, transparent, black 70%);
+}
+
+/* Fields: the focus stroke in the panel's blue, as on its other pages. */
+.bde-editor .field:is(:focus, :focus-within) {
+  --field-outer: rgb(var(--admin-blue) / 0.6);
+}
+
+/* A field that is a box round its input (the Instagram account's, with
+   its icon): the focus is the box's stroke, not index.css's square ring
+   on the input itself. */
+.bde-editor .field > input:focus-visible {
+  outline: none;
+}
+
+/* On the dark page the panel's blue is too deep for a thin dash or a small
+   icon: a lighter one for the editor's marks. */
+:where([data-theme="dark"]) .bde-editor {
+  --admin-blue: 120 170 255;
+}
+
+/* A card over the page (the fonts' list, the Instagram account's): solid,
+   whatever the page has under it, and lifted off it. */
+.bde-popover {
+  box-shadow: var(--glass-solid-shadow), 0 14px 36px -10px rgb(0 0 0 / 0.28);
+}
+
+/* A cover's room without a cover (HomePhoneHeader's `emptyPhoto`): the
+   panel's dots where the photo would be, fading down as it does. Still:
+   there is nothing to go behind the page. */
+.home-phone-photo.home-phone-photo-empty {
+  animation: none;
+  background-image:
+    radial-gradient(circle, rgb(var(--admin-blue) / 0.3) 1px, transparent 1.4px),
+    linear-gradient(180deg, rgb(var(--admin-blue) / 0.12), rgb(var(--admin-blue) / 0.03));
+  background-size: 10px 10px, 100% 100%;
+  background-position: 0 0;
+}
+
+/* A text typed in place (InPlaceText). The box is the text's own, to the
+   pixel (the letters stay where the students have them): the dashed frame
+   is drawn round it, a few pixels off, out of the flow. A hidden copy of
+   the text sizes the box; the field lies over it, in its letters, as far
+   out as the frame (a press anywhere in the frame types). */
+.bde-editable {
+  --frame-x: 8px;
+  --frame-y: 2px;
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  cursor: text;
+}
+
+.bde-editable::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--frame-y)) calc(-1 * var(--frame-x));
+  z-index: -1;
+  border-radius: 10px;
+  outline: 1.5px dashed rgb(var(--admin-blue) / 0.5);
+  pointer-events: none;
+  transition: background-color 150ms ease, outline-color 150ms ease;
+}
+
+@media (hover: hover) {
+  .bde-editable:hover::before {
+    background-color: rgb(var(--admin-blue) / 0.07);
+    outline-color: rgb(var(--admin-blue) / 0.8);
+  }
+}
+
+.bde-editable[data-typing] {
+  z-index: 5;
+}
+
+.bde-editable[data-typing]::before {
+  background-color: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  outline: 2px solid rgb(var(--admin-blue) / 0.9);
+}
+
+.bde-editable-copy,
+.bde-editable-field {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bde-editable-copy {
+  display: block;
+  visibility: hidden;
+}
+
+.bde-editable-field {
+  position: absolute;
+  top: calc(-1 * var(--frame-y));
+  left: calc(-1 * var(--frame-x));
+  box-sizing: border-box;
+  display: block;
+  width: calc(100% + 2 * var(--frame-x));
+  height: calc(100% + 2 * var(--frame-y));
+  padding: var(--frame-y) var(--frame-x);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-shadow: inherit;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  caret-color: rgb(var(--admin-blue));
+}
+
+.bde-editable-field::placeholder {
+  color: var(--color-text-muted);
+  opacity: 0.8;
+}
+
+/* The room of « Annuler » and « Enregistrer » under the frame, kept only
+   while it is typed in: what follows moves down rather than under them.
+   Given back a moment after the text is left, so a press on what follows
+   lands where it was aimed. */
+.bde-editable-room {
+  display: block;
+  height: 0;
+  transition: height 160ms ease 240ms;
+}
+
+.bde-editable-room[data-open] {
+  height: 44px;
+  transition-delay: 0s;
+}
+
+/* « Annuler » and « Enregistrer », hung under the frame while it is typed
+   in, in their room. In the app's own face, not the text's (the name may
+   be in the BDE's font). */
+.bde-editable-bar {
+  position: absolute;
+  top: calc(100% + var(--frame-y) + 6px);
+  left: calc(-1 * var(--frame-x));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  padding: 3px;
+  border-radius: 999px;
+  letter-spacing: normal;
+  text-shadow: none;
+  cursor: default;
+  animation: bde-editable-bar-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bde-editable-action {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.bde-editable-action:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-text) 7%, transparent);
+}
+
+/* The blue a shade darker than the panel's: white letters read on it. */
+.bde-editable-action--save {
+  background-color: color-mix(in srgb, rgb(var(--admin-blue)), black 18%);
+  color: white;
+}
+
+.bde-editable-action--save:hover:not(:disabled) {
+  background-color: color-mix(in srgb, rgb(var(--admin-blue)), black 28%);
+}
+
+.bde-editable-action--save:disabled {
+  background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+@keyframes bde-editable-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* The round button on a picture that can be replaced (the logo's
+   camera): small, with room for a finger round it. */
+.bde-edit-dot::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: inherit;
+}
+
+.bde-edit-dot {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: rgb(var(--admin-blue));
+  cursor: pointer;
+  transition: transform 150ms ease-out, background-color 150ms ease;
+}
+
+.bde-edit-dot:active {
+  transform: scale(0.92);
+}
+
+.bde-edit-dot:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* A section with nothing in it yet, in the editor: a dashed slot the
+   height of what will fill it. */
+.bde-empty-slot {
+  border-radius: 14px;
+  outline: 1.5px dashed rgb(var(--admin-blue) / 0.4);
+  outline-offset: -1px;
+  background-image: radial-gradient(circle, rgb(var(--admin-blue) / 0.16) 0.9px, transparent 1.3px);
+  background-size: 8px 8px;
+}
+
+/* An event's card in the editor (« Événements à venir »): its form opens
+   from it, said by a dashed frame round it, as a text to type, and the
+   pencil on its corner. The frame is drawn out of the card's own strokes. */
+.bde-editable-card::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  /* Under the pencil (the card is isolated: below its content, above its
+     own background, which ends at the card's edge anyway). */
+  z-index: -1;
+  /* Concentric with the card's corners (card-corners-sm): its radius
+     plus the 5px between them, the same curve. */
+  border-radius: 27px;
+  border: 1.5px dashed rgb(var(--admin-blue) / 0.5);
+  pointer-events: none;
+  transition: border-color 150ms ease;
+}
+
+@media (width < 48rem) {
+  .bde-editable-card::after {
+    border-radius: 25px;
+  }
+}
+
+@supports (corner-shape: superellipse(1.3)) {
+  .bde-editable-card::after {
+    border-radius: 31px;
+    corner-shape: superellipse(1.3);
+  }
+
+  @media (width < 48rem) {
+    .bde-editable-card::after {
+      border-radius: 29px;
+    }
+  }
+}
+
+@media (hover: hover) {
+  .bde-editable-card:hover::after {
+    border-color: rgb(var(--admin-blue) / 0.85);
+  }
+}
+
+/* An event's description in its form: its count in the corner leaves it
+   room. */
+.bde-event-description {
+  padding-bottom: 26px;
+}
+
+/* The page on a phone, shown on a computer (« Aperçu », « Téléphone »):
+   a phone's screen in the middle of the page's column, on the panel's
+   dots. The page inside is a frame of its own (its width is a phone's, so
+   it lays itself out as on one). */
+.bde-editor-stage {
+  background-image: radial-gradient(circle, rgb(var(--admin-blue) / 0.14) 0.9px, transparent 1.3px);
+  background-size: 10px 10px;
+}
+
+.bde-phone-frame {
+  width: 390px;
+  max-width: 100%;
+  height: min(844px, calc(100dvh - 48px));
+  overflow: hidden;
+  border-radius: 46px;
+  border: 9px solid #17171a;
+  background-color: var(--color-bg);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.12) inset,
+    0 1px 2px rgb(0 0 0 / 0.2),
+    0 24px 48px -16px rgb(0 0 0 / 0.35);
+}
+
+.bde-phone-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 37px;
+}
+
+/* The page alone in that frame: no scroll bar drawn. */
+:root.bde-page-alone {
+  scrollbar-width: none;
+}
+
+/* A refusal, said at the foot of the window until read. */
+.bde-editor-toast {
+  animation: bde-editor-toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes bde-editor-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bde-editable-bar,
+  .bde-editor-toast {
+    animation: none;
+  }
+
+  .bde-editable::before,
+  .bde-edit-dot {
+    transition: none;
+  }
+
+  /* Still given back late, at once. */
+  .bde-editable-room {
+    transition-duration: 0s;
+  }
+}
+
+/* The theme colour's picker (ThemeColorPicker): its colour as a dot in
+   the pill, the ready colours as round swatches, the one in use ticked. */
+.bde-theme-dot {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+
+.bde-theme-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: var(--swatch);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  transition: scale 160ms ease;
+}
+
+@media (hover: hover) {
+  .bde-theme-swatch:hover {
+    scale: 1.08;
+  }
+}
+
+.bde-theme-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--swatch);
+  outline-offset: 2px;
+}
+
+.bde-theme-swatch:focus-visible,
+.bde-theme-custom:has(input:focus-visible) {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+/* Any other colour: a rainbow until one is picked, then that one. */
+.bde-theme-custom {
+  --swatch: conic-gradient(#ef5350, #f2a600, #3cb53a, #00b3a4, #4e5fe2, #8f52d8, #e8508f, #ef5350);
+  position: relative;
+  color: #fff;
+}
+
+.bde-theme-auto {
+  border-color: var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.bde-theme-auto.is-selected {
+  border-color: rgb(var(--admin-blue) / 0.45);
+  background: rgb(var(--admin-blue) / 0.06);
+}
+
+/* An event in its panel (BdeEventDetail, the mail reader's
+   .mail-reader-panel): the BDE's colour washing its top as a course's does
+   a grade's sheet; the charts in the BDE's colour (--accent). */
+.bde-event-detail {
+  isolation: isolate;
+}
+
+/* Below 1024px it takes the whole screen, as the reader takes the list's
+   place: square corners. */
+@media (width < 1024px) {
+  .bde-event-detail.card-corners {
+    border-radius: 0;
+  }
+}
+
+.bde-event-detail-wash {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 300px;
+  border-radius: inherit;
+  background: var(--accent);
+  opacity: 0.16;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+}
+
+:where([data-theme="dark"]) .bde-event-detail-wash {
+  background: var(--accent-dark);
+  opacity: 0.22;
+}
+
+.bde-event-tile.bde-event-tile--large {
+  width: 72px;
+  height: 82px;
+  border-radius: 18px;
+}
+
+.bde-event-tile--large .bde-event-tile-day {
+  font-size: 30px;
+}
+
+.bde-event-tile--large::after {
+  border-radius: 15px;
+}
+
+.bde-detail-grid {
+  stroke: var(--color-border);
+  stroke-dasharray: 3 5;
+}
+
+.bde-detail-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bde-detail-dot {
+  fill: var(--color-widget-bg);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.bde-detail-column {
+  fill: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.bde-detail-label {
+  fill: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.bde-detail-track {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text) 7%, transparent);
+}
+
+/* Grows to its share as the view opens. */
+.bde-detail-bar {
+  display: block;
+  height: 100%;
+  width: calc(var(--share) * 100%);
+  border-radius: inherit;
+  background: var(--accent);
+  animation: bde-detail-grow 700ms cubic-bezier(0.16, 1, 0.3, 1) 180ms backwards;
+}
+
+.bde-detail-bar.is-others {
+  background: color-mix(in srgb, var(--accent) 45%, var(--color-widget-bg));
+}
+
+.bde-detail-rank:not(.is-current) .bde-detail-bar {
+  background: color-mix(in srgb, var(--color-text) 22%, transparent);
+}
+
+.bde-detail-rank.is-current > span:first-child {
+  font-weight: 700;
+}
+
+@keyframes bde-detail-grow {
+  from {
+    width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bde-detail-bar {
+    animation: none;
+  }
+}
+
+/* Its bar's veil (the mail reader's, .mail-toolbar-veil): to the panel's
+   edges (its padding: 32px aside from 1024px, 20px, 16px on a phone), and
+   of the BDE's wash under it rather than the panel's plain colour, so the
+   top doesn't show a band. */
+.bde-event-detail .mail-toolbar-veil::before {
+  content: "";
+  position: absolute;
+  inset: -20px -20px -16px;
+  z-index: -1;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--accent) 15%, var(--mail-panel-bg)) 62%, transparent);
+  pointer-events: none;
+}
+
+:where([data-theme="dark"]) .bde-event-detail .mail-toolbar-veil::before {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-dark) 21%, var(--mail-panel-bg)) 62%, transparent);
+}
+
+@media (width < 640px) {
+  .bde-event-detail .mail-toolbar-veil::before {
+    inset: -16px -16px -16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .bde-event-detail .mail-toolbar-veil::before {
+    inset: -20px -32px -16px;
+  }
+}
+
+/* An event's report on paper (BdeEventDetail's « Imprimer »): its panel
+   alone, laid as a page (no window edges, no shadow, no animation), its
+   bar's BDE kept without its buttons, the form left out (its description
+   said on paper only), the cards whole on a page, the colours as on
+   screen. */
+@media print {
+  body:has(> .bde-event-detail) > :not(.bde-event-detail) {
+    display: none !important;
+  }
+
+  html:has(.bde-event-detail),
+  body:has(> .bde-event-detail) {
+    height: auto !important;
+    background: #fff !important;
+  }
+
+  .bde-event-detail {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: 0 !important;
+    outline: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    animation: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .bde-event-detail *,
+  .bde-event-detail *::before,
+  .bde-event-detail *::after {
+    animation: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .bde-event-detail .mail-toolbar-veil {
+    position: static;
+  }
+
+  .bde-event-detail .mail-toolbar-veil::before,
+  .bde-event-detail .mail-toolbar-veil .button-group {
+    display: none;
+  }
+
+  .bde-event-detail .gd-card {
+    break-inside: avoid;
+  }
+
+  .bde-event-detail-wash {
+    border-radius: 0;
+  }
+}
