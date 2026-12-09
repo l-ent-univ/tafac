@@ -11,7 +11,9 @@ import SmoothSurface from './SmoothSurface'
 // for a destructive one (Enter can't erase by accident, as Apple's
 // guidelines ask), else the confirm button. `extraLabel` and `onExtra`: a
 // third choice in red, under the confirm beside « Annuler » (the composer's
-// « Supprimer », as Apple Mail asks on closing a draft).
+// « Supprimer », as Apple Mail asks on closing a draft). `cancelLabel`
+// null: the confirm button alone, full width, for a note with one way on
+// (« OK »); Escape and the backdrop still call `onCancel`.
 // Text sits on spans: a <button> takes its font from index.css's
 // `button { font: inherit }`, outside Tailwind's layers.
 function ConfirmDialog({ open, title, children = null, confirmLabel, cancelLabel = 'Annuler', destructive = false, extraLabel = null, onExtra = null, onConfirm, onCancel }) {
@@ -67,7 +69,7 @@ function ConfirmDialog({ open, title, children = null, confirmLabel, cancelLabel
             <button
               ref={confirmRef}
               type="button"
-              className={`lent-button inline-flex h-10 items-center justify-center rounded-full px-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text ${destructive ? 'lent-button--danger' : ''} ${extraLabel && onExtra ? 'col-span-2' : 'order-2'}`}
+              className={`lent-button inline-flex h-10 items-center justify-center rounded-full px-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text ${destructive ? 'lent-button--danger' : ''} ${(extraLabel && onExtra) || cancelLabel === null ? 'col-span-2' : 'order-2'}`}
               onClick={onConfirm}
             >
               <SmoothSurface />
@@ -79,10 +81,12 @@ function ConfirmDialog({ open, title, children = null, confirmLabel, cancelLabel
                 <span className="text-[14px] font-semibold leading-none text-[#d1342f] dark:text-[#ff6b63]">{extraLabel}</span>
               </button>
             ) : null}
-            <button ref={cancelRef} type="button" className={`material inline-flex h-10 items-center justify-center rounded-full px-4 cursor-pointer ${extraLabel && onExtra ? '' : 'order-1'}`} onClick={onCancel}>
-              <SmoothSurface />
-              <span className="text-[14px] font-semibold leading-none text-text">{cancelLabel}</span>
-            </button>
+            {cancelLabel === null ? null : (
+              <button ref={cancelRef} type="button" className={`material inline-flex h-10 items-center justify-center rounded-full px-4 cursor-pointer ${extraLabel && onExtra ? '' : 'order-1'}`} onClick={onCancel}>
+                <SmoothSurface />
+                <span className="text-[14px] font-semibold leading-none text-text">{cancelLabel}</span>
+              </button>
+            )}
           </div>
         </div>
       </section>

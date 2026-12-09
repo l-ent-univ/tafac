@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useSheetDrag } from '../useSheetDrag'
 import CloseButton from './CloseButton'
 import PlanningDirectoryContent from './PlanningDirectoryContent'
+import { DIRECTORY_TITLE } from '../usePlanningDirectory'
 
 // « Salles et personnels » on a phone: a sheet over the page as the
 // planning's others (PlanningShareSheet), tall from the start (its list
@@ -37,7 +38,7 @@ function PlanningDirectorySheet({ onClose, ...contentProps }) {
       <div className="weather-modal-backdrop absolute inset-0 bg-backdrop animate-modal-backdrop-in" onClick={dismiss} aria-hidden="true" />
       <section
         ref={dialogRef}
-        className="glass-solid glass--quiet modal-surface gd-dialog planning-sheet relative isolate flex h-[min(820px,calc(100dvh-40px))] w-[min(560px,100%)] flex-col modal-corners [--modal-inset:24px] [--modal-inner-radius:20px] max-sm:[--modal-inset:16px] max-sm:[--modal-inner-radius:18px] border text-text outline-none max-sm:h-[calc(100dvh-16px)] max-sm:rounded-b-none max-sm:border-b-0"
+        className="glass-solid glass--quiet modal-surface gd-dialog planning-sheet relative isolate flex h-[min(820px,calc(var(--app-h)-40px))] w-[min(560px,100%)] flex-col modal-corners [--modal-inset:24px] [--modal-inner-radius:20px] max-sm:[--modal-inset:16px] max-sm:[--modal-inner-radius:18px] border text-text outline-none max-sm:h-[calc(var(--app-h)-16px)] max-sm:rounded-b-none max-sm:border-b-0"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -52,7 +53,7 @@ function PlanningDirectorySheet({ onClose, ...contentProps }) {
                 <div className="relative">
                   <span className="gd-grabber relative mx-auto hidden h-[4px] w-9 rounded-full bg-text-30 max-sm:block max-sm:translate-y-2" aria-hidden="true" />
                   <div className="flex items-center gap-3 pt-4 max-sm:pt-[18px]">
-                    <h2 id={titleId} className="m-0 min-w-0 flex-1 truncate font-body text-[16px] font-semibold leading-tight text-text">Salles et personnels</h2>
+                    <h2 id={titleId} className="m-0 min-w-0 flex-1 truncate font-body text-[16px] font-semibold leading-tight text-text">{DIRECTORY_TITLE}</h2>
                     <CloseButton glass onClick={dismiss} />
                   </div>
                 </div>

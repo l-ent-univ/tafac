@@ -6,11 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "start": "node server.js",
-    "build": "vite build && node --disable-warning=ExperimentalWarning scripts/prerender-landing.mjs",
+    "build": "node scripts/build-mcp.mjs && vite build && node --disable-warning=ExperimentalWarning scripts/prerender-landing.mjs",
     "build:all": "npm run build",
     "lint": "eslint .",
     "icons": "node scripts/build-icon-bundle.mjs",
+    "licenses": "node scripts/build-licenses.mjs",
     "test": "node --test tests/*.test.js tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
@@ -18,7 +18,10 @@
     "desktop:prepare": "node scripts/desktop-prepare.mjs",
     "desktop:build": "tauri build --config src-tauri/tauri.bundle.conf.json",
     "desktop:build:signed": "tauri build --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.signed.conf.json --bundles app && node scripts/desktop-sign.mjs",
-    "desktop:dmg": "node scripts/desktop-dmg.mjs"
+    "desktop:dmg": "node scripts/desktop-dmg.mjs",
+    "tauri": "tauri",
+    "ios:dev": "npm run build && tauri ios dev",
+    "ios:build": "npm run build && tauri ios build"
   },
   "dependencies": {
     "@iconify/react": "^6.0.2",
@@ -29,30 +32,24 @@
     "@tiptap/pm": "3.32.0",
     "@tiptap/react": "3.32.0",
     "@tiptap/starter-kit": "3.32.0",
-    "cookie-parser": "^1.4.7",
-    "express": "^5.2.1",
-    "posthog-node": "^5.55.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "sanitize-html": "^2.18.1",
     "skullet": "0.0.3",
     "tailwindcss": "^4.2.2"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@tauri-apps/cli": "^2.12.4",
-    "@types/express": "^5.0.6",
     "@types/node": "^24.19.2",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
-    "esbuild": "^0.28.2",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
-    "globals": "^16.5.0",
+    "globals": "^17.14.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.1",
-    "vite-plugin-pwa": "^1.2.0"
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

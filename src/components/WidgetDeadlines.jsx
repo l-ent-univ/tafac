@@ -1,3 +1,4 @@
+import { markBackend } from '../dev/backendTrace.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import { Skeleton } from 'skullet/react'
@@ -6,6 +7,8 @@ import { publishBriefingSource } from '../briefingSources'
 import { getMoodleDeadlines } from '../entApi'
 import { useSkeletonsForced, SAMPLE_DEADLINES } from '../skeletonSamples'
 import useFitListItems from '../useFitListItems'
+import { usePageReturn, usePageShown } from '../pageVisit'
+import { usePullRefresh } from '../usePullRefresh'
 import WidgetListStatus from './WidgetListStatus'
 import {
   HOUR_MS,
@@ -220,15 +223,17 @@ function WidgetDeadlines({ visible = false, preview = null, icon = null, large =
   const [listRef] = useFitListItems()
   useWidgetLoadReport('deadlines', preview ? null : getLoadOutcome(state))
 
-  const loadDeadlines = useCallback(async ({ background = false } = {}) => {
+  const loadDeadlines = useCallback(async ({ background = false, fresh = false } = {}) => {
     if (loadingRef.current) return
     loadingRef.current = true
     if (!background) {
       setState((current) => ({ ...current, status: 'loading' }))
     }
 
+    let old = false
     try {
-      const result = await getMoodleDeadlines()
+      const result = await getMoodleDeadlines({ fresh })
+      old = result.refreshing === true
       lastLoadAtRef.current = Date.now()
       setNow(new Date())
       if (result.moodleHref) {
@@ -239,6 +244,11 @@ function WidgetDeadlines({ visible = false, preview = null, icon = null, large =
       setState((current) => (background && result.status === 'error' && current.status === 'ok' ? current : result))
     } finally {
       loadingRef.current = false
+    }
+    // An old list the server gave while it asks Moodle again: shown, and
+    // the one that comes replaces it (src/entApi.js).
+    if (old && !fresh) {
+      void loadDeadlines({ background: true, fresh: true })
     }
   }, [])
 
@@ -262,8 +272,11 @@ function WidgetDeadlines({ visible = false, preview = null, icon = null, large =
 
   useEffect(() => () => publishBriefingSource('deadlinesCount', null), [])
 
+  // While the card's page is shown: kept behind another (the iOS app,
+  // src/pageVisit.js) it asks nothing, and catches up as the page is back.
+  const shown = usePageShown()
   useEffect(() => {
-    if (state.status !== 'ok' && state.status !== 'error') return undefined
+    if (!shown || (state.status !== 'ok' && state.status !== 'error')) return undefined
 
     // Relative labels ("Dans 25 min", "Demain") go stale between fetches.
     function refreshIfStale() {
@@ -280,7 +293,14 @@ function WidgetDeadlines({ visible = false, preview = null, icon = null, large =
       window.clearInterval(intervalId)
       document.removeEventListener('visibilitychange', refreshIfStale)
     }
-  }, [loadDeadlines, preview, state.status])
+  }, [loadDeadlines, preview, state.status, shown])
+  // Pulled down with its page (the iOS app).
+  usePullRefresh(() => loadDeadlines({ background: true }))
+  usePageReturn(() => {
+    if (state.status !== 'ok' && state.status !== 'error') return
+    setNow(new Date())
+    if (!preview && Date.now() - lastLoadAtRef.current >= DEADLINES_REFRESH_MS) void loadDeadlines({ background: true })
+  })
 
   // Hidden when Moodle can't be reached; the background refresh brings the
   // card back once it answers again. On « Accueil » (`large`) a failed load
@@ -355,4 +375,5 @@ function WidgetDeadlines({ visible = false, preview = null, icon = null, large =
   )
 }
 
-export default WidgetDeadlines
+// Development: outlined by who answered its route (src/dev/backendTrace.js).
+export default markBackend(WidgetDeadlines, ['/__ent_auth/moodle/deadlines'])

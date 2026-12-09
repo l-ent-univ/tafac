@@ -2,16 +2,39 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import mobileInviteImg from '../assets/mobile-pwa-invite.png'
 import { APP_NAME } from '../seo'
 import { r } from '../register.js'
+import { isNativeApp } from '../desktopApp'
+import { APP_STORE_URL, isIphoneBrowser } from '../appStore'
+import { trackAppPromo } from '../analytics'
+import AppleLogo from './AppleLogo'
+import SmoothSurface from './SmoothSurface'
 
 const VISIT_COUNT_KEY = 'l-ent:visit-count'
 const PROMPT_DISMISSED_KEY = 'l-ent:pwa-prompt-dismissed'
+// Its own: a student who closed « Ajoutez Tafac à votre écran d'accueil »
+// still sees the App Store's once.
+const APP_STORE_DISMISSED_KEY = 'l-ent:app-store-prompt-dismissed'
+
+// What the sheet offers: the App Store's app on an iPhone, Safari's steps
+// on an iPad (the app is the iPhone's), the browser's « Installer »
+// elsewhere. `forceIos` (the debug menu): the iPhone's.
+function promptKind(forceIos = false) {
+  if (forceIos || isIphoneBrowser()) return 'app-store'
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : 'browser'
+}
+
+function dismissedKey(kind) {
+  return kind === 'app-store' ? APP_STORE_DISMISSED_KEY : PROMPT_DISMISSED_KEY
+}
 
 function isMobile() {
   return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
 }
 
+// Installed already: the web app on the home screen, or the app itself
+// (iOS, desktop).
 function isStandalone() {
-  return window.matchMedia('(display-mode: standalone)').matches
+  return isNativeApp()
+    || window.matchMedia('(display-mode: standalone)').matches
     || window.navigator.standalone === true
 }
 
@@ -21,30 +44,36 @@ function isStandalone() {
 export default function PwaInstallPrompt({ forceShow = false, forceIos = false, autoOpen = true, onVisibleChange }) {
   const [visible, setVisible] = useState(false)
   const [animatingOut, setAnimatingOut] = useState(false)
-  const [showIos, setShowIos] = useState(false)
+  const [kind, setKind] = useState('browser')
   const isForced = useRef(false)
 
   useEffect(() => {
     onVisibleChange?.(visible)
   }, [onVisibleChange, visible])
 
+  // The App Store's sheet, seen (it opens signed in: the statistics are known).
+  useEffect(() => {
+    if (visible && kind === 'app-store') trackAppPromo('install_sheet', 'shown')
+  }, [visible, kind])
+
   useEffect(() => {
     if (forceShow) {
       isForced.current = true
-      setShowIos(forceIos || /iPhone|iPad|iPod/i.test(navigator.userAgent))
+      setKind(promptKind(forceIos))
       setAnimatingOut(false)
       setVisible(true)
       return
     }
 
     if (!autoOpen || !isMobile() || isStandalone()) return
-    if (localStorage.getItem(PROMPT_DISMISSED_KEY)) return
+    const autoKind = promptKind()
+    if (localStorage.getItem(dismissedKey(autoKind))) return
 
     const count = Number(localStorage.getItem(VISIT_COUNT_KEY) || '0') + 1
     localStorage.setItem(VISIT_COUNT_KEY, String(count))
 
     if (count >= 2) {
-      setShowIos(/iPhone|iPad|iPod/i.test(navigator.userAgent))
+      setKind(autoKind)
       const timer = setTimeout(() => setVisible(true), 1200)
       return () => clearTimeout(timer)
     }
@@ -55,19 +84,25 @@ export default function PwaInstallPrompt({ forceShow = false, forceIos = false, 
     setTimeout(() => {
       setVisible(false)
       if (!isForced.current) {
-        localStorage.setItem(PROMPT_DISMISSED_KEY, '1')
+        localStorage.setItem(dismissedKey(kind), '1')
       }
       isForced.current = false
     }, 280)
-  }, [])
+  }, [kind])
 
   if (!visible) return null
+  const appStore = kind === 'app-store'
+  // « Plus tard » or the backdrop: closed, not downloaded.
+  const closeByStudent = () => {
+    if (appStore) trackAppPromo('install_sheet', 'dismissed')
+    dismiss()
+  }
 
   return (
     <>
       <div
         className={`fixed inset-0 z-40 bg-backdrop ${animatingOut ? 'animate-[pwa-backdrop-out_280ms_ease-in_forwards]' : 'animate-[pwa-backdrop-in_280ms_ease-out]'}`}
-        onClick={dismiss}
+        onClick={closeByStudent}
       />
       <div
         className={`fixed bottom-0 left-0 right-0 z-50 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] ${animatingOut ? 'animate-[pwa-slide-out_280ms_ease-in_forwards]' : 'animate-[pwa-slide-in_350ms_cubic-bezier(0.16,1,0.3,1)]'}`}
@@ -75,19 +110,36 @@ export default function PwaInstallPrompt({ forceShow = false, forceIos = false, 
         <div className="glass-solid glass--quiet max-w-[420px] mx-auto corners-[20px] border overflow-hidden">
           <img
             src={mobileInviteImg}
-            alt={`${APP_NAME} sur l'écran d'accueil`}
+            alt={appStore ? `${APP_NAME} sur un iPhone` : `${APP_NAME} sur l'écran d'accueil`}
             className="w-full"
           />
           <div className="px-5 pt-4 pb-4 flex flex-col gap-3">
             <div>
               <h2 className="m-0 text-[1.15rem] font-bold text-text leading-tight">
-                {r('Ajoute', 'Ajoutez')} {APP_NAME} {r("à ton écran d'accueil", "à votre écran d'accueil")}
+                {appStore
+                  ? r(`Télécharge l’app ${APP_NAME}`, `Téléchargez l’app ${APP_NAME}`)
+                  : <>{r('Ajoute', 'Ajoutez')} {APP_NAME} {r("à ton écran d'accueil", "à votre écran d'accueil")}</>}
               </h2>
               <p className="m-0 mt-1 text-[0.9rem] text-text-muted font-body">
-                {r('Cours et notes de ton université, sur ton téléphone', 'Cours et notes de votre université, sur votre téléphone')}
+                {appStore
+                  ? r('Cours et notes de ton université, dans l’app iPhone, sur l’App Store', 'Cours et notes de votre université, dans l’app iPhone, sur l’App Store')
+                  : r('Cours et notes de ton université, sur ton téléphone', 'Cours et notes de votre université, sur votre téléphone')}
               </p>
             </div>
-            {showIos ? (
+            {appStore ? (
+              <>
+                {/* Off to the App Store: the sheet closes, not to come back. */}
+                <a
+                  href={APP_STORE_URL}
+                  onClick={() => { trackAppPromo('install_sheet', 'download', 'iphone'); dismiss() }}
+                  className="lent-button lent-button--black relative inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 font-body text-[16px] font-medium leading-[1.1] whitespace-nowrap no-underline"
+                >
+                  <SmoothSurface />
+                  <AppleLogo className="-mt-[2px] size-[18px]" />
+                  {r('Télécharger sur l’App Store', 'Télécharger sur l’App Store')}
+                </a>
+              </>
+            ) : kind === 'ios' ? (
               <div className="text-[0.85rem] text-text-secondary font-body text-left w-full flex flex-col gap-2.5">
                 <div className="flex items-center gap-3">
                   <span className="shrink-0 w-6 h-6 rounded-full bg-brand text-[color:var(--color-bg)] text-[0.75rem] font-bold flex items-center justify-center">1</span>
@@ -117,7 +169,7 @@ export default function PwaInstallPrompt({ forceShow = false, forceIos = false, 
           </div>
           <button
             type="button"
-            onClick={dismiss}
+            onClick={closeByStudent}
             className="w-full py-3.5 border-t border-border bg-transparent text-text font-body font-semibold text-[0.95rem] active:bg-bg-subtle transition-colors"
           >
             Plus tard

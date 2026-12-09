@@ -12,6 +12,11 @@ import DesktopUpdateRow, { CompactDesktopUpdateButton } from './DesktopUpdateRow
 import SidebarNextClass from './SidebarNextClass'
 import { SIDEBAR_NEXT_CLASS_ENABLED, useSidebarNextClassShown } from '../sidebarNextClassPref'
 import Tooltip from './Tooltip'
+import { MAC_PLATFORMS, macDownloadUrl, resolveMacDownloads, shouldOfferMacApp } from '../macAppDownload'
+import { isNativeApp } from '../desktopApp'
+import AppStoreQrModal from './AppStoreQrModal'
+import AppsDownloadModal from './AppsDownloadModal'
+import { trackAppPromo } from '../analytics'
 import { buildNavItems, openNavItemLink } from '../navItems'
 import {
   COMPACT_SIDEBAR_WIDTH,
@@ -158,7 +163,7 @@ function SidebarResizeHandle({ compact, onCompactChange, unfoldsInPlaceRef = nul
 
   return (
     <div
-      className="group hidden 4xl:block fixed top-6 bottom-6 z-30 w-3 -translate-x-1/2"
+      className="sidebar-handle group hidden 4xl:block fixed top-6 bottom-6 z-30 w-3 -translate-x-1/2"
       style={{ left: `calc(${SIDEBAR_LEFT_PX}px + var(--sidebar-width, ${DEFAULT_SIDEBAR_WIDTH}px))` }}
     >
       <div
@@ -202,6 +207,79 @@ function CompactTooltip(props) {
   return <Tooltip side="right" {...props} />
 }
 
+// The apps, on the website (the apps themselves show nothing). Folded,
+// under the account; unfolded, at the foot's end. On a Mac: one button for
+// both, the Mac's download icon that now and then shrinks into a phone and
+// back (.apps-button, overrides.css), opening the apps' modal on the one it
+// shows (AppsDownloadModal). Elsewhere: the phone alone, the iPhone app's
+// QR code (AppStoreQrModal). The sidebar is a wide screen's: a phone never
+// shows it.
+function AppsButton({ compact = false }) {
+  const [offersMac] = useState(shouldOfferMacApp)
+  const [offersIphone] = useState(() => !isNativeApp())
+  const [download, setDownload] = useState(() => ({
+    platform: null,
+    installers: Object.fromEntries(MAC_PLATFORMS.map((platform) => [platform, macDownloadUrl(platform)])),
+  }))
+  const [openTab, setOpenTab] = useState(null)
+  const buttonRef = useRef(null)
+  const close = useCallback(() => setOpenTab(null), [])
+
+  useEffect(() => {
+    if (!offersMac) return undefined
+    let cancelled = false
+    void resolveMacDownloads().then((resolved) => {
+      if (!cancelled) setDownload(resolved)
+    })
+    return () => { cancelled = true }
+  }, [offersMac])
+
+  if (!offersIphone) return null
+
+  // The tab of the icon shown: the phone's stretch of the loop (.apps-button).
+  const handleClick = () => {
+    const phone = buttonRef.current?.querySelector('.apps-button-phone')
+    const tab = !offersMac || (phone && Number(getComputedStyle(phone).opacity) > 0.5) ? 'iphone' : 'mac'
+    trackAppPromo('sidebar', 'opened', tab)
+    setOpenTab(tab)
+  }
+
+  const title = offersMac ? 'Apps Tafac' : 'Tafac sur iPhone'
+  const detail = offersMac ? 'Mac et iPhone' : 'Télécharger l’app'
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`glass-solid group relative inline-flex shrink-0 items-center justify-center size-8 rounded-full p-0 text-text cursor-pointer ${offersMac ? 'apps-button' : ''}`}
+        aria-label={offersMac ? 'Télécharger les apps Tafac, Mac et iPhone' : 'Tafac sur iPhone'}
+        aria-haspopup="dialog"
+        onClick={handleClick}
+      >
+        {offersMac ? (
+          <span className="apps-button-icons relative block size-4" aria-hidden="true">
+            <Icon icon="ph:download-simple" className="apps-button-download absolute inset-0 size-4" />
+            <Icon icon="ph:device-mobile" className="apps-button-phone absolute inset-0 size-4" />
+          </span>
+        ) : (
+          <Icon icon="ph:device-mobile" className="w-4 h-4" aria-hidden="true" />
+        )}
+        {compact ? (
+          <CompactTooltip title={title} detail={detail} />
+        ) : (
+          // Held to the button's end: the sidebar's edge is close.
+          <Tooltip title={title} detail={detail} side="top-end" />
+        )}
+      </button>
+      {openTab === 'iphone' && !offersMac ? <AppStoreQrModal open onClose={close} surface="sidebar" /> : null}
+      {openTab && offersMac ? (
+        <AppsDownloadModal open onClose={close} initialTab={openTab} installers={download.installers} initialPlatform={download.platform} />
+      ) : null}
+    </>
+  )
+}
+
 // The compact sidebar's « Nouvelle version »: the rocket alone.
 function CompactUpdateButton({ onUpdateClick }) {
   const [isApplying, setIsApplying] = useState(false)
@@ -238,7 +316,6 @@ function Sidebar({
   userName,
   userSubtitle,
   profilePhotoSrc,
-  onLogout,
   onAccountClick,
   favoritesSlotRef = null,
   hasPendingUpdate = false,
@@ -248,6 +325,7 @@ function Sidebar({
   showUniversityLogo = true,
   logoSource = 'establishment',
   gradesSupported = true,
+  demoAccount = false,
   activePage = 'home',
   onNavigatePage,
   onOpenLatestGrade = null,
@@ -294,10 +372,10 @@ function Sidebar({
   }
   const handlePeekLeave = () => schedulePeek(false, SIDEBAR_PEEK_CLOSE_DELAY_MS)
   // On the folded sidebar: it unfolds from its navigation, not from its foot
-  // (account, sign out). The unfolded panel lays its foot out on one row:
-  // the button aimed at would move from under the pointer (the account down
-  // by 42px, « Se déconnecter » to the right, the account in its place).
-  // There the folded buttons are used as they are.
+  // (account, the Mac app's download). The unfolded panel lays its foot out
+  // on one row: the button aimed at would move from under the pointer (the
+  // account down by 42px, the download to the right, the account in its
+  // place). There the folded buttons are used as they are.
   const handleFoldedPointer = (event) => {
     if (!canPeek || event.pointerType !== 'mouse' || isPeekOpen) return
     if (event.target.closest?.('[data-sidebar-foot]')) {
@@ -310,7 +388,7 @@ function Sidebar({
     if (peekPendingRef.current !== true) schedulePeek(true, SIDEBAR_PEEK_DELAY_MS)
   }
 
-  const navItems = buildNavItems(establishment, { gradesSupported })
+  const navItems = buildNavItems(establishment, { gradesSupported, demo: demoAccount })
   const { unseenIds } = useChangelog()
 
   const handleNavigate = useCallback((item) => {
@@ -467,12 +545,14 @@ function Sidebar({
           <div aria-hidden="true" className="h-px w-full bg-border/70" />
         ) : null}
         {authenticated ? (
-          <div className="flex items-center justify-between w-full h-10 gap-2">
+          <div className="flex items-center justify-between w-full h-10 gap-1">
+          {/* Its hover a rounded fill, as the nav items', reaching 4px past
+              the photo (the negative margin keeps the photo in place). */}
           <button
             type="button"
             onClick={onAccountClick}
             disabled={checking}
-            className="flex items-center gap-2 min-w-0 flex-1 bg-transparent border-0 p-0 text-left cursor-pointer disabled:opacity-40 disabled:cursor-wait"
+            className="flex items-center gap-2 min-w-0 flex-1 -m-1 p-1 pr-3 rounded-full bg-transparent border-0 text-left cursor-pointer transition-colors duration-150 ease-in-out hover:bg-brand-subtle disabled:opacity-40 disabled:cursor-wait disabled:hover:bg-transparent"
             aria-label="Mon compte"
           >
             <span className="glass-solid inline-flex shrink-0 size-9 rounded-full overflow-hidden items-center justify-center">
@@ -499,15 +579,18 @@ function Sidebar({
               ) : null}
             </span>
           </button>
+            {/* Réglages, as the account button opens them. */}
             <button
               type="button"
-              onClick={onLogout}
+              onClick={onAccountClick}
               disabled={checking}
-              className="inline-flex items-center justify-center size-8 rounded-full bg-transparent border-0 text-text-muted cursor-pointer transition-opacity duration-120 ease-in-out hover:opacity-70 disabled:opacity-40 disabled:cursor-wait"
-              aria-label="Se déconnecter"
+              className="group relative inline-flex shrink-0 items-center justify-center size-8 rounded-full bg-transparent border-0 text-text-muted cursor-pointer disabled:opacity-40 disabled:cursor-wait"
+              aria-label="Réglages"
             >
-              <Icon icon="ph:sign-out" className="w-4 h-4" aria-hidden="true" />
+              <Icon icon="ph:gear-six" className="w-4 h-4 transition-opacity duration-120 ease-in-out group-hover:opacity-70" aria-hidden="true" />
+              <Tooltip title="Réglages" side="top" />
             </button>
+            <AppsButton />
           </div>
         ) : null}
       </div>
@@ -598,16 +681,7 @@ function Sidebar({
                   </span>
                   <CompactTooltip title={userName || 'Mon compte'} detail={userSubtitle} />
                 </button>
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  disabled={checking}
-                  className="group relative inline-flex items-center justify-center size-8 rounded-full bg-transparent border-0 text-text-muted cursor-pointer transition-opacity duration-120 ease-in-out hover:opacity-70 disabled:opacity-40 disabled:cursor-wait"
-                  aria-label="Se déconnecter"
-                >
-                  <Icon icon="ph:sign-out" className="w-4 h-4" aria-hidden="true" />
-                  <CompactTooltip title="Se déconnecter" />
-                </button>
+                <AppsButton compact />
               </>
             ) : null}
           </div>

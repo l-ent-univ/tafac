@@ -6,12 +6,14 @@
 // them against server/analyticsSchema.js and forwards them. Only when the
 // server has a PostHog key. No third-party script runs in the page.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { usePageVisit } from './pageVisit'
 import { ENT_AUTH_PREFIX } from './entApi'
 import { getStoredAnonymousAnalytics } from './profileStorage'
 import { toFormationSlug } from './formationSlug'
 import { createNavigationReporter } from './planningAnalytics'
-import { isDesktopApp } from './desktopApp'
-import { getDesktopUpdate } from './desktopUpdate'
+import { isDesktopApp, isIosApp } from './desktopApp'
+import { getDesktopUpdate, subscribeDesktopUpdate } from './desktopUpdate'
+import { readDemoSession } from './demoSession'
 
 const ANALYTICS_ENDPOINT = `${ENT_AUTH_PREFIX}/analytics`
 const FLUSH_DELAY_MS = 2000
@@ -73,6 +75,27 @@ export function useAnalyticsAvailable() {
   return useSyncExternalStore(subscribe, () => serverEnabled, () => false)
 }
 
+// Whether « Confidentialité » and « Statistiques anonymes » show: where the
+// measurement is active, and in development builds too (Vite's dev server,
+// a local desktop build: 0.0.0), which have no key, so the section can be
+// seen and worked on. Nothing is sent there all the same (no key).
+function isDevelopmentBuild() {
+  return Boolean(import.meta.env?.DEV) || getDesktopUpdate()?.current === '0.0.0'
+}
+
+function subscribeShown(listener) {
+  const stopAnalytics = subscribe(listener)
+  const stopDesktop = subscribeDesktopUpdate(listener)
+  return () => {
+    stopAnalytics()
+    stopDesktop()
+  }
+}
+
+export function useAnalyticsShown() {
+  return useSyncExternalStore(subscribeShown, () => serverEnabled || isDevelopmentBuild(), () => false)
+}
+
 function getDevice() {
   const width = window.innerWidth || document.documentElement.clientWidth || 0
   if (width < 768) return 'mobile'
@@ -96,9 +119,10 @@ function isStandalone() {
   }
 }
 
-// Where Tafac runs: the desktop app (src-tauri), the installed PWA, or a
-// browser tab.
+// Where Tafac runs: the desktop app or the iOS app (src-tauri), the
+// installed PWA, or a browser tab.
 function getClient() {
+  if (isIosApp()) return 'ios'
   if (isDesktopApp()) return 'desktop'
   return isStandalone() ? 'pwa' : 'web'
 }
@@ -110,7 +134,8 @@ function getAppVersion() {
   return typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) && version !== '0.0.0' ? version : null
 }
 
-// Coarse context only. `university` and `demo` are added by the server.
+// Coarse context only. `university` is added by the server, and `demo`
+// (false: a session is never the demo's, see track below).
 function getContext() {
   const lang = String(navigator.language || '').slice(0, 2).toLowerCase()
   const appVersion = getAppVersion()
@@ -164,8 +189,15 @@ export function flushAnalytics() {
   if (queue.length > 0) flushAnalytics()
 }
 
+// Nothing is measured in the demo: its sign-in is the page's own
+// (src/demoSession.js), so the server couldn't tell its events from a
+// visitor's who isn't signed in. Only the sign-in itself is counted
+// (login_result, which says `demo`).
+const SENT_IN_DEMO = new Set(['login_result'])
+
 export function track(event, properties = {}) {
   if (!isActive()) return
+  if (!SENT_IN_DEMO.has(event) && readDemoSession()) return
 
   queue.push({ event, properties })
   if (queue.length >= MAX_BATCH_SIZE) {
@@ -173,6 +205,13 @@ export function track(event, properties = {}) {
   } else if (!flushTimer) {
     flushTimer = window.setTimeout(flushAnalytics, FLUSH_DELAY_MS)
   }
+}
+
+// The apps, offered on the site (app_promo, the gateway's schema.rs):
+// `surface` where, `action` what ('shown', 'opened': the QR code or the
+// apps' modal, 'download', 'dismissed'), `app` 'iphone' or 'mac'.
+export function trackAppPromo(surface, action, app = null) {
+  track('app_promo', app ? { surface, action, app } : { surface, action })
 }
 
 export function getDurationBucket(durationMs) {
@@ -197,6 +236,13 @@ export function trackDashboardView({ greetingShown = false } = {}) {
     reportedWidgets.add('greeting')
     track('widget_loaded', { widget: 'greeting', status: 'ok', duration_bucket: '<500ms' })
   }
+}
+
+// « Accueil » shown again where it was kept mounted (the iOS app,
+// src/keptPages.js): a view like another, of cards that load nothing, so
+// none is reported again.
+export function trackDashboardReturn() {
+  track('dashboard_viewed')
 }
 
 // Reports `widget_loaded` once per dashboard view, when `outcome` first
@@ -227,17 +273,22 @@ export function useWidgetLoadReport(widget, outcome) {
 // got there (`source`, see src/gradesAnalytics.js), then grades_loaded when
 // `outcome` (describeGradesLoad) first settles for the semester it opens on.
 // Later semester switches and background refreshes are never reported.
+// Where the page is kept mounted (the iOS app, src/pageVisit.js), each
+// showing of it is an arrival (`visit`): page_viewed again, with its
+// source; nothing loads then, so grades_loaded is the mount's alone. The
+// same for the three pages below.
 export function useGradesPageReport(source, outcome) {
+  const visit = usePageVisit()
   const startedAtRef = useRef(null)
-  const reportedRef = useRef({ view: false, load: false })
+  const reportedRef = useRef({ view: 0, load: false })
   const status = outcome?.status ?? null
   const errorKind = outcome?.errorKind ?? null
 
   useEffect(() => {
     if (startedAtRef.current === null) startedAtRef.current = performance.now()
     const reported = reportedRef.current
-    if (!reported.view) {
-      reported.view = true
+    if (reported.view !== visit) {
+      reported.view = visit
       track('page_viewed', { page: 'grades', source })
     }
     if (!status || reported.load) return
@@ -248,7 +299,7 @@ export function useGradesPageReport(source, outcome) {
       duration_bucket: getDurationBucket(performance.now() - startedAtRef.current),
       ...(status === 'error' ? { error_kind: errorKind ?? 'other' } : null),
     })
-  }, [source, status, errorKind])
+  }, [source, status, errorKind, visit])
 }
 
 // One thing done on « Mes notes » (grades_action): `action` and, for a
@@ -264,16 +315,17 @@ export function trackGradesAction(action, { from = null } = {}) {
 // (describePlanningLoad) first settles for the week it opens on. Later
 // weeks, retries and background refreshes are never reported.
 export function usePlanningPageReport(source, view, outcome) {
+  const visit = usePageVisit()
   const startedAtRef = useRef(null)
-  const reportedRef = useRef({ view: false, load: false })
+  const reportedRef = useRef({ view: 0, load: false })
   const status = outcome?.status ?? null
   const errorKind = outcome?.errorKind ?? null
 
   useEffect(() => {
     if (startedAtRef.current === null) startedAtRef.current = performance.now()
     const reported = reportedRef.current
-    if (!reported.view) {
-      reported.view = true
+    if (reported.view !== visit) {
+      reported.view = visit
       track('page_viewed', { page: 'planning', source, ...(view ? { view } : null) })
     }
     if (!status || reported.load) return
@@ -284,7 +336,7 @@ export function usePlanningPageReport(source, view, outcome) {
       duration_bucket: getDurationBucket(performance.now() - startedAtRef.current),
       ...(status === 'unavailable' ? { error_kind: errorKind ?? 'other' } : null),
     })
-  }, [source, view, status, errorKind])
+  }, [source, view, status, errorKind, visit])
 }
 
 // One thing done on the Planning page (planning_action): `action` and its
@@ -313,16 +365,17 @@ export function flushPlanningNavigation() {
 // when `outcome` (describeAssiduityLoad) first settles for the semester it
 // opens on. Semester switches and background refreshes are never reported.
 export function useAssiduityPageReport(source, outcome) {
+  const visit = usePageVisit()
   const startedAtRef = useRef(null)
-  const reportedRef = useRef({ view: false, load: false })
+  const reportedRef = useRef({ view: 0, load: false })
   const status = outcome?.status ?? null
   const errorKind = outcome?.errorKind ?? null
 
   useEffect(() => {
     if (startedAtRef.current === null) startedAtRef.current = performance.now()
     const reported = reportedRef.current
-    if (!reported.view) {
-      reported.view = true
+    if (reported.view !== visit) {
+      reported.view = visit
       track('page_viewed', { page: 'assiduity', source })
     }
     if (!status || reported.load) return
@@ -333,11 +386,11 @@ export function useAssiduityPageReport(source, outcome) {
       duration_bucket: getDurationBucket(performance.now() - startedAtRef.current),
       ...(status === 'error' ? { error_kind: errorKind ?? 'other' } : null),
     })
-  }, [source, status, errorKind])
+  }, [source, status, errorKind, visit])
 }
 
 // One thing done on « Assiduité » (assiduity_action): `action` and, for
-// « Justifier » opened, where `from` ('row', 'countdown', 'menu').
+// « Justifier » opened, where `from` ('row', 'countdown', 'menu', 'home').
 export function trackAssiduityAction(action, { from = null } = {}) {
   track('assiduity_action', { action, ...(from ? { from } : null) })
 }
@@ -354,16 +407,17 @@ export function trackJustifyStep(step, properties = {}) {
 // (describeMailLoad) first settles for the folder it opens on. Other folders,
 // pages of older mails and background refreshes are never reported.
 export function useMailPageReport(source, outcome) {
+  const visit = usePageVisit()
   const startedAtRef = useRef(null)
-  const reportedRef = useRef({ view: false, load: false })
+  const reportedRef = useRef({ view: 0, load: false })
   const status = outcome?.status ?? null
   const errorKind = outcome?.errorKind ?? null
 
   useEffect(() => {
     if (startedAtRef.current === null) startedAtRef.current = performance.now()
     const reported = reportedRef.current
-    if (!reported.view) {
-      reported.view = true
+    if (reported.view !== visit) {
+      reported.view = visit
       track('page_viewed', { page: 'mail', source })
     }
     if (!status || reported.load) return
@@ -374,7 +428,7 @@ export function useMailPageReport(source, outcome) {
       duration_bucket: getDurationBucket(performance.now() - startedAtRef.current),
       ...(status === 'error' ? { error_kind: errorKind ?? 'other' } : null),
     })
-  }, [source, status, errorKind])
+  }, [source, status, errorKind, visit])
 }
 
 // One thing done in the Messagerie (mail_action): `action` and its own

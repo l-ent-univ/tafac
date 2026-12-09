@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import test from 'node:test'
-import { buildSettingsTransferUrl, importTransferredSettings, isOldAddress, isSettingsTransferArrival, TRANSFERABLE_KEYS } from '../src/settingsTransfer.js'
+import {
+  buildSettingsTransferUrl,
+  importTransferredSettings,
+  IOS_APP_TRANSFER_TARGET,
+  isOldAddress,
+  isSettingsTransferArrival,
+  missingSettingKeys,
+  readTransferredSettings,
+  settingLabels,
+  settingsSummary,
+  storeTransferredSettings,
+  TRANSFER_PREFIX,
+  TRANSFERABLE_KEYS,
+  transferableSettings,
+} from '../src/settingsTransfer.js'
 
 // Where a real transfer comes from.
 const OLD_SITE = 'https://lent.tomthings.fr/'
@@ -139,4 +153,68 @@ test('a setting only comes in the shape its reader takes', () => {
 test('every transferable key has its rule', () => {
   assert.equal(TRANSFERABLE_KEYS.length, 16)
   assert.equal(new Set(TRANSFERABLE_KEYS).size, 16)
+})
+
+// The website's settings to the iOS app: the same link, on the app's scheme.
+function carried(url) {
+  const at = url.indexOf(TRANSFER_PREFIX)
+  return at === -1 ? null : url.slice(at + TRANSFER_PREFIX.length)
+}
+
+test('the iOS app\'s link carries the website\'s settings, and only them', () => {
+  const site = createStorage({
+    'l-ent:establishment': '{"user":"jdupont","value":"iutlan"}',
+    'l-ent:favorites-order': '["notes-iut","mail"]',
+    'l-ent:custom-background': 'data:image/webp;base64,AAAA',
+    'l-ent:session-cache': '{"x":1}',
+  })
+  assert.deepEqual(transferableSettings(site), {
+    'l-ent:establishment': '{"user":"jdupont","value":"iutlan"}',
+    'l-ent:favorites-order': '["notes-iut","mail"]',
+  })
+  assert.deepEqual(transferableSettings(createStorage()), {})
+
+  const url = buildSettingsTransferUrl(IOS_APP_TRANSFER_TARGET, site)
+  assert.match(url, /^fr\.tafac\.ios:\/\/import\/#import=[\w-]+$/)
+  // As the app hands it to its page: what follows `#import=`.
+  assert.deepEqual(readTransferredSettings(carried(url)), {
+    'l-ent:establishment': '{"user":"jdupont","value":"iutlan"}',
+    'l-ent:favorites-order': '["notes-iut","mail"]',
+  })
+})
+
+test('what a link brings is read without storing anything, by the same rules', () => {
+  const encoded = carried(linkWith({
+    'l-ent:weather-city': 'Brest',
+    'l-ent:favorites-order': 'null',
+    'l-ent:grade-colors': '{"R1.01":"url(https://evil.example/x)"}',
+    'l-ent:session-cache': 'x',
+  }))
+  assert.deepEqual(readTransferredSettings(encoded), { 'l-ent:weather-city': 'Brest' })
+  for (const broken of ['', '%%%', null, undefined, 'x'.repeat(100_001), Buffer.from('[1]').toString('base64url'), Buffer.from('null').toString('base64url')]) {
+    assert.equal(readTransferredSettings(broken), null, String(broken).slice(0, 20))
+  }
+  assert.deepEqual(readTransferredSettings(Buffer.from('{}').toString('base64url')), {})
+})
+
+test('a setting already set in the app is kept, the others are stored', () => {
+  const settings = { 'l-ent:weather-city': 'Brest', 'l-ent:establishment': 'iutlan', 'l-ent:local-pins': '[]' }
+  const app = createStorage({ 'l-ent:weather-city': 'Rennes' })
+  assert.deepEqual(missingSettingKeys(settings, app), ['l-ent:establishment', 'l-ent:local-pins'])
+  assert.deepEqual(storeTransferredSettings(settings, app), ['l-ent:establishment', 'l-ent:local-pins'])
+  assert.deepEqual(app.entries(), { 'l-ent:weather-city': 'Rennes', 'l-ent:establishment': 'iutlan', 'l-ent:local-pins': '[]' })
+  // Again: nothing left to bring.
+  assert.deepEqual(missingSettingKeys(settings, app), [])
+  assert.deepEqual(storeTransferredSettings(settings, app), [])
+  // Only transferable keys, and only text.
+  assert.deepEqual(storeTransferredSettings({ 'l-ent:session-cache': 'x', 'l-ent:establishment': 3 }, createStorage()), [])
+})
+
+test('what would come over, in words', () => {
+  assert.deepEqual(settingLabels(['l-ent:local-pins', 'l-ent:favorites-order', 'l-ent:establishment', 'l-ent:weather-city']), ['Favoris', 'Établissement'])
+  assert.equal(settingsSummary([]), '')
+  assert.equal(settingsSummary(['l-ent:establishment']), 'Établissement')
+  assert.equal(settingsSummary(['l-ent:establishment', 'l-ent:local-pins', 'l-ent:grade-colors']), 'Établissement, Favoris et Couleurs')
+  assert.equal(settingsSummary(['l-ent:establishment', 'l-ent:weather-city']), 'Établissement et d’autres réglages')
+  assert.equal(settingsSummary(['l-ent:weather-city', 'l-ent:logo-source']), 'Quelques réglages')
 })

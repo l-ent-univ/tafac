@@ -32,6 +32,7 @@ import UpdateNotice from '../components/UpdateNotice'
 import WidgetListStatus from '../components/WidgetListStatus'
 import { DebugButton } from '../components/debug/DebugControls'
 import { auditSources, contrastOf, toHex } from './designAudit'
+import { exportPage } from './exportPage'
 import SmoothSurface from '../components/SmoothSurface'
 
 // Dev only (main.jsx mounts it at /dev/design under `import.meta.env.DEV`):
@@ -1039,6 +1040,33 @@ function useThemeRevision() {
   return revision
 }
 
+// The page as it stands (theme, palette, demo background) as one HTML file.
+// Side by side shows two frames: one at a time instead.
+function ExportButton({ state }) {
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try {
+      await exportPage(`tafac-design-${state.theme}-${state.palette}-${state.surface}.html`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button
+      type="button"
+      className={SECONDARY_BUTTON}
+      disabled={busy || state.split}
+      title={state.split ? 'Un thème à la fois' : 'Enregistrer la page en HTML'}
+      onClick={run}
+    >
+      <SmoothSurface />
+      <Icon icon="ph:export" className="size-4" />
+      {busy ? 'Export…' : 'Exporter'}
+    </button>
+  )
+}
+
 function Toolbar({ state, update }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -1046,44 +1074,47 @@ function Toolbar({ state, update }) {
         <span className="font-display text-[20px] font-bold tracking-[-0.02em] text-ink">Design system</span>
         <Pill tone="warn">dev</Pill>
       </div>
-      <SegmentedControl
-        label="Thème"
-        size="sm"
-        stretch={false}
-        value={state.theme}
-        onChange={(theme) => update({ theme })}
-        options={[{ value: 'light', label: 'Clair', icon: 'ph:sun' }, { value: 'dark', label: 'Sombre', icon: 'ph:moon' }]}
-      />
-      <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Palette">
-        {PALETTES.map((palette) => {
-          const colors = paletteColors(palette)
-          const active = palette.id === state.palette
-          return (
-            <button
-              key={palette.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              title={palette.label}
-              onClick={() => update({ palette: palette.id })}
-              className={`size-7 cursor-pointer rounded-full border-2 p-0 transition-transform hover:scale-110 ${active ? 'border-ink' : 'border-transparent'}`}
-              style={{ background: state.theme === 'dark' ? colors.swatchDark : colors.swatch, boxShadow: 'inset 0 0 0 2px var(--surface-page)' }}
-            />
-          )
-        })}
+      <div data-export-skip className="contents">
+        <SegmentedControl
+          label="Thème"
+          size="sm"
+          stretch={false}
+          value={state.theme}
+          onChange={(theme) => update({ theme })}
+          options={[{ value: 'light', label: 'Clair', icon: 'ph:sun' }, { value: 'dark', label: 'Sombre', icon: 'ph:moon' }]}
+        />
+        <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Palette">
+          {PALETTES.map((palette) => {
+            const colors = paletteColors(palette)
+            const active = palette.id === state.palette
+            return (
+              <button
+                key={palette.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                title={palette.label}
+                onClick={() => update({ palette: palette.id })}
+                className={`size-7 cursor-pointer rounded-full border-2 p-0 transition-transform hover:scale-110 ${active ? 'border-ink' : 'border-transparent'}`}
+                style={{ background: state.theme === 'dark' ? colors.swatchDark : colors.swatch, boxShadow: 'inset 0 0 0 2px var(--surface-page)' }}
+              />
+            )
+          })}
+        </div>
+        <SegmentedControl
+          label="Fond des démos"
+          size="sm"
+          stretch={false}
+          value={state.surface}
+          onChange={(surface) => update({ surface })}
+          options={[{ value: 'page', label: 'Page' }, { value: 'card', label: 'Carte' }, { value: 'glass', label: 'Verre' }]}
+        />
+        <label className="flex cursor-pointer items-center gap-2 font-body text-[13px] font-semibold text-ink">
+          <Switch small checked={state.split} onChange={(split) => update({ split })} label="Clair et sombre côte à côte" />
+          Côte à côte
+        </label>
+        <ExportButton state={state} />
       </div>
-      <SegmentedControl
-        label="Fond des démos"
-        size="sm"
-        stretch={false}
-        value={state.surface}
-        onChange={(surface) => update({ surface })}
-        options={[{ value: 'page', label: 'Page' }, { value: 'card', label: 'Carte' }, { value: 'glass', label: 'Verre' }]}
-      />
-      <label className="flex cursor-pointer items-center gap-2 font-body text-[13px] font-semibold text-ink">
-        <Switch small checked={state.split} onChange={(split) => update({ split })} label="Clair et sombre côte à côte" />
-        Côte à côte
-      </label>
     </div>
   )
 }

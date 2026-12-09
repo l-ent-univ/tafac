@@ -11,18 +11,27 @@ import { markChangelogEntrySeen, setChangelogAudience } from './changelogStore'
 import ChangelogSheet from './components/ChangelogSheet'
 import LandingPage from './components/LandingPage'
 import LoginPage from './components/LoginPage'
+import { isPrivacyPolicyPath } from './privacyPolicy'
 import { playOtpSound } from './otpSound'
 import OnboardingCompletionPage from './components/OnboardingCompletionPage'
 import PwaInstallPrompt from './components/PwaInstallPrompt'
-import OnboardingPage from './components/OnboardingPage'
+import IphoneAppTakeover from './components/IphoneAppTakeover'
+import IosSettingsImport from './components/IosSettingsImport'
+import { isSettingsLinkHeld } from './iosSettingsLink'
+import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
 import WelcomeFromLent from './components/WelcomeFromLent'
 import { settingsTransfer } from './settingsTransferBoot'
 import { appendPreviewToken, findProfilePhotoCandidate } from './profilePhoto'
 import { DEMO_CREDENTIALS, DEMO_SESSION_MODE, DEMO_SIGNATURE_LOGIN } from './demoAccount'
-import { isDesktopApp, isMacDesktopApp } from './desktopApp'
+import { onDemoSessionChange, readDemoSession } from './demoSession'
+import { isDesktopApp, isIosApp, isMacDesktopApp, isMicaDesktopApp, isNativeApp } from './desktopApp'
+import { hasIosNotifications, isSimulatedNotifications, tellIosPlanningGroups } from './iosNotifications'
+import { useIosOnboarding } from './useIosOnboarding'
+import { showIosPage } from './iosEnter'
 import { syncWindowTheme } from './desktopWindowTheme'
+import { syncIosAppearance } from './iosApp'
 import { onDesktopCommand, syncDesktopMenu } from './desktopMenu'
 import { signatureLogin } from './mailSignatureChoice'
 import { storeBrowserPasswordCredential } from './browserCredentials'
@@ -62,6 +71,7 @@ import PlanningPage from './components/PlanningPage'
 import MailPage from './components/MailPage'
 import AssiduityPage from './components/AssiduityPage'
 import HomeDraftPage from './components/HomeDraftPage'
+import KeptPage from './components/KeptPage'
 import LoadingDots from './components/LoadingDots'
 import PageLoading from './components/PageLoading'
 import { listWallpaperFolderImages, resolveHeroImage } from './heroImage'
@@ -69,14 +79,19 @@ import { WALLPAPER_FOLDERS, effectiveWallpaperChoice, wallpaperChoiceAnalyticsVa
 import { useWallpaperTint } from './useWallpaperTint'
 import { getStoredPalette, getStoredTheme, persistPalette, persistTheme, watchTheme } from './theme'
 import MobileTabBar from './components/MobileTabBar'
-import { buildNavItems, getMobileTabItems } from './navItems'
+import { buildNavItems, getMobileTabItems, openNavItemLink } from './navItems'
+import { toDayKey } from './planningDates'
+import { useKeptPages } from './useKeptPages'
+import { usePageScroller } from './usePageTop'
+import MoodlePage from './components/MoodlePage'
 import { getHomeWidgets } from './dashboardWidgets'
 import { bindHistorySession, readHistoryNav, writeHistoryNav } from './appHistory'
 import { forgetShapes } from 'skullet'
-import { clearNextClassCache } from './upcomingClasses'
+import { clearNextClassCache, giveWidgetCachedClasses, planningResources } from './upcomingClasses'
 import { clearMailReadCache } from './mailReadCache'
 import { clearMailSignatures } from './mailSignatureStore'
-import { clearMailSends, flushMailSends } from './useMailSend'
+import { clearMailSends, flushMailSends, takeBackMailSends } from './useMailSend'
+import { dropKeptMail, hasKeptMail, keepMail, keepMailFor, snapshotOpenComposer } from './mailHeldDraft'
 import useGradesFormation from './useGradesFormation'
 import { clearStoredCustomBackground, getStoredCustomBackground, saveCustomBackground } from './customBackground'
 import { CUSTOM_PROFILE_PHOTO_KEY, clearStoredCustomProfilePhoto, getStoredCustomProfilePhoto, saveCustomProfilePhoto } from './customProfilePhoto'
@@ -87,13 +102,15 @@ import {
   setAnalyticsFormation,
   setAnalyticsUserEnabled,
   track,
-  useAnalyticsAvailable,
+  useAnalyticsShown,
 } from './analytics'
 import {
   clearAdeTimetableCache,
   clearGradesCache,
   detectScodocGroupSelection,
   findAdeGroupForScodoc,
+  findScodocTpInYear,
+  forgetPlanningTrees,
   getAccountInfo,
   getAdeTree,
   getAuthSession,
@@ -101,6 +118,7 @@ import {
   getStudentProfilePictureMeta,
   loginToEnt,
   logoutFromEnt,
+  onSessionExpired,
   preloadSchoolCertificateStatus,
 } from './entApi'
 import { r, resolveRegister, setRegister } from './register.js'
@@ -112,6 +130,8 @@ const DEBUG_MENU_ENABLED = import.meta.env.DEV
 // Dev only: a constant false in production builds, so the menu's chunk is
 // never emitted there.
 const DebugMenu = DEBUG_MENU_ENABLED ? lazy(() => import('./components/debug/DebugMenu')) : null
+// The privacy policy (/confidentialite): its own chunk, loaded only there.
+const PrivacyPolicyPage = lazy(() => import('./components/PrivacyPolicyPage'))
 const ACCOUNT_MODAL_PROFILE_PHOTO_TIMEOUT_MS = 3000
 const ONBOARDING_COMPLETION_SCREEN_MS = 1000
 const LEGACY_SESSION_CACHE_KEY = 'l-ent:session-cache'
@@ -132,20 +152,24 @@ function clearLegacySensitiveClientCaches() {
 
 // Signed out (a logout, a session the server no longer knows): what the
 // browser kept for the student's next visit goes too. Not on a failed
-// session check, which may only be the network.
-function clearSignedOutClientCaches() {
+// session check, which may only be the network. The iOS widget keeps its
+// classes unless the student signed out (`ownSignOut`): the app signs the
+// same student in again after an expiry.
+function clearSignedOutClientCaches({ ownSignOut = false } = {}) {
   clearLegacySensitiveClientCaches()
-  clearNextClassCache()
+  clearNextClassCache({ widget: ownSignOut })
 }
 
-// What the mail page keeps at the module's level for the signed-in student:
-// the mails read, their webmail signatures, a send waiting or held. Logging
-// out doesn't reload the page, so it goes on logout and whenever the
-// signed-in user changes.
-function forgetMailAccount() {
+// What the page keeps at the module's level for the signed-in student: the
+// mail page's (the mails read, their webmail signatures, a send waiting or
+// held) and the planning's trees asked this visit. Logging out doesn't
+// reload the page, so it goes on logout and whenever the signed-in user
+// changes.
+function forgetStudentMemory() {
   clearMailReadCache()
   clearMailSignatures()
   clearMailSends()
+  forgetPlanningTrees()
 }
 
 // Signed in to another university than the one the page runs for (the demo
@@ -536,10 +560,23 @@ function getFrenchAuthErrorMessage(error, context = 'login') {
     : r('La connexion a échoué, vérifie tes identifiants puis réessaie', 'La connexion a échoué, vérifiez vos identifiants puis réessayez')
 }
 
-// Signed in without the CAS ticket the other services sign in with (the
-// session's `degraded`): signed out completely rather than left with some
-// services missing, and told why on the login form.
-const degradedSessionMessage = () => r('Ta session a expiré, reconnecte-toi', 'Votre session a expiré, reconnectez-vous')
+// The login form's note after an expired session (signOutExpiredSession):
+// `keptMail`, a mail being written was kept for the next sign-in.
+const expiredSessionMessage = (keptMail = false) => (keptMail
+  ? r('Session expirée, reconnecte-toi pour reprendre ton mail', 'Session expirée, reconnectez-vous pour reprendre votre mail')
+  : r('Session expirée, reconnecte-toi', 'Session expirée, reconnectez-vous'))
+
+// Sent to the login form by the server when the session expired on the
+// way to a service (/__ent_auth/launch, in a tab of its own): the note
+// once, and the address without it.
+function takeExpiredLoginNote() {
+  const url = new URL(window.location.href)
+  if (url.searchParams.get('session') !== 'expired') return false
+  url.searchParams.delete('session')
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  return true
+}
+let arrivedExpired = typeof window !== 'undefined' && takeExpiredLoginNote()
 
 function buildDebugSnapshot(label, data, error = '') {
   return {
@@ -739,8 +776,8 @@ function buildStoredTpSelection(program, year, td, tp, contextLabel) {
 // asks for the TP (year and TD already picked) rather than saving a TD-only
 // selection with an empty timetable. `forceChoice` (debug panel) asks even
 // when the TP is known.
-async function resolveDefaultSelectionTp(adeDefaultSelection, { tdAliases = [], tpAliases = [], forceChoice = false } = {}) {
-  const defaultSelection = await correctDefaultSelectionWithScodoc(adeDefaultSelection, tdAliases, tpAliases)
+async function resolveDefaultSelectionTp(adeDefaultSelection, { tdAliases = [], tpAliases = [], hints = [], forceChoice = false } = {}) {
+  const defaultSelection = await correctDefaultSelectionWithScodoc(adeDefaultSelection, tdAliases, tpAliases, hints)
   const keepDefault = { selection: defaultSelection }
   if (!defaultSelection?.tdResourceId || (defaultSelection.tpResourceId && !forceChoice)) {
     return keepDefault
@@ -776,33 +813,43 @@ async function resolveDefaultSelectionTp(adeDefaultSelection, { tdAliases = [], 
 }
 
 // ADE's default can name the wrong group: Rennes ADE puts a 2A2 MMI student
-// on "2B2-StratUX MMI" while ScoDoc says TD 2A, TP 2A2. When ScoDoc names a TP
-// the default doesn't match, ScoDoc wins if its TD exists under the default's
-// year and its TP under that TD; otherwise ADE's default stays.
-async function correctDefaultSelectionWithScodoc(defaultSelection, tdAliases, tpAliases) {
+// on "2B2-StratUX MMI" while ScoDoc says TD 2A, TP 2B1. When ScoDoc names a TP
+// the default doesn't match, ScoDoc wins: its TD under the default's year
+// and its TP under that TD; else its TP anywhere under the year, the folder
+// above it as its TD (ScoDoc's TD « 2A » is no folder of 2B1's in ADE,
+// « 2B MMI »: adeGroupMatch's findTpUnderYear). Found nowhere, ADE's
+// default stays. `hints`: ScoDoc's other groups (its parcours), for a TP
+// named alike in two of them.
+async function correctDefaultSelectionWithScodoc(defaultSelection, tdAliases, tpAliases, hints = []) {
   const isDefaultTpScodocs = tpAliases.some((alias) => selectionLabelsMatch(defaultSelection?.tpLabel, alias))
-  if (!defaultSelection?.yearResourceId || !defaultSelection.tpResourceId || !tpAliases.length || !tdAliases.length || isDefaultTpScodocs) {
+  if (!defaultSelection?.yearResourceId || !defaultSelection.tpResourceId || !tpAliases.length || isDefaultTpScodocs) {
     return defaultSelection
   }
+  const program = buildStoredSelectionOption(defaultSelection.programResourceId, defaultSelection.programLabel)
+  const year = buildStoredSelectionOption(defaultSelection.yearResourceId, defaultSelection.yearLabel)
 
   try {
-    const yearTreeResponse = await getAdeTree(defaultSelection.yearResourceId)
-    const td = findTpOptionByLabel(buildNextTpStepFromTree(yearTreeResponse?.tree).options, tdAliases)
-    if (!td?.resourceId) {
-      return defaultSelection
+    if (tdAliases.length) {
+      const yearTreeResponse = await getAdeTree(defaultSelection.yearResourceId)
+      const td = findTpOptionByLabel(buildNextTpStepFromTree(yearTreeResponse?.tree).options, tdAliases)
+      if (td?.resourceId) {
+        const tdTreeResponse = await getAdeTree(td.resourceId)
+        const tp = findTpOptionByLabel(buildNextTpStepFromTree(tdTreeResponse?.tree).options, tpAliases)
+        if (tp?.resourceId) {
+          return buildStoredTpSelection(program, year, td, tp, defaultSelection.contextLabel)
+        }
+      }
     }
 
-    const tdTreeResponse = await getAdeTree(td.resourceId)
-    const tp = findTpOptionByLabel(buildNextTpStepFromTree(tdTreeResponse?.tree).options, tpAliases)
-    if (!tp?.resourceId) {
+    const found = await findScodocTpInYear(defaultSelection.yearResourceId, tpAliases, { hints, current: defaultSelection.tpResourceId })
+    if (!found || String(found.tp.id) === String(defaultSelection.tpResourceId)) {
       return defaultSelection
     }
-
     return buildStoredTpSelection(
-      buildStoredSelectionOption(defaultSelection.programResourceId, defaultSelection.programLabel),
-      buildStoredSelectionOption(defaultSelection.yearResourceId, defaultSelection.yearLabel),
-      td,
-      tp,
+      program,
+      year,
+      buildTpSelectionOption(found.td, null, defaultSelection.contextLabel),
+      buildTpSelectionOption(found.tp, found.td, defaultSelection.contextLabel),
       defaultSelection.contextLabel,
     )
   } catch {
@@ -850,24 +897,6 @@ function getCurrentTpOnboardingStep(tpOnboardingState) {
   return 'tp'
 }
 
-function getCurrentTpStepOptions(tpOnboardingState) {
-  const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
-
-  if (currentStep === 'year') {
-    return tpOnboardingState.yearOptions
-  }
-
-  if (currentStep === 'td') {
-    return tpOnboardingState.tdOptions
-  }
-
-  return tpOnboardingState.tpOptions
-}
-
-function getDetectedSelectionForStep(tpOnboardingState, stepKey) {
-  return tpOnboardingState.detectedSelections?.[stepKey] ?? null
-}
-
 function getFrenchTpLoadErrorMessage(error) {
   const normalizedMessage = getErrorMessage(error).trim().toLowerCase()
 
@@ -895,11 +924,11 @@ function reportSettingsTransfer() {
 
 const LOGIN_PATH = '/login'
 
-// Installed app (PWA or desktop) and arrivals from the old l'ent address skip
-// the landing page.
+// Installed app (PWA, desktop or iOS) and arrivals from the old l'ent address
+// skip the landing page.
 function shouldOpenOnLogin() {
   return settingsTransfer.arrived
-    || isDesktopApp()
+    || isNativeApp()
     || window.matchMedia('(display-mode: standalone)').matches
     || window.navigator.standalone === true
 }
@@ -987,7 +1016,7 @@ function App() {
   // « Assiduité » in the phone's tab bar instead of Moodle (Réglages › Apparence).
   const [showAssiduityTab, setShowAssiduityTab] = useState(() => getStoredAssiduityTab())
   const [anonymousAnalytics, setAnonymousAnalytics] = useState(() => getStoredAnonymousAnalytics())
-  const isAnalyticsAvailable = useAnalyticsAvailable()
+  const isAnalyticsAvailable = useAnalyticsShown()
   const [profileUser, setProfileUser] = useState(null)
   const [isHydratingProfile, setIsHydratingProfile] = useState(false)
   const [hasHydratedProfile, setHasHydratedProfile] = useState(false)
@@ -996,7 +1025,8 @@ function App() {
   // profile hydration.
   const debugForceTpChoiceRef = useRef(false)
   const [tpOnboardingState, setTpOnboardingState] = useState(createEmptyTpOnboardingState)
-  const [tpTransitionDirection, setTpTransitionDirection] = useState('initial')
+  // Whether the iOS app's first launch is on screen (set below, with it).
+  const iosOnboardingShownRef = useRef(false)
   const [completionScreenState, setCompletionScreenState] = useState({
     visible: false,
     leaving: false,
@@ -1089,6 +1119,61 @@ function App() {
     setPathname(path)
   }, [])
 
+  // Signed in at the last check: signing out (or the session expiring) then
+  // leads to the landing page (the effect below), unless it's to the login
+  // form (signOutExpiredSession).
+  const wasAuthenticatedRef = useRef(false)
+
+  // The session is no longer valid: the server said so on an answer
+  // (src/entApi.js's onSessionExpired, from X-Tafac-Session), or on the
+  // first check (`expired`, or `degraded`: no CAS ticket for the services).
+  // Signed out at once rather than left with services failing one by one,
+  // and to the login form, which says why. A mail being written or waiting
+  // to go is kept for this student's next sign-in in this tab
+  // (src/mailHeldDraft.js): the session can't save it any more. One at a
+  // time: the requests failing together sign out once.
+  const expiringRef = useRef(false)
+  const signOutExpiredSession = useCallback(async (user) => {
+    if (expiringRef.current) return
+    expiringRef.current = true
+    try {
+      const writing = snapshotOpenComposer()
+      const sending = await takeBackMailSends()
+      const keptMail = keepMail(user, [...sending, writing])
+      try {
+        // Not the student's own sign-out: the desktop app keeps the login
+        // it signs in again with (src-tauri/src/signin.rs).
+        await logoutFromEnt({ expired: true })
+      } catch {
+        // Signed out here all the same: the server ended it already.
+      }
+      clearSignedOutClientCaches()
+      forgetStudentMemory()
+      bindHistorySession(null)
+      setActivePage('home')
+      writeHistoryNav({ page: 'home' }, { replace: true })
+      wasAuthenticatedRef.current = false
+      setSessionState({
+        checking: false,
+        authenticated: false,
+        user: null,
+        givenName: null,
+        account: null,
+        degraded: false,
+        degradedReason: null,
+        sessionSource: null,
+        canUseServerLaunch: false,
+        // Not an error: a calm note over the form (LoginPage's notice).
+        error: '',
+        notice: expiredSessionMessage(keptMail),
+        requireOTP: false,
+      })
+      navigate(LOGIN_PATH, { replace: true })
+    } finally {
+      expiringRef.current = false
+    }
+  }, [navigate])
+
   const refreshSession = useCallback(async (options = {}) => {
     const { exposeOutput = false } = options
 
@@ -1107,32 +1192,10 @@ function App() {
       setAnalyticsAvailable(session?.analyticsEnabled)
       reportSettingsTransfer()
 
-      if (session.authenticated && session.degraded) {
-        try {
-          await logoutFromEnt()
-        } catch {
-          // Signed out here all the same: the next check tries again.
-        }
-        clearSignedOutClientCaches()
-        forgetMailAccount()
-        bindHistorySession(null)
-        setActivePage('home')
-        writeHistoryNav({ page: 'home' }, { replace: true })
-        setSessionState({
-          checking: false,
-          authenticated: false,
-          user: null,
-          givenName: null,
-          account: null,
-          degraded: false,
-          degradedReason: null,
-          sessionSource: null,
-          canUseServerLaunch: false,
-          error: degradedSessionMessage(),
-        })
-        navigate(LOGIN_PATH, { replace: true })
+      if ((session.authenticated && session.degraded) || (!session.authenticated && session.expired)) {
+        await signOutExpiredSession(session.user ?? null)
         if (exposeOutput) {
-          commitDebugState('Session', session, degradedSessionMessage())
+          commitDebugState('Session', session, expiredSessionMessage())
         }
         return null
       }
@@ -1151,6 +1214,10 @@ function App() {
 
       const authenticated = Boolean(session.authenticated)
       const user = session.user ?? null
+      // Arrived on the login form from a service the session had expired
+      // for (takeExpiredLoginNote): said once.
+      const expiredNote = !authenticated && arrivedExpired
+      arrivedExpired = false
 
       setSessionState({
         checking: false,
@@ -1163,6 +1230,7 @@ function App() {
         sessionSource: session.sessionSource ?? null,
         canUseServerLaunch: Boolean(session.canUseServerLaunch),
         error: '',
+        notice: expiredNote ? expiredSessionMessage() : '',
       })
 
       if (!authenticated) {
@@ -1199,7 +1267,23 @@ function App() {
     } finally {
       setHasCheckedInitialSession(true)
     }
-  }, [commitDebugState, navigate, startDebugState])
+  }, [commitDebugState, signOutExpiredSession, startDebugState])
+
+  // The server's answers: the session expired.
+  const sessionUser = sessionState.authenticated ? sessionState.user : null
+  useEffect(() => onSessionExpired(() => void signOutExpiredSession(sessionUser)), [signOutExpiredSession, sessionUser])
+
+  // Another tab signed in to the demo or out of it (its sign-in is the
+  // browser's, src/demoSession.js): a tab that shows an account follows,
+  // rather than show one account with another's answers. A tab signed out
+  // stays as it is (someone may be typing their login there).
+  const isShowingAccount = sessionState.authenticated && !sessionState.checking
+  useEffect(() => {
+    if (!isShowingAccount) return undefined
+    return onDemoSessionChange(() => {
+      if (Boolean(readDemoSession()) !== (sessionUser === DEMO_CREDENTIALS.username)) void refreshSession()
+    })
+  }, [isShowingAccount, sessionUser, refreshSession])
 
   useEffect(() => {
     clearLegacySensitiveClientCaches()
@@ -1236,9 +1320,10 @@ function App() {
   // /login. Signing in leaves /login for /, signing out (or the session
   // expiring) goes to the landing page.
   const showLoginPage = pathname === LOGIN_PATH || opensOnLogin
-  const wasAuthenticatedRef = useRef(false)
+  // The privacy policy is public, signed in or out: no address changes there.
+  const showPrivacyPolicy = isPrivacyPolicyPath(pathname)
   useEffect(() => {
-    if (sessionState.checking) return
+    if (sessionState.checking || showPrivacyPolicy) return
     if (sessionState.authenticated) {
       wasAuthenticatedRef.current = true
       if (pathname === LOGIN_PATH) navigate('/', { replace: true })
@@ -1250,11 +1335,13 @@ function App() {
     } else if (showLoginPage && pathname !== LOGIN_PATH) {
       navigate(LOGIN_PATH, { replace: true })
     }
-  }, [sessionState.checking, sessionState.authenticated, pathname, showLoginPage, navigate])
+  }, [sessionState.checking, sessionState.authenticated, pathname, showLoginPage, showPrivacyPolicy, navigate])
 
   useEffect(() => {
+    // The privacy policy sets its own title.
+    if (showPrivacyPolicy) return
     syncRuntimeSeo({ authenticated: sessionState.authenticated })
-  }, [sessionState.authenticated, pathname])
+  }, [sessionState.authenticated, pathname, showPrivacyPolicy])
 
   useEffect(() => {
     if (!completionScreenState.visible) {
@@ -1359,7 +1446,26 @@ function App() {
 
     async function hydrateProfile() {
       try {
-        const storedSelection = getStoredTpSelection(sessionState.user)
+        let storedSelection = getStoredTpSelection(sessionState.user)
+
+        // A personal timetable (planning.personal): a group picked in the tree
+        // (an ADE id, digits) before the student's own timetable was offered,
+        // or while it couldn't be found, gives way to it once the tree offers
+        // it (« Mon emploi du temps », an id without digits). Mon compte has
+        // no « Mon groupe » to change it there.
+        if (storedSelection && universityConfig.planning?.personal === true && /\d/.test(String(storedSelection.resourceId ?? ''))) {
+          const personalSelection = await getAdeTree()
+            .then((response) => response?.tree?.defaultSelection ?? null)
+            .catch(() => null)
+          if (cancelled) {
+            return
+          }
+          if (personalSelection?.resourceId && !/\d/.test(String(personalSelection.resourceId))) {
+            persistTpSelection(personalSelection, sessionState.user)
+            clearAdeTimetableCache()
+            storedSelection = getStoredTpSelection(sessionState.user) ?? personalSelection
+          }
+        }
 
         if (storedSelection) {
           if (cancelled) {
@@ -1408,6 +1514,7 @@ function App() {
           ? await resolveDefaultSelectionTp(treePayload.defaultSelection, {
             tdAliases: scodocGroupSelection?.tdAliases ?? [],
             tpAliases: scodocGroupSelection?.tpAliases ?? [],
+            hints: scodocGroupSelection?.labels ?? [],
             forceChoice: forceTpChoice,
           })
           : null
@@ -1592,6 +1699,7 @@ function App() {
       selectedYear: year,
       selectedTd: td,
     }))
+    if (iosOnboardingShownRef.current) return
     setCompletionScreenState({
       visible: true,
       leaving: false,
@@ -1905,10 +2013,14 @@ function App() {
     images: listWallpaperFolderImages(id, establishment),
     today: resolveHeroImage(establishment, new Date(), heroOffset, id),
   })).filter((folder) => folder.images.length > 0), [establishment, heroOffset])
+  // Never picked: the establishment's folder when it names one
+  // (defaultWallpaperFolder), else the university's.
+  const defaultWallpaperFolder = universityConfig.establishments?.byId?.[establishment]?.defaultWallpaperFolder ?? null
   const activeWallpaper = useMemo(() => effectiveWallpaperChoice(wallpaperChoice, {
     hasCustom: Boolean(customBackground),
     folderImages: (id) => wallpaperFolders.find((folder) => folder.id === id)?.images ?? [],
-  }), [customBackground, wallpaperChoice, wallpaperFolders])
+    preferredFolder: defaultWallpaperFolder,
+  }), [customBackground, defaultWallpaperFolder, wallpaperChoice, wallpaperFolders])
   const heroImage = useMemo(() => {
     if (activeWallpaper.folder === 'custom') return { src: customBackground, position: null, credit: null }
     const folder = wallpaperFolders.find((entry) => entry.id === activeWallpaper.folder)
@@ -1921,27 +2033,46 @@ function App() {
     user: sessionState.user,
   })
   const gradesSupported = gradesFormation !== 'other'
+  // What the navigation is built from (navItems.js): the demo account's
+  // links go to the services themselves.
+  const isDemoAccount = sessionState.authenticated && sessionState.user === DEMO_CREDENTIALS.username
+  const navOptions = useMemo(() => ({ gradesSupported, demo: isDemoAccount }), [gradesSupported, isDemoAccount])
   const hasGradesPage = useMemo(
-    () => getMobileTabItems(establishment, { gradesSupported }).some((item) => item.page === 'grades'),
-    [establishment, gradesSupported],
+    () => getMobileTabItems(establishment, navOptions).some((item) => item.page === 'grades'),
+    [establishment, navOptions],
   )
   // The in-app planning page, on the same terms as its nav item
   // (features.planning): the planning service's links open it instead.
   const hasPlanningPage = useMemo(
-    () => getMobileTabItems(establishment, { gradesSupported }).some((item) => item.page === 'planning'),
-    [establishment, gradesSupported],
+    () => getMobileTabItems(establishment, navOptions).some((item) => item.page === 'planning'),
+    [establishment, navOptions],
   )
   // The in-app mail page (features.mail, mail.page in client.js): the
   // dashboard's mail card opens it, Réglages › Messagerie comes with it.
   const hasMailPage = useMemo(
-    () => getMobileTabItems(establishment, { gradesSupported }).some((item) => item.page === 'mail'),
-    [establishment, gradesSupported],
+    () => getMobileTabItems(establishment, navOptions).some((item) => item.page === 'mail'),
+    [establishment, navOptions],
   )
-  const hasMobileTabBar =useMemo(() => getMobileTabItems(establishment, { gradesSupported }).length > 0, [establishment, gradesSupported])
+  // « Moodle » as a page of the app (the desktop app's, navItems.js):
+  // Moodle's links and its tile open it instead of the site.
+  const hasMoodlePage = useMemo(
+    () => getMobileTabItems(establishment, navOptions).some((item) => item.page === 'moodle'),
+    [establishment, navOptions],
+  )
+  const hasMobileTabBar =useMemo(() => getMobileTabItems(establishment, navOptions).length > 0, [establishment, navOptions])
   // « Nouveautés » about « Mes notes » only reach students who have it: a
   // school with the page and a relevé confirmed BUT (not while unknown, so
   // the pill doesn't come and go). Those about the Planning page, students
   // signed in at a school with it.
+  // Réglages › Agents IA: what the student has for the MCP server to read
+  // (src/mcpSetup.js). None in the iOS app (no terminal there) nor for the
+  // demo account (nobody the server knows).
+  const mcpHas = useMemo(() => (isIosApp() || isDemoAccount || !sessionState.authenticated ? null : {
+    planning: hasPlanningPage,
+    grades: hasGradesPage,
+    moodleDeadlines: universityConfig.features?.moodleDeadlines === true,
+    schoolCertificate: universityConfig.features?.schoolCertificate === true,
+  }), [hasGradesPage, hasPlanningPage, isDemoAccount, sessionState.authenticated])
   const hasConfirmedGradesPage = hasGradesPage && gradesFormation === 'BUT'
   const hasConfirmedPlanningPage = hasPlanningPage && sessionState.authenticated
   // And those about the Messagerie, students signed in at a school with its page.
@@ -1959,27 +2090,29 @@ function App() {
   // Falls back to « Accueil » if the grades item goes away (establishment
   // without grade widgets, feature switched off, a relevé that isn't BUT).
   const isGradesPage = useMemo(
-    () => activePage === 'grades' && getMobileTabItems(establishment, { gradesSupported }).some((item) => item.page === 'grades'),
-    [activePage, establishment, gradesSupported],
+    () => activePage === 'grades' && getMobileTabItems(establishment, navOptions).some((item) => item.page === 'grades'),
+    [activePage, establishment, navOptions],
   )
   // Likewise for the planning page (features.planning).
   const isPlanningPage = useMemo(
-    () => activePage === 'planning' && getMobileTabItems(establishment, { gradesSupported }).some((item) => item.page === 'planning'),
-    [activePage, establishment, gradesSupported],
+    () => activePage === 'planning' && getMobileTabItems(establishment, navOptions).some((item) => item.page === 'planning'),
+    [activePage, establishment, navOptions],
   )
   // Likewise for the mail page (features.mail).
   const isMailPage = useMemo(
-    () => activePage === 'mail' && getMobileTabItems(establishment, { gradesSupported }).some((item) => item.page === 'mail'),
-    [activePage, establishment, gradesSupported],
+    () => activePage === 'mail' && getMobileTabItems(establishment, navOptions).some((item) => item.page === 'mail'),
+    [activePage, establishment, navOptions],
   )
   // Likewise for « Assiduité » (the ScoDoc relevé's absences, with « Mes notes »).
   const isAssiduityPage = useMemo(
-    () => activePage === 'assiduity' && getMobileTabItems(establishment, { gradesSupported }).some((item) => item.page === 'assiduity'),
-    [activePage, establishment, gradesSupported],
+    () => activePage === 'assiduity' && getMobileTabItems(establishment, navOptions).some((item) => item.page === 'assiduity'),
+    [activePage, establishment, navOptions],
   )
   // « Accueil » (HomeDraftPage), every university: the page shown when no
   // other is.
-  const isHomePage = !isGradesPage && !isPlanningPage && !isMailPage && !isAssiduityPage
+  // « Moodle » in the apps (MoodlePage): Moodle in the window.
+  const isMoodlePage = activePage === 'moodle' && hasMoodlePage
+  const isHomePage = !isGradesPage && !isPlanningPage && !isMailPage && !isAssiduityPage && !isMoodlePage
   // The « Accueil » band's tint (--page-top-band, overrides.css): the
   // wallpaper's main colour when it shows one, else the brand's.
   const homeBandTint = useWallpaperTint(isHomePage && showWallpaper ? heroImage.src : null)
@@ -1988,7 +2121,7 @@ function App() {
   const isSidePanelOpen = (isMailPage && mailReaderOpen) || (isPlanningPage && planningSidePanelOpen)
   const isSidebarAutoCompact = isSidePanelOpen && !sidebarCompact && !sidebarAutoCompactDismissed
   // The page the sidebar and the tab bar show as selected.
-  const shownPage = isGradesPage ? 'grades' : isPlanningPage ? 'planning' : isMailPage ? 'mail' : isAssiduityPage ? 'assiduity' : 'home'
+  const shownPage = isGradesPage ? 'grades' : isPlanningPage ? 'planning' : isMailPage ? 'mail' : isAssiduityPage ? 'assiduity' : isMoodlePage ? 'moodle' : 'home'
   // Being on « Mes notes » is having seen its launch, however the student
   // got there (tab, card, "Dernière note", app list, a reload on the page):
   // the dashboard card and the tab's « Nouveau » go. After the audience
@@ -2042,7 +2175,8 @@ function App() {
 
   useEffect(() => watchTheme(theme, palette), [theme, palette])
   useEffect(() => {
-    if (isMacDesktopApp()) syncWindowTheme(theme)
+    if (isMacDesktopApp() || isMicaDesktopApp()) syncWindowTheme(theme)
+    syncIosAppearance(theme)
   }, [theme])
 
   const handleThemeChange = useCallback((nextTheme) => {
@@ -2086,6 +2220,9 @@ function App() {
     setLogoSource(source)
   }, [sessionState.user])
   const dashboardColumnElementRef = useRef(null)
+  // On a wide screen the column scrolls, not the document: for the status
+  // bar's tap and the selected tab pressed again (src/pageTop.js).
+  usePageScroller(dashboardColumnElementRef)
   // The top bar (below 4xl): its height on the page column, as
   // --top-bar-height, for the « Accueil » band to run up behind it (a
   // phone's).
@@ -2103,30 +2240,59 @@ function App() {
     topBarObserverRef.current = observer
   }, [])
 
+  // iOS app: a page visited stays mounted behind the one shown, as a
+  // native tab's (src/keptPages.js), for this account and the pages there
+  // are: signed out, or with other pages, the hidden ones go.
+  const pagesOnOffer = useMemo(
+    () => ['home', ...getMobileTabItems(establishment, navOptions).map((item) => item.page).filter(Boolean)],
+    [establishment, navOptions],
+  )
+  const { pages: keptPages, leave: leaveKeptPage } = useKeptPages({
+    owner: isIosApp() && sessionState.authenticated ? `${universityConfig.id}:${sessionState.user ?? ''}` : null,
+    offer: pagesOnOffer,
+    page: shownPage,
+    columnRef: dashboardColumnElementRef,
+  })
+
   // Shows a page at its top, once it's rendered. Wide screens scroll the
-  // column itself, narrower ones the window.
+  // column itself, narrower ones the window. In the iOS app the page left
+  // keeps its scroll and the one shown comes back where it was left
+  // (useKeptPages), unless asked `fromTop`.
   // `source`: how « Mes notes » or the planning was reached
   // (src/gradesAnalytics.js, src/planningAnalytics.js).
-  const showPage = useCallback((page, source = 'other') => {
+  const showPage = useCallback((page, source = 'other', { fromTop = false } = {}) => {
     if (page === 'grades') setGradesArrivalSource(source)
     if (page === 'planning') setPlanningArrivalSource(source)
     if (page === 'mail') setMailArrivalSource(source)
     if (page === 'assiduity') setAssiduityArrivalSource(source)
     setActivePage(page)
     setHasSwitchedPage(true)
+    if (leaveKeptPage(page, { fromTop })) return
     window.requestAnimationFrame(() => {
       dashboardColumnElementRef.current?.scrollTo({ top: 0 })
       window.scrollTo({ top: 0 })
     })
-  }, [])
+  }, [leaveKeptPage])
 
   // Sidebar / tab bar page switch: a new history entry. `source` says where
   // from, for « Mes notes »'s and the planning's page_viewed ('nav',
-  // 'tabbar'…).
-  const handleNavigatePage = useCallback((page, source = 'other') => {
+  // 'tabbar'…). `options`: showPage's.
+  const handleNavigatePage = useCallback((page, source = 'other', options = undefined) => {
     if (page !== activePageRef.current) writeHistoryNav({ page })
-    showPage(page, source)
+    // « Moodle » from the sidebar or the tab bar: counted as its link is
+    // where Moodle opens in a tab (navItems.js).
+    if (page === 'moodle' && (source === 'nav' || source === 'tabbar' || source === 'home_icon')) {
+      track('app_opened', { app: 'moodle', source: source === 'nav' ? 'sidebar' : source, in_app: true })
+    }
+    showPage(page, source, options)
   }, [showPage])
+
+  // Signed in again after an expired session that kept a mail: on to the
+  // mail page, which opens it (src/mailHeldDraft.js).
+  const signedInUser = sessionState.authenticated && !sessionState.checking ? sessionState.user : null
+  useEffect(() => {
+    if (signedInUser && hasMailPage && hasKeptMail(signedInUser)) handleNavigatePage('mail')
+  }, [signedInUser, hasMailPage, handleNavigatePage])
 
   // A grade of « Accueil »'s « Dernières notes » (or the sidebar's,
   // `source`): "Mes notes", opened on that grade.
@@ -2149,8 +2315,11 @@ function App() {
   // class's day (today without one).
   const [pendingPlanningDay, setPendingPlanningDay] = useState(null)
   const handleOpenPlanningDay = useCallback((day) => {
-    setPendingPlanningDay(day ?? null)
-    handleNavigatePage('planning', 'dashboard_card')
+    // iOS app: a planning kept from an earlier visit is on the day it was
+    // left on, so today is said too; either way the day is seen from the
+    // page's top.
+    setPendingPlanningDay(day ?? (isIosApp() ? toDayKey(Date.now()) : null))
+    handleNavigatePage('planning', 'dashboard_card', { fromTop: true })
   }, [handleNavigatePage])
   const clearPendingPlanningDay = useCallback(() => setPendingPlanningDay(null), [])
   // The webmail's app in the app lists ('tile'): the mail page rather than
@@ -2177,16 +2346,51 @@ function App() {
     handleNavigatePage('mail', ['course', 'timetable'].includes(request?.kind) ? 'planning' : request?.kind === 'absence' ? 'assiduity' : 'grades')
   }, [handleNavigatePage])
   const clearPendingMailCompose = useCallback(() => setPendingMailCompose(null), [])
+  // Moodle's app in the app lists ('tile'), and in the desktop app any link
+  // to a page of Moodle's (a deadline, a link in a mail: `url`, sent by the
+  // app, src-tauri/src/links.rs): « Moodle », on that page.
+  const [pendingMoodleTarget, setPendingMoodleTarget] = useState(null)
+  const handleOpenMoodlePage = useCallback((source = 'tile', url = null) => {
+    setPendingMoodleTarget(url)
+    handleNavigatePage('moodle', source)
+  }, [handleNavigatePage])
+  const clearPendingMoodleTarget = useCallback(() => setPendingMoodleTarget(null), [])
+  // « Accueil »'s icons on a phone (HomePhoneHeader). Moodle's: its page
+  // where it is one (the apps), else its link, as the tab bar's; none where
+  // the university has no Moodle. The apps': « Toutes les applications »,
+  // the drawer of the app list, which opens on each new request.
+  const moodleNavItem = useMemo(
+    () => buildNavItems(establishment, navOptions).find((item) => item.id === 'moodle') ?? null,
+    [establishment, navOptions],
+  )
+  const handleOpenMoodleFromIcon = useMemo(() => {
+    if (!moodleNavItem) return null
+    return moodleNavItem.page
+      ? () => handleOpenMoodlePage('home_icon')
+      : () => openNavItemLink(moodleNavItem, 'home_icon')
+  }, [moodleNavItem, handleOpenMoodlePage])
+  const [allAppsRequest, setAllAppsRequest] = useState(0)
+  const handleOpenAllApps = useCallback(() => setAllAppsRequest((request) => request + 1), [])
+  useEffect(() => {
+    if (!isNativeApp() || !hasMoodlePage) return undefined
+    return onDesktopCommand(({ command, url }) => {
+      if (command === 'moodle' && typeof url === 'string') handleOpenMoodlePage('link', url)
+    })
+  }, [hasMoodlePage, handleOpenMoodlePage])
+  // Whether Moodle can go back and forward, for the menu bar (null off its
+  // page).
+  const [moodleHistory, setMoodleHistory] = useState(null)
 
   // Desktop app on macOS, the menu bar (src/desktopMenu.js): « Aller » lists
   // this university's pages (none signed out), the one in view ticked; « Nouveau
   // message » needs the mail page; « Rechercher » applies to the Messagerie
-  // and the Planning, « Actualiser » to the Messagerie (those pages handle
-  // them).
+  // and the Planning, « Actualiser » to the Messagerie and to « Moodle »
+  // (those pages handle them); « Précédent » and « Suivant » are Moodle's
+  // own, there only where Moodle is a page.
   const isSignedIn = sessionState.authenticated && !sessionState.checking
   const desktopMenuPages = useMemo(
-    () => (isSignedIn ? buildNavItems(establishment, { gradesSupported }).filter((item) => item.page).map((item) => ({ id: item.page, label: item.label })) : []),
-    [isSignedIn, establishment, gradesSupported],
+    () => (isSignedIn ? buildNavItems(establishment, navOptions).filter((item) => item.page).map((item) => ({ id: item.page, label: item.label })) : []),
+    [isSignedIn, establishment, navOptions],
   )
   useEffect(() => {
     if (!isMacDesktopApp()) return
@@ -2195,9 +2399,12 @@ function App() {
       current: isSignedIn ? shownPage : null,
       compose: isSignedIn && hasMailPage,
       find: isSignedIn && (shownPage === 'mail' || shownPage === 'planning'),
-      refresh: isSignedIn && shownPage === 'mail',
+      refresh: isSignedIn && (shownPage === 'mail' || shownPage === 'moodle'),
+      ...(isSignedIn && hasMoodlePage
+        ? { history: { back: shownPage === 'moodle' && Boolean(moodleHistory?.back), forward: shownPage === 'moodle' && Boolean(moodleHistory?.forward) } }
+        : null),
     })
-  }, [desktopMenuPages, isSignedIn, shownPage, hasMailPage])
+  }, [desktopMenuPages, isSignedIn, shownPage, hasMailPage, hasMoodlePage, moodleHistory])
   useEffect(() => {
     if (!isMacDesktopApp()) return undefined
     return onDesktopCommand(({ command, page }) => {
@@ -2256,7 +2463,14 @@ function App() {
     setShowPlanningWeekend(show)
   }, [sessionState.user])
   // « Accueil »'s « Assiduité » card: the page, as a dashboard card.
-  const handleOpenAssiduityFromCard = useCallback(() => handleNavigatePage('assiduity', 'dashboard_card'), [handleNavigatePage])
+  // `request`: { id, action } from a mark's popover (« Justifier » opens the
+  // walkthrough, « Voir plus » the absence in the list), handed to the page.
+  const [pendingAssiduityRequest, setPendingAssiduityRequest] = useState(null)
+  const handleOpenAssiduityFromCard = useCallback((request = null) => {
+    setPendingAssiduityRequest(request)
+    handleNavigatePage('assiduity', 'dashboard_card')
+  }, [handleNavigatePage])
+  const clearPendingAssiduityRequest = useCallback(() => setPendingAssiduityRequest(null), [])
   const handleAssiduityTabChange = useCallback((show) => {
     persistAssiduityTab(show, sessionState.user)
     setShowAssiduityTab(show)
@@ -2264,9 +2478,65 @@ function App() {
   }, [sessionState.user])
   // Réglages › Apparence offers it where there's an « Assiduité » page;
   // its words say whether Moodle gives way.
-  const tabBarShortcuts = useMemo(() => getMobileTabItems(establishment, { gradesSupported }), [establishment, gradesSupported])
+  const tabBarShortcuts = useMemo(() => getMobileTabItems(establishment, navOptions), [establishment, navOptions])
   const hasAssiduityPage = tabBarShortcuts.some((item) => item.page === 'assiduity')
   const hasMoodleTab = tabBarShortcuts.some((item) => item.id === 'moodle')
+
+  // iOS app: a notification pressed opens its page (the plugin's
+  // `tafac:open-page`, src-tauri/plugins/notifications), where the
+  // university has it; not only the tab bar's.
+  const notificationPages = useMemo(() => ({
+    grades: hasGradesPage,
+    assiduity: hasAssiduityPage,
+    mail: hasMailPage,
+    moodle: hasMoodlePage,
+    planning: hasPlanningPage,
+  }), [hasGradesPage, hasAssiduityPage, hasMailPage, hasMoodlePage, hasPlanningPage])
+  useEffect(() => {
+    const handleOpenPage = (event) => {
+      const page = event.detail?.id
+      if (notificationPages[page]) handleNavigatePage(page, 'notification')
+    }
+    window.addEventListener('tafac:open-page', handleOpenPage)
+    return () => window.removeEventListener('tafac:open-page', handleOpenPage)
+  }, [notificationPages, handleNavigatePage])
+
+  // iOS app: the notifications this student can have (Réglages ›
+  // Notifications, and the first launch's last step), where the university
+  // has their page.
+  const notificationKinds = useMemo(() => (
+    hasIosNotifications() && sessionState.authenticated && (hasGradesPage || universityConfig.features?.mail || hasPlanningPage)
+      ? {
+        grades: hasGradesPage,
+        absences: hasAssiduityPage,
+        mail: Boolean(universityConfig.features?.mail),
+        moodle: Boolean(universityConfig.features?.moodleDeadlines),
+        planning: hasPlanningPage,
+        demo: isDemoAccount,
+      }
+      : null
+  ), [sessionState.authenticated, hasGradesPage, hasAssiduityPage, hasPlanningPage, isDemoAccount])
+
+  // iOS app: the first launch (docs/IOS-ONBOARDING.md), before anything
+  // else of the page: the story, the university, the sign-in, the group
+  // (while the student has none), the notifications. The demo account has no notifications (but in
+  // development's simulation, which is there to try them).
+  const iosOnboarding = useIosOnboarding({
+    checked: hasCheckedInitialSession,
+    authenticated: sessionState.authenticated,
+    needsGroup: sessionState.authenticated && !selectedTp,
+    skipNotifications: isDemoAccount && !isSimulatedNotifications(),
+  })
+
+  // iOS app: the student's groups, for the notifications' timetable look
+  // (src/iosNotifications.js), as the planning asks for them.
+  const planningGroupsKey = sessionState.authenticated && hasPlanningPage ? JSON.stringify(planningResources(selectedTp)) : null
+  useEffect(() => {
+    if (planningGroupsKey) tellIosPlanningGroups(JSON.parse(planningGroupsKey))
+  }, [planningGroupsKey])
+  // The first launch going on: a group kept there moves its sheet on to the
+  // notifications, without « Tout est prêt » (commitTpSelection).
+  iosOnboardingShownRef.current = Boolean(iosOnboarding.step)
 
   // `persist` false: live under the pointer, stored on release.
   const handleSidebarCompactChange = useCallback((compact, { persist = true } = {}) => {
@@ -2424,36 +2694,6 @@ function App() {
     window.location.assign(manageAccountUrl)
   }, [manageAccountUrl])
 
-  function handleOnboardingBack() {
-    setTpTransitionDirection('back')
-    const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
-
-    if (currentStep === 'td') {
-      setTpOnboardingState((current) => ({
-        ...current,
-        selectedYear: null,
-        selectedTd: null,
-        tdOptions: [],
-        tpOptions: [],
-        errorMessage: '',
-        loadingStep: null,
-        loadingMessage: '',
-      }))
-      return
-    }
-
-    if (currentStep === 'tp') {
-      setTpOnboardingState((current) => ({
-        ...current,
-        selectedTd: null,
-        tpOptions: [],
-        errorMessage: '',
-        loadingStep: null,
-        loadingMessage: '',
-      }))
-    }
-  }
-
   function handleOnboardingRetry() {
     const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
 
@@ -2474,48 +2714,21 @@ function App() {
     }
   }
 
-  function handleOnboardingSelect(nextOption) {
-    setTpTransitionDirection('forward')
-    const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
-
-    if (currentStep === 'year') {
-      void loadTdOptions(nextOption)
-      return
-    }
-
-    if (currentStep === 'td') {
-      void loadTpOptions(nextOption)
-      return
-    }
-
+  // The TP chosen on the group's screen, kept with the year and TD.
+  function handleOnboardingConfirm(tpOption) {
+    if (!tpOption) return
     commitTpSelection(
       tpOnboardingState.program,
       tpOnboardingState.contextLabel,
       tpOnboardingState.selectedYear,
       tpOnboardingState.selectedTd,
-      nextOption,
+      tpOption,
     )
   }
 
-  function handleOnboardingIgnore() {
-    setTpTransitionDirection('forward')
-    const currentStep = getCurrentTpOnboardingStep(tpOnboardingState)
-
-    if (currentStep === 'td') {
-      commitTpSelection(
-        tpOnboardingState.program,
-        tpOnboardingState.contextLabel,
-        tpOnboardingState.selectedYear,
-        null,
-        null,
-      )
-      return
-    }
-
-    if (currentStep !== 'tp') {
-      return
-    }
-
+  // « Passer »: the year, and the TD when one is chosen, kept without a TP.
+  function handleOnboardingSkip() {
+    if (!tpOnboardingState.selectedYear) return
     commitTpSelection(
       tpOnboardingState.program,
       tpOnboardingState.contextLabel,
@@ -2547,6 +2760,7 @@ function App() {
       ...current,
       checking: true,
       error: '',
+      notice: '',
     }))
     startDebugState('Connexion')
 
@@ -2642,7 +2856,7 @@ function App() {
         ...current,
         error: error?.code === 'mfa_required' ? 'Envoi du code impossible' : getFrenchAuthErrorMessage(error, 'login'),
         // An answer about the identifiers sends back to them.
-        requireOTP: !(error?.status === 401 && !error?.code),
+        requireOTP: !(error?.status === 401 && (!error?.code || error.code === 'login_refused')),
       }))
     }
   }
@@ -2751,11 +2965,13 @@ function App() {
 
     try {
       const result = await logoutFromEnt()
-      clearSignedOutClientCaches()
+      // Signed out on purpose: nothing of theirs waits for a next sign-in.
+      dropKeptMail()
+      clearSignedOutClientCaches({ ownSignOut: true })
       // No reload follows: the mails read, the signatures, any send and the
       // history's mail entries must not carry over to whoever signs in
       // next in this tab.
-      forgetMailAccount()
+      forgetStudentMemory()
       bindHistorySession(null)
       setActivePage('home')
       writeHistoryNav({ page: 'home' }, { replace: true })
@@ -2783,17 +2999,6 @@ function App() {
     }
   }
 
-  // The mail page's « Se reconnecter » (its session expired: the app's own,
-  // or only the server's CAS sign-in behind the webmail, which a new
-  // sign-in alone renews). Signed out as by the header's button, then
-  // straight to the login form rather than the landing page an expiry
-  // otherwise leads to (wasAuthenticatedRef's effect above).
-  async function handleSignInAgain() {
-    wasAuthenticatedRef.current = false
-    await handleLogout()
-    navigate(LOGIN_PATH, { replace: true })
-  }
-
   function handleHeaderAction() {
     if (sessionState.checking) {
       return
@@ -2818,7 +3023,6 @@ function App() {
     clearAdeTimetableCache()
     setSelectedTp(null)
     setHasHydratedProfile(false)
-    setTpTransitionDirection('initial')
     setCompletionScreenState({
       visible: false,
       leaving: false,
@@ -2829,20 +3033,33 @@ function App() {
     setDebugOpen(false)
   }, [sessionState.authenticated, sessionState.user])
 
+  // The iOS app: the home screen's widget has the classes kept here as soon
+  // as the student is signed in, whether or not the planning is asked.
+  useEffect(() => {
+    if (isIosApp() && sessionState.authenticated && sessionState.user) giveWidgetCachedClasses(sessionState.user)
+  }, [sessionState.authenticated, sessionState.user])
+
   // The signed-in student owns the mail page's history entries, read cache,
   // signatures and sends (see appHistory.js, mailReadCache.js,
   // mailSignatureStore.js, mailSendQueue.js). Done while rendering, not in
   // an effect: the mail page reads its entry and the cache in its own first
   // render, which comes before any effect of this one. Idempotent.
-  if (sessionState.authenticated && sessionState.user && bindHistorySession(sessionState.user)) forgetMailAccount()
+  if (sessionState.authenticated && sessionState.user && bindHistorySession(sessionState.user)) {
+    forgetStudentMemory()
+    keepMailFor(sessionState.user)
+  }
 
-  const shouldHoldInitialRender = !hasCheckedInitialSession && sessionState.checking
+  // The iOS app's first launch: its screens come with a chunk of their own,
+  // waited for as the first session check is.
+  const shouldHoldInitialRender = (!hasCheckedInitialSession && sessionState.checking) || iosOnboarding.holding
+  // The iOS app: its first view is there, the splash fades out over it
+  // (src/iosEnter.js).
+  useEffect(() => {
+    if (!shouldHoldInitialRender) showIosPage()
+  }, [shouldHoldInitialRender])
   const isProfileSwitching = sessionState.authenticated && profileUser !== sessionState.user
   const shouldShowTpSetup = sessionState.authenticated && !selectedTp
   const shouldShowCompletionScreen = sessionState.authenticated && completionScreenState.visible && Boolean(selectedTp)
-  const currentTpOnboardingStep = getCurrentTpOnboardingStep(tpOnboardingState)
-  const currentTpStepOptions = getCurrentTpStepOptions(tpOnboardingState)
-  const currentDetectedSelection = getDetectedSelectionForStep(tpOnboardingState, currentTpOnboardingStep)
   const accountDisplayInfo = getAccountDisplayInfo(
     sessionState.account,
     sessionState.user,
@@ -2904,6 +3121,7 @@ function App() {
     : {
         checking: sessionState.checking,
         errorMessage: sessionState.error,
+        noticeMessage: sessionState.notice ?? '',
         requireOTP: Boolean(sessionState.requireOTP),
         otpMethods: loginMfa.methods,
         otpSent: loginMfa.sent,
@@ -2912,14 +3130,35 @@ function App() {
         onCancelOtp: handleCancelOtp,
         onSubmit: handleLogin,
       }
-  const loginPage = (
-    <LoginPage
-      credentials={credentials}
-      {...loginCode}
-      onCredentialsChange={(field, value) => setCredentials((current) => ({ ...current, [field]: value }))}
-      onDemoLogin={() => void handleDemoLogin()}
-    />
-  )
+  // What the sign-in takes: the login page's, and the iOS app's first
+  // launch's (its sign-in step is the same form).
+  const login = {
+    credentials,
+    ...loginCode,
+    onCredentialsChange: (field, value) => setCredentials((current) => ({ ...current, [field]: value })),
+    onDemoLogin: () => void handleDemoLogin(),
+  }
+  const loginPage = <LoginPage {...login} />
+  // The group's choice: the web page's first screen (GroupSetupPage), and
+  // the iOS app's first launch's group step (`loading` there: the profile
+  // still loading, nothing to choose yet).
+  const groupSetup = {
+    contextLabel: tpOnboardingState.contextLabel,
+    yearOptions: tpOnboardingState.yearOptions,
+    tdOptions: tpOnboardingState.tdOptions,
+    tpOptions: tpOnboardingState.tpOptions,
+    selectedYear: tpOnboardingState.selectedYear,
+    selectedTd: tpOnboardingState.selectedTd,
+    detectedTp: tpOnboardingState.detectedSelections?.tp ?? null,
+    loadingStep: tpOnboardingState.loadingStep ?? (isHydratingProfile ? 'year' : null),
+    errorMessage: tpOnboardingState.errorMessage,
+    onYearChange: (option) => void loadTdOptions(option),
+    onTdChange: (option) => void loadTpOptions(option),
+    onConfirm: handleOnboardingConfirm,
+    onSkip: handleOnboardingSkip,
+    onRetry: handleOnboardingRetry,
+  }
+  const IosOnboarding = iosOnboarding.Screens
 
   return (
     // viewport-fit=cover (index.html): the page runs under the notch and the
@@ -2931,8 +3170,24 @@ function App() {
     <main className="relative min-h-screen flex flex-col bg-bg overflow-x-clip pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {loginCodePreview ? (
         loginPage
+      ) : showPrivacyPolicy ? (
+        <Suspense fallback={<div className="flex-1 min-h-0 bg-bg" aria-hidden="true" />}>
+          <PrivacyPolicyPage onLogin={() => navigate(LOGIN_PATH)} />
+        </Suspense>
       ) : shouldHoldInitialRender ? (
         <div className="flex-1 min-h-0 bg-bg" aria-hidden="true" />
+      ) : iosOnboarding.step && IosOnboarding ? (
+        // The iOS app's first launch, in the page's place while it lasts:
+        // the group to pick is one of its steps there.
+        <IosOnboarding
+          step={iosOnboarding.step}
+          login={login}
+          group={{ ...groupSetup, loading: isProfileSwitching || (isHydratingProfile && tpOnboardingState.yearOptions.length === 0) }}
+          notifications={notificationKinds}
+          preview={iosOnboarding.preview}
+          onLeaveStory={iosOnboarding.leaveStory}
+          onFinish={iosOnboarding.finish}
+        />
       ) : isProfileSwitching ? (
         <div className="flex-1 min-h-0 bg-bg flex items-center justify-center p-8">
           {simpleLoadingDots}
@@ -2942,23 +3197,7 @@ function App() {
           {simpleLoadingDots}
         </div>
       ) : shouldShowTpSetup ? (
-        <OnboardingPage
-          userName={sessionState.givenName ?? sessionState.user}
-          contextLabel={tpOnboardingState.contextLabel}
-          currentStep={currentTpOnboardingStep}
-          stepOptions={currentTpStepOptions}
-          selectedYear={tpOnboardingState.selectedYear}
-          selectedTd={tpOnboardingState.selectedTd}
-          detectedResourceId={currentDetectedSelection?.resourceId ?? null}
-          errorMessage={tpOnboardingState.errorMessage}
-          isLoading={isHydratingProfile || tpOnboardingState.loadingStep !== null}
-          loadingMessage={tpOnboardingState.loadingMessage}
-          onRetry={handleOnboardingRetry}
-          onBack={handleOnboardingBack}
-          onIgnore={handleOnboardingIgnore}
-          onSelect={handleOnboardingSelect}
-          transitionDirection={tpTransitionDirection}
-        />
+        <GroupSetupPage {...groupSetup} />
       ) : shouldShowCompletionScreen ? (
         <OnboardingCompletionPage userName={completionScreenState.userName} isLeaving={completionScreenState.leaving} />
       ) : sessionState.authenticated ? (
@@ -2977,7 +3216,6 @@ function App() {
             ].filter(Boolean).join(' ') || sessionState.account?.name || sessionState.givenName || sessionState.user}
             userSubtitle={HAS_PERSONAL_PLANNING ? null : selectedTp?.label ?? selectedTp?.tpLabel ?? selectedTp?.tdLabel ?? selectedTp?.yearLabel ?? null}
             profilePhotoSrc={profilePhotoSrc}
-            onLogout={handleHeaderAction}
             onAccountClick={handleOpenAccountModal}
             favoritesSlotRef={setFavoritesSlotEl}
             hasPendingUpdate={hasPendingUpdate}
@@ -2987,6 +3225,7 @@ function App() {
             showUniversityLogo={showUniversityLogo}
             logoSource={logoSource}
             gradesSupported={gradesSupported}
+            demoAccount={isDemoAccount}
             activePage={shownPage}
             onNavigatePage={handleNavigatePage}
             nextClassSelection={hasPlanningPage ? selectedTp : null}
@@ -3003,7 +3242,7 @@ function App() {
                 the « Accueil » page's band, which runs up behind it (its
                 wallpaper too): see-through and above it, its height for the
                 band to know (--top-bar-height). */}
-            <div ref={topBarRef} className={`${isHomePage ? 'max-md:relative max-md:z-10 max-md:!bg-transparent' : 'max-md:hidden'} 4xl:hidden`}>
+            <div ref={topBarRef} className="max-md:hidden 4xl:hidden">
               <AppHeader
                 onNavigatePage={sessionState.authenticated ? handleNavigatePage : undefined}
                 authenticated={sessionState.authenticated}
@@ -3041,16 +3280,27 @@ function App() {
                 establishment={establishment}
                 canUseServerLaunch={sessionState.canUseServerLaunch}
                 favoritesPortalTarget={isSidebarViewport ? favoritesSlotEl : null}
-                homeAppsPortalTarget={isHomePage ? homeAppsSlotEl : null}
+                homeAppsPortalTarget={isHomePage || keptPages.home ? homeAppsSlotEl : null}
+                homeAppsShown={isHomePage}
+                homeDrawerRequest={allAppsRequest}
                 showDescriptions={showAppDescriptions}
                 onOpenGradesPage={hasGradesPage ? handleOpenGradesPage : null}
                 onOpenPlanningPage={hasPlanningPage ? handleOpenPlanningPage : null}
                 onOpenMailPage={hasMailPage ? handleOpenMailPage : null}
+                onOpenMoodlePage={hasMoodlePage ? handleOpenMoodlePage : null}
               />
             </div>
-            {isHomePage ? (
-              <div className="page-enter flex-1 min-h-0 4xl:flex-none 4xl:min-h-0">
+            {/* Each page in its place (KeptPage): there while it's shown and,
+                in the iOS app, kept behind the others once it was. */}
+            {isHomePage || keptPages.home ? (
+              <KeptPage key={keptPages.home?.key} kept={keptPages.home} shown={isHomePage}>
                 <HomeDraftPage
+                  showUniversityLogo={showUniversityLogo}
+                  logoSource={logoSource}
+                  profilePhotoSrc={profilePhotoSrc}
+                  onOpenAccount={handleOpenAccountModal}
+                  onOpenAllApps={handleOpenAllApps}
+                  onOpenMoodle={handleOpenMoodleFromIcon}
                   userName={sessionState.givenName ?? sessionState.user}
                   sessionUser={sessionState.user}
                   establishment={establishment}
@@ -3067,31 +3317,40 @@ function App() {
                   onOpenGradesPage={hasGradesPage ? handleOpenGradesPage : null}
                   showAssiduity={hasAssiduityPage}
                   onOpenAssiduity={hasAssiduityPage ? handleOpenAssiduityFromCard : null}
+                  assiduityJustifies={hasMailPage}
                   onOpenPlanningPage={hasPlanningPage ? handleOpenPlanningPage : null}
                   onOpenMailPage={hasMailPage ? handleOpenMailPage : null}
                   appsSlotRef={setHomeAppsSlotEl}
                 />
-              </div>
+              </KeptPage>
             ) : null}
-            {isGradesPage ? (
-              <div className="page-enter flex-1 min-h-0 4xl:flex-none 4xl:min-h-0">
+            {isGradesPage || keptPages.grades ? (
+              <KeptPage key={keptPages.grades?.key} kept={keptPages.grades} shown={isGradesPage}>
                 <GradesPage user={sessionState.user} arrivalSource={gradesArrivalSource} initialGradeRequest={pendingGradeRequest} onInitialGradeRequestHandled={clearPendingGradeRequest} onComposeMail={hasMailPage ? handleComposeMail : null} />
-              </div>
+              </KeptPage>
             ) : null}
-            {isPlanningPage ? (
-              <div className="page-enter flex-1 min-h-0 4xl:flex-none 4xl:min-h-0">
+            {isPlanningPage || keptPages.planning ? (
+              <KeptPage key={keptPages.planning?.key} kept={keptPages.planning} shown={isPlanningPage}>
                 <PlanningPage selection={selectedTp} user={sessionState.user} showWeekend={showPlanningWeekend} onOpenAccount={handleOpenAccountModal} initialDay={pendingPlanningDay} onInitialDayHandled={clearPendingPlanningDay} arrivalSource={planningArrivalSource} onComposeMail={hasMailPage ? handleComposeMail : null} onSidePanelOpenChange={handlePlanningSidePanelOpenChange} onOpenPlanningSettings={handleOpenPlanningSettings} />
-              </div>
+              </KeptPage>
             ) : null}
-            {isAssiduityPage ? (
-              <div className="page-enter flex-1 min-h-0 4xl:flex-none 4xl:min-h-0">
-                <AssiduityPage arrivalSource={assiduityArrivalSource} onComposeMail={hasMailPage ? handleComposeMail : null} absenceReasons={universityConfig.establishments?.byId?.[establishment]?.absenceReasons} findsClassTeacher={hasPlanningPage} />
-              </div>
+            {isAssiduityPage || keptPages.assiduity ? (
+              <KeptPage key={keptPages.assiduity?.key} kept={keptPages.assiduity} shown={isAssiduityPage}>
+                <AssiduityPage arrivalSource={assiduityArrivalSource} initialRequest={pendingAssiduityRequest} onInitialRequestHandled={clearPendingAssiduityRequest} onComposeMail={hasMailPage ? handleComposeMail : null} absenceReasons={universityConfig.establishments?.byId?.[establishment]?.absenceReasons} findsClassTeacher={hasPlanningPage} />
+              </KeptPage>
             ) : null}
-            {isMailPage ? (
-              <div className="page-enter flex-1 min-h-0 4xl:flex-none 4xl:min-h-0">
-                <MailPage onReaderOpenChange={handleMailReaderOpenChange} onSignInAgain={() => void handleSignInAgain()} sender={mailSender} composeRequest={pendingMailCompose} onComposeRequestHandled={clearPendingMailCompose} arrivalSource={mailArrivalSource} canAttachGrades={hasGradesPage} planning={mailPlanning} />
-              </div>
+            {/* Not kept: its native view keeps Moodle's own state. */}
+            {isMoodlePage ? (
+              <MoodlePage
+                target={pendingMoodleTarget}
+                onTargetHandled={clearPendingMoodleTarget}
+                onHistoryChange={setMoodleHistory}
+              />
+            ) : null}
+            {isMailPage || keptPages.mail ? (
+              <KeptPage key={keptPages.mail?.key} kept={keptPages.mail} shown={isMailPage}>
+                <MailPage onReaderOpenChange={handleMailReaderOpenChange} sender={mailSender} composeRequest={pendingMailCompose} onComposeRequestHandled={clearPendingMailCompose} arrivalSource={mailArrivalSource} canAttachGrades={hasGradesPage} planning={mailPlanning} />
+              </KeptPage>
             ) : null}
             {/* The build line and « À propos »: on « Accueil » only (its
                 photo's credit is in its band). */}
@@ -3106,9 +3365,13 @@ function App() {
               <div key={activePage} aria-hidden="true" className="page-switch-veil pointer-events-none absolute inset-0 z-20" />
             ) : null}
           </div>
+          {/* iOS app: over the status bar once the page has scrolled under
+              it (overrides.css, « iOS app · status bar »). */}
+          {isIosApp() ? <div className="ios-status-veil" aria-hidden="true" /> : null}
           <MobileTabBar
             establishment={establishment}
             gradesSupported={gradesSupported}
+            demoAccount={isDemoAccount}
             activePage={shownPage}
             showAssiduity={showAssiduityTab}
             onNavigatePage={handleNavigatePage}
@@ -3124,6 +3387,11 @@ function App() {
         initialSectionId={accountModalSection}
         onClose={handleCloseAccountModal}
         onManageAccount={sessionState.user === DEMO_CREDENTIALS.username || !manageAccountUrl ? null : handleManageAccount}
+        onReplayOnboarding={iosOnboarding.canReplay ? () => {
+          handleCloseAccountModal()
+          iosOnboarding.replay()
+        } : null}
+        onLogout={handleHeaderAction}
         onYearChange={handleAccountModalYearChange}
         onTdChange={handleAccountModalTdChange}
         onTpChange={handleAccountModalTpChange}
@@ -3142,7 +3410,8 @@ function App() {
         onWallpaperChoiceChange={handleWallpaperChoiceChange}
         customBackgroundSrc={customBackground}
         showUniversityLogo={showUniversityLogo}
-        onShowUniversityLogoChange={handleShowUniversityLogoChange}
+        // The iPhone app has no sidebar: the logo shows nowhere, so no setting
+        onShowUniversityLogoChange={isIosApp() ? null : handleShowUniversityLogoChange}
         establishmentLogoLabel={universityConfig.establishments?.byId?.[establishment]?.logo ? universityConfig.establishments.byId[establishment].label : null}
         logoSource={logoSource}
         onLogoSourceChange={handleLogoSourceChange}
@@ -3168,6 +3437,8 @@ function App() {
         anonymousAnalytics={anonymousAnalytics}
         onAnonymousAnalyticsChange={isAnalyticsAvailable ? handleAnonymousAnalyticsChange : null}
         mailSignature={hasMailPage && sessionState.authenticated ? { auto: mailSenderName ? mailSender.signature : null } : null}
+        notifications={notificationKinds}
+        mcp={mcpHas}
       />
       <WelcomeFromLent
         visible={welcomeFromLentOpen}
@@ -3183,6 +3454,11 @@ function App() {
         onVisibleChange={setIsInstallPromptVisible}
       />
       <ChangelogSheet />
+      {/* The iPhone's home-screen web app: the App Store's app first. */}
+      <IphoneAppTakeover />
+      {/* The iOS app: the website's settings, brought by its link; asked
+          once the first launch's story is over. */}
+      <IosSettingsImport held={isSettingsLinkHeld({ checked: hasCheckedInitialSession, step: iosOnboarding.step })} />
       <PwaUpdateManager
         forceOpen={forceUpdatePrompt}
         onForceOpenChange={setForceUpdatePrompt}

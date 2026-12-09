@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="17150" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="Y6W-OH-hqX">
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="17122"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <!--Tafac's splash: the mark and the wordmark, as the splash's design
+            places them (41.8 × 63.3 and 127.1 × 41.5 points, 8.3 apart, on one
+            middle, 7 points right of the screen's). The app keeps this same
+            view over the page until its first view is there
+            (src-tauri/src/ios_chrome.rs).-->
+        <scene sceneID="s0d-6b-0kx">
+            <objects>
+                <viewController id="Y6W-OH-hqX" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="5EZ-qb-Rvc">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <view userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="Lg0-Gp-0a1" userLabel="Logo">
+                                <rect key="frame" x="114.90000000000001" y="394.35000000000002" width="177.19999999999999" height="63.299999999999997"/>
+                                <subviews>
+                                    <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="Mk0-Im-0a1" userLabel="Mark">
+                                        <rect key="frame" x="0.0" y="0.0" width="41.799999999999997" height="63.299999999999997"/>
+                                        <constraints>
+                                            <constraint firstAttribute="width" constant="41.799999999999997" id="Mk0-Wd-0a1"/>
+                                        </constraints>
+                                    </imageView>
+                                    <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchWordmark" translatesAutoresizingMaskIntoConstraints="NO" id="Wd0-Im-0a1" userLabel="Wordmark">
+                                        <rect key="frame" x="50.100000000000001" y="10.9" width="127.09999999999999" height="41.5"/>
+                                        <constraints>
+                                            <constraint firstAttribute="width" constant="127.09999999999999" id="Wd0-Wd-0a1"/>
+                                            <constraint firstAttribute="height" constant="41.5" id="Wd0-Ht-0a1"/>
+                                        </constraints>
+                                    </imageView>
+                                </subviews>
+                                <constraints>
+                                    <constraint firstAttribute="height" constant="63.299999999999997" id="Lg0-Ht-0a1"/>
+                                    <constraint firstItem="Mk0-Im-0a1" firstAttribute="leading" secondItem="Lg0-Gp-0a1" secondAttribute="leading" id="Mk0-Ld-0a1"/>
+                                    <constraint firstItem="Mk0-Im-0a1" firstAttribute="top" secondItem="Lg0-Gp-0a1" secondAttribute="top" id="Mk0-Tp-0a1"/>
+                                    <constraint firstAttribute="bottom" secondItem="Mk0-Im-0a1" secondAttribute="bottom" id="Mk0-Bt-0a1"/>
+                                    <constraint firstItem="Wd0-Im-0a1" firstAttribute="leading" secondItem="Mk0-Im-0a1" secondAttribute="trailing" constant="8.3000000000000007" id="Wd0-Ld-0a1"/>
+                                    <constraint firstAttribute="trailing" secondItem="Wd0-Im-0a1" secondAttribute="trailing" id="Wd0-Tr-0a1"/>
+                                    <constraint firstItem="Wd0-Im-0a1" firstAttribute="centerY" secondItem="Lg0-Gp-0a1" secondAttribute="centerY" id="Wd0-Cy-0a1"/>
+                                </constraints>
+                            </view>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="vDu-zF-Fre"/>
+                        <color key="backgroundColor" name="LaunchBackground"/>
+                        <constraints>
+                            <constraint firstItem="Lg0-Gp-0a1" firstAttribute="centerX" secondItem="5EZ-qb-Rvc" secondAttribute="centerX" constant="7" id="Lg0-Cx-0a1"/>
+                            <constraint firstItem="Lg0-Gp-0a1" firstAttribute="centerY" secondItem="5EZ-qb-Rvc" secondAttribute="centerY" id="Lg0-Cy-0a1"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="Ief-a0-LHa" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="LaunchMark" width="259" height="393"/>
+        <image name="LaunchWordmark" width="311.69299316406" height="101.51999664307"/>
+        <namedColor name="LaunchBackground">
+            <color red="0.96078431372549" green="0.95294117647059" blue="0.92941176470588" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
+</document>

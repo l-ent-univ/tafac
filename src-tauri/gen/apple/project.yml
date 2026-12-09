@@ -1,0 +1,187 @@
+name: tafac-desktop
+options:
+  bundleIdPrefix: fr.tafac.ios
+  deploymentTarget:
+    iOS: 15.0
+fileGroups: [../../src]
+configs:
+  debug: debug
+  release: release
+settingGroups:
+  app:
+    base:
+      PRODUCT_NAME: Tafac
+      PRODUCT_BUNDLE_IDENTIFIER: fr.tafac.ios
+      DEVELOPMENT_TEAM: P8XRQT7Z4K
+targetTemplates:
+  app:
+    type: application
+    sources:
+      - path: Sources
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      groups: [app]
+targets:
+  tafac-desktop_iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      # Exclude built static libs: regenerating with xcodegen after a build
+      # otherwise turns the per-configuration libapp.a copies into colliding
+      # resources ("Multiple commands produce …/libapp.a"). They are linked
+      # via LIBRARY_SEARCH_PATHS, never bundled as resources.
+      - path: Externals
+        excludes: ["**/*.a"]
+      - path: tafac-desktop_iOS
+      - path: assets
+        buildPhase: resources
+        type: folder
+      - path: LaunchScreen.storyboard
+    info:
+      path: tafac-desktop_iOS/Info.plist
+      properties:
+        LSRequiresIPhoneOS: true
+        UILaunchStoryboardName: LaunchScreen
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        # Portrait only: the page's phone layout, the tab bar and the glass
+        # are drawn for it. No iPad key: the app is iPhone only
+        # (TARGETED_DEVICE_FAMILY, below).
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # French: what iOS adds itself (the keyboard's bar, the text menu,
+        # the browser sheet's buttons) follows the app's language.
+        CFBundleDevelopmentRegion: fr
+        CFBundleLocalizations: [fr]
+        CFBundleShortVersionString: 0.0.0
+        CFBundleVersion: "0.0.0"
+        # Only the system's own encryption (HTTPS): said here, so that App
+        # Store Connect doesn't ask at each build.
+        ITSAppUsesNonExemptEncryption: false
+        # The notifications' background check (plugins/notifications): the
+        # system's background refresh, under the identifier the plugin
+        # registers.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [fr.tafac.ios.check]
+        # The app's own scheme: the iPhone's home-screen web app opens the
+        # app with its settings (fr.tafac.ios://import/#import=…,
+        # src-tauri/src/ios_settings_link.rs). Not « tafac », the scheme
+        # the page is served on inside the app.
+        CFBundleURLTypes:
+          - CFBundleURLName: fr.tafac.ios
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [fr.tafac.ios]
+        # What the system asks before giving the app the camera, the
+        # microphone or Photos. The file pickers (profile photo, « Mes
+        # images », a mail's attachments, an absence's proof) offer to take a
+        # photo or a video; the share sheet (a week of the planning, a
+        # downloaded file) offers « Enregistrer l'image ». Without these keys
+        # iOS closes the app at the first tap on one of them. Impersonal: the
+        # same text for every university (tu or vous).
+        NSCameraUsageDescription: Pour prendre en photo une pièce jointe, un justificatif d'absence ou une photo de profil
+        NSMicrophoneUsageDescription: Pour le son d'une vidéo filmée comme pièce jointe
+        NSPhotoLibraryAddUsageDescription: Pour enregistrer dans Photos une image partagée, comme une semaine du planning ou une pièce jointe
+    entitlements:
+      path: tafac-desktop_iOS/tafac-desktop_iOS.entitlements
+      properties:
+        # Password AutoFill: the logins saved for tafac.fr (plugins/passwords).
+        com.apple.developer.associated-domains: ["webcredentials:tafac.fr"]
+        # Shared with the widget (TafacWidget): the classes it shows.
+        com.apple.security.application-groups: [group.fr.tafac.ios]
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      base:
+        # iPhone only: no iPad version on the App Store.
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        VALID_ARCHS: arm64 
+        LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+      groups: [app]
+    dependencies:
+      - framework: libapp.a
+        embed: false
+      - sdk: CoreGraphics.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+      # The home screen's widget (TafacWidget, below), embedded in the app.
+      - target: TafacWidget
+    preBuildScripts:
+      - script: |
+          npm run -- tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
+        name: Build Rust Code
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
+          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+
+  # The home screen's and lock screen's « Prochains cours » (WidgetKit,
+  # docs/IOS.md « Widget »). It reads what the app saves in the App Group
+  # both have (plugins/widget); iOS 17 for the widget's own background.
+  TafacWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: TafacWidget
+    info:
+      path: TafacWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Tafac
+        CFBundleDevelopmentRegion: fr
+        CFBundleLocalizations: [fr]
+        # The app's, set as it builds (below).
+        CFBundleShortVersionString: 0.0.0
+        CFBundleVersion: "0.0.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        # Tafac's faces (src/assets/fonts), in TafacWidget/Fonts.
+        UIAppFonts:
+          - CollabSans-Medium.otf
+          - CollabSans-SemiBold.otf
+          - SNPro-600.ttf
+          - SNPro-700.ttf
+    entitlements:
+      path: TafacWidget/TafacWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.fr.tafac.ios]
+    settings:
+      base:
+        PRODUCT_NAME: TafacWidget
+        PRODUCT_BUNDLE_IDENTIFIER: fr.tafac.ios.widget
+        DEVELOPMENT_TEAM: P8XRQT7Z4K
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: true
+        ENABLE_BITCODE: false
+        # As the app: Apple silicon only.
+        ARCHS: [arm64]
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
+        LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks
+    postBuildScripts:
+      # An extension must say the app's version: Tauri writes it into the
+      # app's Info.plist only, before Xcode builds.
+      - script: |
+          app="${SRCROOT}/tafac-desktop_iOS/Info.plist"
+          built="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            value="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app")"
+            /usr/libexec/PlistBuddy -c "Set :$key $value" "$built"
+          done
+        name: The app's version
+        basedOnDependencyAnalysis: false

@@ -2,31 +2,19 @@ import { useState } from 'react'
 import { Icon } from '@iconify/react'
 import transitionDoneImage from '../assets/login/transition-done.webp'
 import { r } from '../register.js'
-
-// What a transferred setting looks like to a student. Several keys share a
-// label (favourites and pins are both "Favoris"). The weather city still
-// moves over, it just isn't listed.
-const SETTING_LABELS = {
-  'l-ent:establishment': 'Établissement',
-  'l-ent:student-tp': 'Groupe',
-  'l-ent:ade-lookahead-days': 'Planning',
-  'l-ent:greeting-hidden': 'Widgets',
-  'l-ent:hidden-widgets': 'Widgets',
-  'l-ent:show-app-descriptions': 'Applications',
-  'l-ent:anonymous-analytics': 'Confidentialité',
-  'l-ent:favorites-order': 'Favoris',
-  'l-ent:local-pins': 'Favoris',
-  'l-ent:local-favorites': 'Favoris',
-  'l-ent:grade-colors': 'Couleurs',
-  'l-ent:class-colors': 'Couleurs',
-}
+import { isNativeApp } from '../desktopApp'
+import { isIphoneBrowser } from '../appStore'
+import { settingLabels } from '../settingsTransfer'
 
 function isMobile() {
   return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
 }
 
+// Installed already: the web app on the home screen, or the app itself
+// (iOS, desktop).
 function isStandalone() {
-  return window.matchMedia('(display-mode: standalone)').matches
+  return isNativeApp()
+    || window.matchMedia('(display-mode: standalone)').matches
     || window.navigator.standalone === true
 }
 
@@ -35,7 +23,7 @@ function isStandalone() {
 // do. Same frame as the PWA install/update prompts.
 export default function WelcomeFromLent({ visible, importedKeys = [], signedIn = false, onInstall, onDismiss }) {
   const [animatingOut, setAnimatingOut] = useState(false)
-  const labels = [...new Set(importedKeys.map((key) => SETTING_LABELS[key]).filter(Boolean))]
+  const labels = settingLabels(importedKeys)
   const showInstall = Boolean(onInstall) && isMobile() && !isStandalone()
 
   // `then` runs once the sheet is gone (the install prompt opens after it).
@@ -107,7 +95,12 @@ export default function WelcomeFromLent({ visible, importedKeys = [], signedIn =
               >
                 <Icon icon="ph:device-mobile-speaker" className="h-5 w-5 shrink-0 text-text-muted" aria-hidden="true" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-body leading-snug">
-                  <span className="text-[0.9rem] font-semibold">{r("Ajoute Tafac à ton écran d'accueil", "Ajoutez Tafac à votre écran d'accueil")}</span>
+                  {/* On an iPhone, the install sheet offers the App Store's app. */}
+                  <span className="text-[0.9rem] font-semibold">
+                    {isIphoneBrowser()
+                      ? r('Télécharge l’app Tafac', 'Téléchargez l’app Tafac')
+                      : r("Ajoute Tafac à ton écran d'accueil", "Ajoutez Tafac à votre écran d'accueil")}
+                  </span>
                   <span className="text-[0.8rem] text-text-muted">{r("Puis supprime l'ancienne icône l'ent", "Puis supprimez l'ancienne icône l'ent")}</span>
                 </span>
                 <Icon icon="ph:caret-right" className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
