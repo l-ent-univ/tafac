@@ -648,7 +648,7 @@ function ReaderBackRow({ onBack, label = 'Réception' }) {
 // `autoFocus` then on its newest only.
 // `draft`: a draft in its thread (not sent yet), said so on its header, and
 // `onResumeDraft` opens it in the composer.
-function MailReader({ id, webmailHref, onBack, onLoaded, embedded = false, autoFocus = !embedded, backLabel, draft = false, onResumeDraft = null }) {
+function MailReader({ id, webmailHref, onBack, onLoaded, embedded = false, autoFocus = !embedded, backLabel, draft = false, onResumeDraft = null, onReply = null }) {
   const [state, setState] = useState(() => {
     const cached = settledValue(messageCache, id)
     return cached ? { status: 'ok', message: cached, notFound: false } : { status: 'loading', message: null, notFound: false }
@@ -774,6 +774,7 @@ function MailReader({ id, webmailHref, onBack, onLoaded, embedded = false, autoF
                   <RecipientsRow label="Répondre à" list={[message.replyTo]} />
                 ) : null}
               </dl>
+              {onReply ? <MessageReplyActions onReply={onReply} /> : null}
             </div>
           </header>
 
@@ -828,6 +829,29 @@ function MailReader({ id, webmailHref, onBack, onLoaded, embedded = false, autoF
 
 // « Brouillon » where a mail's date goes: a draft isn't sent, it has no
 // date to show (as Apple Mail marks one, in red).
+// In a thread, under each mail's header: « Répondre », « Répondre à
+// tous », « Transférer » this one, not the thread's newest (the toolbar's).
+const MESSAGE_REPLY_ACTIONS = [
+  { kind: 'reply', label: 'Répondre', icon: 'ph:arrow-bend-up-left' },
+  { kind: 'reply-all', label: 'Répondre à tous', icon: 'ph:arrow-bend-double-up-left' },
+  // As the toolbar's: the reply arrow, turned round.
+  { kind: 'forward', label: 'Transférer', icon: 'ph:arrow-bend-up-left', iconClassName: '[transform:scaleX(-1)]' },
+]
+
+function MessageReplyActions({ onReply }) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {MESSAGE_REPLY_ACTIONS.map((action) => (
+        <button key={action.kind} type="button" className={SECONDARY_BUTTON_CLASSES} onClick={() => onReply(action.kind)}>
+          <SmoothSurface />
+          <Icon icon={action.icon} className={`size-[15px] ${action.iconClassName ?? ''}`} aria-hidden="true" />
+          {action.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function DraftTag() {
   return <span className="shrink-0 text-[13px] font-semibold text-error">Brouillon</span>
 }
@@ -876,8 +900,9 @@ function ThreadFoldedMail({ message, onExpand }) {
 // `onLoaded(messages)` once its mails are known (to mark them read), and
 // again with the fresh list when it opened from the cache.
 // `backLabel`: the folder the back button returns to. `onResumeDraft(mail)`:
-// a draft of the thread opened in the composer.
-export function MailThread({ id, folder, webmailHref, onBack, onLoaded, backLabel, onResumeDraft = null }) {
+// a draft of the thread opened in the composer. `onReply(kind, messageId)`:
+// one of its mails answered or forwarded ('reply', 'reply-all', 'forward').
+export function MailThread({ id, folder, webmailHref, onBack, onLoaded, backLabel, onResumeDraft = null, onReply = null }) {
   // A thread already seen opens at once (refreshed behind); a new one waits
   // for the mails it opens with too, so its one skeleton gives way to the
   // whole thread rather than to each mail's own.
@@ -973,6 +998,9 @@ export function MailThread({ id, folder, webmailHref, onBack, onLoaded, backLabe
               autoFocus={index === messages.length - 1}
               draft={Boolean(message.draft)}
               onResumeDraft={message.draft && onResumeDraft ? () => onResumeDraft(message) : null}
+              // Its own replies once the thread has more than one mail
+              // (alone, the toolbar's answer it already); none on a draft.
+              onReply={onReply && messages.length > 1 && !message.draft ? (kind) => onReply(kind, message.id) : null}
             />
           ) : (
             <ThreadFoldedMail message={message} onExpand={() => {
