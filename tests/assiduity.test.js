@@ -9,6 +9,7 @@ import {
   findEvaluationsDuringAbsences,
   formatTimeLeft,
   groupAbsencesByMonth,
+  isPublicHoliday,
   listOpenJustifications,
   readJustificationWindow,
   sumAbsenceHours,
@@ -108,6 +109,49 @@ test('open justifications: the delay runs on working days, a weekend skipped', (
   assert.equal(open.deadline.getDay(), 3)
   assert.equal(open.deadline.getHours(), 0)
   assert.equal(open.share, 1)
+})
+
+test('French public holidays, Easter-based ones included', () => {
+  const holiday = (year, month, day) => isPublicHoliday(new Date(year, month - 1, day))
+  // Fixed ones.
+  for (const [month, day] of [[1, 1], [5, 1], [5, 8], [7, 14], [8, 15], [11, 1], [11, 11], [12, 25]]) {
+    assert.equal(holiday(2026, month, day), true, `${day}/${month}`)
+  }
+  // Easter 2026 is April 5th, 2027 March 28th: lundi de Pâques, Ascension
+  // (Thursday, 39 days on) and lundi de Pentecôte (50 days on).
+  assert.deepEqual([holiday(2026, 4, 6), holiday(2026, 5, 14), holiday(2026, 5, 25)], [true, true, true])
+  assert.deepEqual([holiday(2027, 3, 29), holiday(2027, 5, 6), holiday(2027, 5, 17)], [true, true, true])
+  // Easter Sunday itself is a Sunday anyway; the days around aren't holidays.
+  assert.deepEqual([holiday(2026, 4, 7), holiday(2026, 11, 10), holiday(2026, 12, 26)], [false, false, false])
+})
+
+test('open justifications: a public holiday is skipped like a weekend day', () => {
+  // Tuesday November 10th 2026, 8h15 + 48 working hours: Wednesday the 11th
+  // doesn't count, so Friday 8h15 rather than Thursday.
+  const beforeArmistice = [{ id: 'a', date: '2026-11-10', startHours: 8.25, status: 'unjustified' }]
+  const open = listOpenJustifications(beforeArmistice, 48, new Date(2026, 10, 10, 12, 0))[0]
+  assert.equal(open.deadline.getDate(), 13)
+  assert.equal(open.deadline.getHours(), 8)
+  assert.equal(open.deadline.getMinutes(), 15)
+  // The window doesn't shrink on the holiday.
+  const morning = listOpenJustifications(beforeArmistice, 48, new Date(2026, 10, 11, 9, 0))[0]
+  const evening = listOpenJustifications(beforeArmistice, 48, new Date(2026, 10, 11, 20, 0))[0]
+  assert.equal(morning.share, evening.share)
+
+  // Friday March 26th 2027, 8h15: the weekend, then lundi de Pâques, all
+  // skipped: Wednesday the 31st, 8h15.
+  const beforeEaster = [{ id: 'e', date: '2027-03-26', startHours: 8.25, status: 'unjustified' }]
+  const easter = listOpenJustifications(beforeEaster, 48, new Date(2027, 2, 26, 12, 0))[0]
+  assert.equal(easter.deadline.getMonth(), 2)
+  assert.equal(easter.deadline.getDate(), 31)
+  assert.equal(easter.deadline.getHours(), 8)
+
+  // Wednesday May 5th 2027, 14h: Ascension Thursday skipped, Friday counts:
+  // Monday the 10th, 14h.
+  const beforeAscension = [{ id: 'c', date: '2027-05-05', startHours: 14, status: 'unjustified' }]
+  const ascension = listOpenJustifications(beforeAscension, 48, new Date(2027, 4, 5, 15, 0))[0]
+  assert.equal(ascension.deadline.getDate(), 10)
+  assert.equal(ascension.deadline.getHours(), 14)
 })
 
 test('open justifications: unjustified only, inside the delay, soonest first', () => {
