@@ -10,6 +10,7 @@ import { AboutPage } from './AboutModal'
 import DesktopUpdateSettings from './DesktopUpdateSettings'
 import NotificationsSettings from './NotificationsSettings'
 import GradeSettings from './GradeSettings'
+import { usePhoneViewport } from '../usePhoneViewport'
 import SettingsGroup, { RowText, SwitchRow } from './SettingsGroup'
 import { CARD_CLASSES, MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { PrivacyContent } from './PrivacyModal'
@@ -285,7 +286,7 @@ function LogoSetting({ shown, onShownChange, establishmentLabel, source, onSourc
     <SettingsGroup title="Logo">
       <SwitchRow
         icon="ph:buildings"
-        label="Logo de l’université"
+        label="Logo de l’établissement"
         description="À côté de celui de Tafac"
         checked={shown}
         onChange={onShownChange}
@@ -761,6 +762,7 @@ function AccountModal({
   initialSectionId = null,
   onClose,
   onManageAccount,
+  manageAccountName = null,
   onReplayOnboarding,
   onLogout,
   onYearChange,
@@ -830,6 +832,9 @@ function AccountModal({
   // On opening, the section asked for (set while rendering, not after: no
   // frame on the previous one).
   const isPhone = usePhoneSettings()
+  // The tab bar's layout (below 1024px) rather than the sidebar's: which
+  // one « Navigation » sets.
+  const tabBarLayout = usePhoneViewport()
   // Phone: the sections opened over the list, one over the other (none:
   // the list; À propos › Licences: two), how the last move went ('push' in,
   // 'pop' back, null: no motion), and the screen under the top one shown
@@ -932,6 +937,10 @@ function AccountModal({
     || typeof onShowWallpaperChange === 'function'
     || typeof onShowAppDescriptionsChange === 'function'
   const hasPrivacy = typeof onAnonymousAnalyticsChange === 'function'
+  // « Navigation »: the bar the screen has, the tab bar below 1024px (4xl,
+  // as usePhoneViewport), the sidebar from there; none where that bar has
+  // no setting.
+  const hasNavigation = typeof (tabBarLayout ? onAssiduityTabChange : onSidebarCompactChange) === 'function'
 
   const sections = [
     // `iconActive`: the section shown, filled (named whole: the icon bundle
@@ -947,6 +956,7 @@ function AccountModal({
     mailSignature ? { id: 'mail', group: 'pages', label: 'Messagerie', icon: 'ph:envelope-simple', iconActive: 'ph:envelope-simple-fill' } : null,
     notifications ? { id: 'notifications', group: 'app', label: 'Notifications', icon: 'ph:bell', iconActive: 'ph:bell-fill' } : null,
     hasAppearance ? { id: 'appearance', group: 'app', label: 'Apparence', icon: 'ph:palette', iconActive: 'ph:palette-fill' } : null,
+    hasNavigation ? { id: 'navigation', group: 'app', label: 'Navigation', icon: 'ph:compass', iconActive: 'ph:compass-fill' } : null,
     hasPrivacy ? { id: 'privacy', group: 'about', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
     mcp && advancedSettings ? { id: 'mcp', group: 'about', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' } : null,
     { id: 'about', group: 'about', label: 'À propos', icon: 'ph:info', iconActive: 'ph:info-fill' },
@@ -1016,7 +1026,7 @@ function AccountModal({
             {typeof onManageAccount === 'function' ? (
               <SettingsGroup>
                 <button type="button" className={PRESSABLE_ROW_CLASSES} onClick={onManageAccount}>
-                  <RowText icon="ph:password" label="Gérer mon compte sur Sésame" />
+                  <RowText icon="ph:password" label={manageAccountName ? `Gérer mon compte sur ${manageAccountName}` : 'Gérer mon compte'} />
                   <Icon icon="ph:arrow-square-out" className="h-4 w-4 shrink-0 text-text-60" aria-hidden="true" />
                 </button>
               </SettingsGroup>
@@ -1160,6 +1170,12 @@ function AccountModal({
                 />
               </SettingsGroup>
             ) : null}
+          </>
+        )
+
+      case 'navigation':
+        return (
+          <>
             {/* The tab bar only shows below large screens (4xl), the setting too. */}
             {typeof onAssiduityTabChange === 'function' ? (
               <div className="4xl:hidden">

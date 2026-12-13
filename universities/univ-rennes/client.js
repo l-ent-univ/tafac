@@ -74,6 +74,8 @@ export default {
     forgotPassword: 'https://docinfo.univ-rennes1.fr/documentation/compte-jai-oublie-mon-mot-de-passe',
     activateAccount: 'https://sesame.univ-rennes1.fr/motdepasse/public/activate',
     manageAccount: 'https://sesame.univ-rennes.fr/comptes/',
+    // The account service's name: « Gérer mon compte sur Sésame ».
+    manageAccountName: 'Sésame',
   },
 
   origins: {

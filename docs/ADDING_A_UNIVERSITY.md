@@ -96,7 +96,7 @@ Un feature à `false` : le serveur répond `{ disabled: true }` sur les endpoint
 
 ### Optionnels
 
-- `links` — `forgotPassword`, `activateAccount`, `manageAccount`. Absent → lien masqué.
+- `links` — `forgotPassword`, `activateAccount`, `manageAccount`. Absent → lien masqué. `manageAccountName` (optionnel) : le nom du service de compte, dans « Gérer mon compte sur Sésame » ; sans lui, « Gérer mon compte ».
 - `establishments` — détection de la composante (IUT, UFR…) depuis l'arbre ADE et gating par composante :
   ```js
   establishments: {

@@ -114,7 +114,7 @@ export function getMobileTabItems(establishment, options) {
 }
 
 // « Assiduité » (the ScoDoc absences) on the bar only when the student
-// asked for it (Réglages › Apparence, `showAssiduity`), in Moodle's place:
+// asked for it (Réglages › Navigation, `showAssiduity`), in Moodle's place:
 // six tabs don't fit a phone. Moodle stays otherwise. An item with
 // `tabBar: false` never is.
 export function pickTabBarShortcuts(shortcuts, showAssiduity) {

@@ -1024,7 +1024,7 @@ function App() {
   const [planningSidePanelOpen, setPlanningSidePanelOpen] = useState(false)
   const [sidebarAutoCompactDismissed, setSidebarAutoCompactDismissed] = useState(false)
   const [showPlanningWeekend, setShowPlanningWeekend] = useState(() => getStoredShowPlanningWeekend())
-  // « Assiduité » in the phone's tab bar instead of Moodle (Réglages › Apparence).
+  // « Assiduité » in the phone's tab bar instead of Moodle (Réglages › Navigation).
   const [showAssiduityTab, setShowAssiduityTab] = useState(() => getStoredAssiduityTab())
   const [anonymousAnalytics, setAnonymousAnalytics] = useState(() => getStoredAnonymousAnalytics())
   const isAnalyticsAvailable = useAnalyticsShown()
@@ -2503,7 +2503,7 @@ function App() {
     setShowAssiduityTab(show)
     track('setting_changed', { setting: 'assiduity_tab', value: show ? 'on' : 'off' })
   }, [sessionState.user])
-  // Réglages › Apparence offers it where there's an « Assiduité » page;
+  // Réglages › Navigation offers it where there's an « Assiduité » page;
   // its words say whether Moodle gives way.
   const tabBarShortcuts = useMemo(() => getMobileTabItems(establishment, navOptions), [establishment, navOptions])
   const hasAssiduityPage = tabBarShortcuts.some((item) => item.page === 'assiduity')
@@ -3446,6 +3446,7 @@ function App() {
         initialSectionId={accountModalSection}
         onClose={handleCloseAccountModal}
         onManageAccount={sessionState.user === DEMO_CREDENTIALS.username || !manageAccountUrl ? null : handleManageAccount}
+        manageAccountName={universityConfig.links?.manageAccountName ?? null}
         onReplayOnboarding={iosOnboarding.canReplay ? () => {
           handleCloseAccountModal()
           iosOnboarding.replay()
