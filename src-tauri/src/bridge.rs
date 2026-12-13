@@ -16,9 +16,28 @@
 //                  server answers them)
 //
 // The bridge also holds the session's cookie (jar.rs: the window never sees
-// it), and signs in again with the kept login when an answer says the
-// session is gone (signin.rs): the request is then asked again, and the
-// page gets the second answer.
+// it), and keeps the student signed in (signin.rs). The university's
+// session ends on its own, often; the app holds the login it was made with,
+// so the page is never told a session is over while that login stands:
+//
+//   signed in again   an answer says the session is gone: the bridge signs
+//                     in with the kept login, asks again, and the page gets
+//                     the second answer
+//   later             the sign-in can't be made now (no network, the CAS or
+//                     the portal down, the phone locked): the page's session
+//                     check is answered with the last one that said who is
+//                     signed in (signed_in_as.rs), the list of universities
+//                     with that session's, and any other question « not
+//                     now » (503, no word of a session). The sign-in is
+//                     tried again by itself (keep_signed_in), and the page
+//                     told to ask again once it is made
+//   signed out        the student signed out, or the university refused the
+//                     login or asks for a code: only then does a signed-out
+//                     answer reach the page
+//
+// A session check the university couldn't answer (500: no network as the
+// app opens) is answered with the last one too, while a login or a
+// session's cookie is held.
 //
 // The page's built files (/assets/…) are read once and answered from
 // memory after that (assets.rs): WebKit keeps nothing from this scheme, and
@@ -30,13 +49,12 @@
 // starts.
 
 use std::path::Path;
-#[cfg(any(target_os = "ios", test))]
 use std::sync::Arc;
 #[cfg(debug_assertions)]
 use std::time::Instant;
 
 use bytes::Bytes;
-use http::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST, IF_MODIFIED_SINCE, IF_NONE_MATCH, IF_RANGE, RANGE, SET_COOKIE, TRANSFER_ENCODING};
+use http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, HOST, IF_MODIFIED_SINCE, IF_NONE_MATCH, IF_RANGE, RANGE, RETRY_AFTER, SET_COOKIE, TRANSFER_ENCODING};
 use http::{HeaderMap, HeaderValue, Method};
 
 use tafac_gateway::own::universities::Served;
@@ -51,11 +69,14 @@ use crate::head_start;
 #[cfg(any(target_os = "ios", test))]
 use crate::head_start::Question;
 use crate::jar::CookieJar;
-use crate::signin::{self, AcceptedLogin, KeptLogin, Outcome, SignIn};
+use crate::signed_in_as::SignedInAs;
+use crate::signin::{self, AcceptedLogin, Again, Holds, KeptLogin, Outcome, SignIn};
 
 pub struct Bridge {
     pub jar: CookieJar,
     pub signin: SignIn,
+    // Who the last session check said is signed in (signed_in_as.rs).
+    pub signed_in_as: SignedInAs,
     pub assets: Assets,
     // What signs in and answers the page's API, in the app itself.
     pub gateway: Gateway,
@@ -71,7 +92,14 @@ pub struct Bridge {
 
 impl Bridge {
     pub fn new(gateway: Gateway, site: Site, jar: CookieJar, signin: SignIn) -> Self {
-        Self { jar, signin, assets: Assets::default(), gateway, site, head_start: None, offer_login: None }
+        Self { jar, signin, signed_in_as: SignedInAs::for_the_run(), assets: Assets::default(), gateway, site, head_start: None, offer_login: None }
+    }
+
+    // The last session check, kept in `data_dir` from one launch to the
+    // next.
+    pub fn remembering_who(mut self, data_dir: &Path) -> Self {
+        self.signed_in_as = SignedInAs::load(data_dir);
+        self
     }
 
     // Each login of the page's the university accepts, handed to `offer`
@@ -316,25 +344,148 @@ async fn answer_live(bridge: &Bridge, request: http::Request<Vec<u8>>) -> http::
         let response = ask(bridge, &outgoing, true).await;
         let university = header(&outgoing.headers, signin::UNIVERSITY_HEADER);
         bridge.signin.after_login(&outgoing.body, university, response.status().as_u16(), response.body()).await;
-        if let Some(offer) = &bridge.offer_login {
-            if let Some(login) = signin::accepted(&outgoing.body, university, response.status().as_u16(), response.body()) {
+        if let Some(login) = signin::accepted(&outgoing.body, university, response.status().as_u16(), response.body()) {
+            // Another session: the last check was the one before's.
+            bridge.signed_in_as.forget();
+            if let Some(offer) = &bridge.offer_login {
                 offer(login);
             }
         }
         return response;
     }
     if outgoing.method == Method::POST && path == signin::LOGOUT_PATH {
-        bridge.signin.before_logout(header(&outgoing.headers, signin::LOGOUT_REASON_HEADER)).await;
+        let reason = header(&outgoing.headers, signin::LOGOUT_REASON_HEADER);
+        bridge.signin.before_logout(reason).await;
+        if signin::logout_forgets(reason) {
+            bridge.signed_in_as.forget();
+        }
         return ask(bridge, &outgoing, true).await;
     }
 
-    let round = bridge.signin.round();
-    let response = ask(bridge, &outgoing, true).await;
-    let signed_out = signin::says_signed_out(path, response.status().as_u16(), header(response.headers(), signin::SESSION_HEADER), response.body());
-    if signed_out && bridge.signin.again(round, |login| sign_in_again(bridge, login)).await {
-        return ask(bridge, &outgoing, true).await;
+    let mut round = bridge.signin.round();
+    let mut response = ask(bridge, &outgoing, true).await;
+    // Asked again after each sign-in that went through; a session that is
+    // gone again each time isn't signed in to for ever (signin.rs: SETTLE).
+    for _ in 0..MOST_SIGN_INS_A_REQUEST {
+        if !says_signed_out(path, &response) {
+            return session_checked(bridge, path, response);
+        }
+        match bridge.signin.again(round, |login| sign_in_again(bridge, login)).await {
+            Again::Retry => {
+                round = bridge.signin.round();
+                response = ask(bridge, &outgoing, true).await;
+            }
+            Again::Later => return later(bridge, path, response),
+            Again::GiveUp => {
+                bridge.signed_in_as.forget();
+                return response;
+            }
+        }
     }
-    response
+    if says_signed_out(path, &response) {
+        return later(bridge, path, response);
+    }
+    session_checked(bridge, path, response)
+}
+
+// How many times one request is asked again after a sign-in.
+const MOST_SIGN_INS_A_REQUEST: usize = 2;
+
+fn says_signed_out(path: &str, response: &http::Response<Vec<u8>>) -> bool {
+    signin::says_signed_out(path, response.status().as_u16(), header(response.headers(), signin::SESSION_HEADER), response.body())
+}
+
+fn json_answer(status: u16, body: Vec<u8>) -> http::Response<Vec<u8>> {
+    http::Response::builder()
+        .status(status)
+        .header(CONTENT_TYPE, "application/json; charset=utf-8")
+        .header(CACHE_CONTROL, "no-store")
+        .body(body)
+        .unwrap()
+}
+
+// An answer that isn't a signed-out one. The session check's: one that
+// says who is signed in is kept as the last; one the university couldn't
+// answer (5xx) is answered with the last, while there is still a login or
+// a session's cookie to be that student with.
+fn session_checked(bridge: &Bridge, path: &str, response: http::Response<Vec<u8>>) -> http::Response<Vec<u8>> {
+    if path != signin::SESSION_PATH {
+        return response;
+    }
+    if response.status() == http::StatusCode::OK {
+        bridge.signed_in_as.checked(response.body());
+        return response;
+    }
+    let still_someone = bridge.signin.holds() != Holds::Nothing || bridge.session_cookie().is_some();
+    match bridge.signed_in_as.session().filter(|_| response.status().is_server_error() && still_someone) {
+        Some(last) => {
+            eprintln!("[tafac] session: the check couldn't be made, answered with the last one");
+            json_answer(200, last)
+        }
+        None => response,
+    }
+}
+
+// The page's answer while the session is to be made again later
+// (Again::Later): never that it is over.
+//
+//   the session check      the last one that said who is signed in. Without
+//                          one (the app never saw a check answered), the
+//                          answer as it is: the page shows its login form,
+//                          and is told once the session is made
+//   the universities' list with the university of that session, as while
+//                          signed in
+//   anything else          « not now »: 503, no word of a session. The page
+//                          shows it as any service that didn't answer
+fn later(bridge: &Bridge, path: &str, response: http::Response<Vec<u8>>) -> http::Response<Vec<u8>> {
+    match path {
+        signin::SESSION_PATH => match bridge.signed_in_as.session() {
+            Some(last) => json_answer(200, last),
+            None => response,
+        },
+        signin::UNIVERSITIES_PATH => {
+            let university = bridge.signed_in_as.university().or_else(|| bridge.signin.kept().and_then(|login| login.university));
+            let patched = university.and_then(|university| {
+                let mut list: serde_json::Value = serde_json::from_slice(response.body()).ok()?;
+                *list.get_mut("session")? = university.into();
+                serde_json::to_vec(&list).ok()
+            });
+            match patched {
+                Some(body) => {
+                    let (mut parts, _) = response.into_parts();
+                    parts.headers.remove(CONTENT_LENGTH);
+                    http::Response::from_parts(parts, body)
+                }
+                None => response,
+            }
+        }
+        _ => {
+            let mut answer = json_answer(503, NOT_NOW.to_vec());
+            answer.headers_mut().insert(RETRY_AFTER, HeaderValue::from_static("5"));
+            answer
+        }
+    }
+}
+
+// The gateway's words for a service that didn't answer, and what tells
+// this answer from one of its own.
+const NOT_NOW: &[u8] = br#"{"error":"Service indisponible pour le moment","code":"signing_in"}"#;
+
+// What tells the page that the session changed behind it: made again after
+// it was answered « not now », or signed out after all. It asks again
+// (src/sessionChanged.js).
+pub const SESSION_CHANGED_SCRIPT: &str = "window.dispatchEvent(new CustomEvent('tafac:session-changed'))";
+
+// The session owed made by itself: when the sign-in couldn't be made, it is
+// tried again as its time comes (signin.rs: RETRY_AFTER), whether or not
+// the page asks anything meanwhile. For as long as the app runs.
+pub fn keep_signed_in(bridge: Arc<Bridge>) -> tauri::async_runtime::JoinHandle<()> {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            bridge.signin.owed().await;
+            bridge.signin.catch_up(|login| sign_in_again(&bridge, login)).await;
+        }
+    })
 }
 
 fn path_of(outgoing: &Outgoing) -> &str {
@@ -623,6 +774,7 @@ mod tests {
         // The login the app kept at the student's sign-in.
         let kept = serde_json::json!({ "username": STUDENT, "password": PASSWORD, "university": "univ-rennes" }).to_string();
         block_on(bridge.signin.after_login(kept.as_bytes(), None, 200, br#"{"authenticated":true}"#));
+        bridge.signin.held_a_while();
         assert!(by_tonapi(&ask(&bridge, "GET", "/__ent_auth/grades")));
 
         // The CAS ended the session (Rennes' does, half an hour in).
@@ -637,6 +789,148 @@ mod tests {
         assert_ne!(second, first);
         // Signed in again in the app: the password went to the CAS once.
         assert_eq!(campus.posted_to("/cas/login"), 1);
+    }
+
+    // A bridge that holds the student's login, kept at a sign-in made long
+    // enough ago for its session to have held, and tries a sign-in owed
+    // again within a few milliseconds. `password`: the one kept.
+    fn bridge_keeping(campus: &Campus, session_cookie: Option<&str>, password: &str) -> Bridge {
+        let signin = SignIn::new(None).retrying_after(&[std::time::Duration::from_millis(5)]);
+        let bridge = Bridge::new(campus.gateway(), Site::new(build(), Served::every()), jar_with(session_cookie), signin);
+        let kept = serde_json::json!({ "username": STUDENT, "password": password, "university": "univ-rennes" }).to_string();
+        block_on(bridge.signin.after_login(kept.as_bytes(), None, 200, br#"{"authenticated":true}"#));
+        bridge.signin.held_a_while();
+        bridge
+    }
+
+    // The session is gone, as once the gateway found it expired: its
+    // cookie taken from the jar.
+    fn session_gone(bridge: &Bridge) {
+        bridge.jar.store([format!("{COOKIE_NAME}=; Path=/; Max-Age=0").as_str()].into_iter());
+        assert_eq!(bridge.session_cookie(), None);
+    }
+
+    // The sign-in owed, made as keep_signed_in makes it, once.
+    fn catch_up(bridge: &Bridge) {
+        block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(5), bridge.signin.owed()).await.expect("a sign-in owed");
+            bridge.signin.catch_up(|login| sign_in_again(bridge, login)).await;
+        });
+    }
+
+    #[test]
+    fn a_session_that_cant_be_made_again_now_never_signs_the_page_out() {
+        let campus = campus();
+        let bridge = bridge_keeping(&campus, Some(&campus.alive()), PASSWORD);
+        // The page's check, while all is well: who is signed in is kept.
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["user"], "jdoe");
+
+        // The session ended, and the CAS doesn't answer (no network, the
+        // university down): the sign-in can't be made.
+        session_gone(&bridge);
+        campus.cas_is_down(true);
+        let grades = ask(&bridge, "GET", "/__ent_auth/grades");
+        // « Not now », and no word of a session: the page stays as it is.
+        assert_eq!(grades.status(), 503);
+        assert_eq!(json(&grades)["code"], "signing_in");
+        assert!(grades.headers().get(signin::SESSION_HEADER).is_none());
+        // The page starting then (the app opened without a network) is
+        // answered with the last check, and the university it was at.
+        let session = ask(&bridge, "GET", "/__ent_auth/session");
+        assert_eq!((session.status().as_u16(), &json(&session)["authenticated"], &json(&session)["user"]), (200, &true.into(), &"jdoe".into()));
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/universities"))["session"], "univ-rennes");
+        // A change the page asks for isn't lost in a sign-out either.
+        let request = http::Request::builder()
+            .method("POST")
+            .uri("tafac://localhost/__ent_auth/mail/action")
+            .header("content-type", "application/json")
+            .body(br#"{"ids":["300"],"action":"read"}"#.to_vec())
+            .unwrap();
+        assert_eq!(block_on(forward(&bridge, request)).status(), 503);
+        // The login is still there, and nothing was posted to a CAS that
+        // was down more than once in that burst.
+        assert!(bridge.signin.has_kept());
+
+        // The university answers again: signed in by itself, and the
+        // page's next question is answered.
+        campus.cas_is_down(false);
+        catch_up(&bridge);
+        assert!(bridge.session_cookie().is_some());
+        let grades = ask(&bridge, "GET", "/__ent_auth/grades");
+        assert_eq!(grades.status(), 200);
+        assert!(by_tonapi(&grades));
+    }
+
+    #[test]
+    fn the_sign_in_owed_is_made_by_itself_while_the_page_asks_nothing() {
+        let campus = campus();
+        let bridge = Arc::new(bridge_keeping(&campus, None, PASSWORD));
+        campus.cas_is_down(true);
+        assert_eq!(ask(&bridge, "GET", "/__ent_auth/account").status(), 503);
+        let keeper = keep_signed_in(bridge.clone());
+        campus.cas_is_down(false);
+        // No question of the page's: the session is there a moment later.
+        block_on(async {
+            for _ in 0..200 {
+                if bridge.session_cookie().is_some() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        });
+        keeper.abort();
+        assert!(bridge.session_cookie().is_some());
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], true);
+    }
+
+    #[test]
+    fn a_login_the_university_no_longer_takes_signs_the_page_out() {
+        let campus = campus();
+        // The password changed at the university since it was kept.
+        let bridge = bridge_keeping(&campus, Some(&campus.alive()), "the-old-password");
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["user"], "jdoe");
+        session_gone(&bridge);
+        let account = ask(&bridge, "GET", "/__ent_auth/account");
+        // Refused: forgotten, and the signed-out answer goes to the page.
+        assert_eq!(account.headers()[signin::SESSION_HEADER], "expired");
+        assert!(!bridge.signin.has_kept());
+        assert_eq!(bridge.signed_in_as.session(), None);
+        // The page's next start is on its login form.
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], false);
+        assert_eq!(campus.posted_to("/cas/login"), 1);
+    }
+
+    #[test]
+    fn a_session_check_the_university_cant_answer_is_answered_with_the_last_one() {
+        let campus = campus();
+        let cookie = campus.alive();
+        let bridge = bridge(&campus, &cookie);
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["user"], "jdoe");
+        // The app opened without a network: the portal no longer knows its
+        // cookies, the CAS doesn't answer. Not an end.
+        campus.portal_forgets();
+        campus.cas_is_down(true);
+        let session = ask(&bridge, "GET", "/__ent_auth/session");
+        assert_eq!((session.status().as_u16(), &json(&session)["authenticated"], &json(&session)["user"]), (200, &true.into(), &"jdoe".into()));
+        assert_eq!(bridge.session_cookie().as_deref(), Some(cookie.as_str()));
+        // Nobody to be: the check's own answer.
+        session_gone(&bridge);
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], false);
+    }
+
+    #[test]
+    fn the_students_own_sign_out_forgets_who_was_signed_in() {
+        let campus = campus();
+        let bridge = bridge_keeping(&campus, Some(&campus.alive()), PASSWORD);
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["user"], "jdoe");
+        assert!(bridge.signed_in_as.session().is_some());
+        assert!(by_tonapi(&ask(&bridge, "POST", "/__ent_auth/logout")));
+        assert_eq!(bridge.signed_in_as.session(), None);
+        assert!(!bridge.signin.has_kept());
+        // Signed out for good, whatever the university says: nothing owed.
+        campus.cas_is_down(true);
+        assert_eq!(json(&ask(&bridge, "GET", "/__ent_auth/session"))["authenticated"], false);
+        assert_eq!(campus.posted_to("/cas/login"), 0);
     }
 
     // The iOS app's offer to save a login (ios.rs): what it is handed.
@@ -677,6 +971,7 @@ mod tests {
         let (bridge, offered) = offering_bridge(&campus, Some(&campus.alive()));
         let kept = serde_json::json!({ "username": STUDENT, "password": PASSWORD, "university": "univ-rennes" }).to_string();
         block_on(bridge.signin.after_login(kept.as_bytes(), None, 200, br#"{"authenticated":true}"#));
+        bridge.signin.held_a_while();
         campus.cas_forgets();
         assert_eq!(ask(&bridge, "GET", "/__ent_auth/moodle/deadlines").status(), 200);
         assert_eq!(campus.posted_to("/cas/login"), 1);

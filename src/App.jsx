@@ -23,6 +23,8 @@ import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
 import WelcomeFromLent from './components/WelcomeFromLent'
 import { settingsTransfer } from './settingsTransferBoot'
+import { watchSessionChanged } from './sessionChanged'
+import { runRefreshers } from './pullRefresh'
 import { appendPreviewToken, findProfilePhotoCandidate } from './profilePhoto'
 import { DEMO_CREDENTIALS, DEMO_SESSION_MODE, DEMO_SIGNATURE_LOGIN } from './demoAccount'
 import { onDemoSessionChange, readDemoSession } from './demoSession'
@@ -1283,6 +1285,23 @@ function App() {
   // The server's answers: the session expired.
   const sessionUser = sessionState.authenticated ? sessionState.user : null
   useEffect(() => onSessionExpired(() => void signOutExpiredSession(sessionUser)), [signOutExpiredSession, sessionUser])
+
+  // The apps keep the student signed in (src-tauri/src/signin.rs): when
+  // the session was made again behind the page, or is over after all, the
+  // page asks again (src/sessionChanged.js).
+  const signedInRef = useRef(false)
+  useEffect(() => {
+    signedInRef.current = sessionState.authenticated
+  }, [sessionState.authenticated])
+  useEffect(() => {
+    if (!isNativeApp()) return undefined
+    return watchSessionChanged({
+      isSignedIn: () => signedInRef.current,
+      checkSession: () => refreshSession(),
+      askAccount: () => getAccountInfo(),
+      refreshShown: () => runRefreshers({ minMs: 0 }),
+    })
+  }, [refreshSession])
 
   // Another tab signed in to the demo or out of it (its sign-in is the
   // browser's, src/demoSession.js): a tab that shows an account follows,

@@ -51,7 +51,7 @@ use serde_json::Value;
 
 use crate::bridge::{self, Bridge};
 use crate::jar::write_private;
-use crate::signin::KeptLogin;
+use crate::signin::{Holds, KeptLogin};
 
 pub const GRADES_PATH: &str = "/__ent_auth/grades";
 pub const MAIL_PATH: &str = "/__ent_auth/mail/recent";
@@ -848,9 +848,13 @@ fn timetable_look(resources: &[String], now: DateTime<Utc>) -> (NaiveDate, Naive
 // The check: what is chosen asked of the university as the page asks it
 // (signed in again with the kept login when the session is gone), and
 // what is new in it. Nothing kept (an account that signs in with a code,
-// nobody signed in): nothing can be checked.
+// nobody signed in): nothing can be checked. A credential store that can't
+// be read now says nothing of what is kept: nothing checked this time, and
+// the next wake-up stays.
 pub async fn check(bridge: &Bridge, notifications: &Notifications) -> Checked {
-    let Some(login) = bridge.signin.kept() else { return Checked::default() };
+    let Some(login) = bridge.signin.kept() else {
+        return Checked { notices: Vec::new(), on: bridge.signin.holds() == Holds::Unknown };
+    };
     let owner = owner(&login);
     let choices = notifications.choices(Some(&owner));
     if !choices.any() {
@@ -1065,7 +1069,7 @@ mod tests {
     }
 
     // The app with a session of the campus's, and the student's login kept
-    // as after their sign-in.
+    // as after their sign-in, a while ago.
     fn signed_in(campus: &Campus) -> Bridge {
         let jar = CookieJar::load(scratch().join("cookies.json"));
         jar.store([format!("{}={}; Path=/; HttpOnly", tafac_gateway::testing::COOKIE_NAME, campus.alive()).as_str()].into_iter());
@@ -1074,6 +1078,7 @@ mod tests {
         let bridge = Bridge::new(campus.gateway(), Site::new(site_dir, Served::every()), jar, SignIn::new(None));
         let kept = json!({ "username": STUDENT, "password": PASSWORD, "university": "univ-rennes" }).to_string();
         block_on(bridge.signin.after_login(kept.as_bytes(), None, 200, br#"{"authenticated":true}"#));
+        bridge.signin.held_a_while();
         bridge
     }
 

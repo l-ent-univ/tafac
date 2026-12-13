@@ -53,7 +53,8 @@ the university (CAS, portal, Moodle, ScoDoc, ADE, webmail…)
   only.
 - **The login**: the student's login and password are kept in the same
   credential store to stay signed in (below, `src-tauri/src/signin.rs`),
-  never in a file.
+  never in a file. `signed-in-as.json` holds who the last session check
+  said is signed in (a name and a university, nothing of the login).
 - **No Node** since 27 November 2026. Until then the server was Node
   (`server.js`) in a process beside the app, on a Unix socket (a named
   pipe on Windows), with a Node binary shipped in the app (117 MB) and a
@@ -288,8 +289,12 @@ records.
 
 The student signs in once. The university's session dies on its own (the
 Rennes CAS ends it 30 to 47 minutes after the login, whatever the student
-does): the app signs in again by itself, and the login page only comes back
-after « Se déconnecter » (`src-tauri/src/signin.rs`, used by `bridge.rs`).
+does), and no university gives the app a longer one. So in the app, being
+signed in isn't having a session: it is holding a login the university
+hasn't refused. The session is made again from it whenever it is gone, and
+the login page comes back for two reasons only: « Se déconnecter », or a
+login the university no longer takes (`src-tauri/src/signin.rs`, used by
+`bridge.rs`).
 
 - **Kept**: after a login of the page's that went through (`POST
   /__ent_auth/login`, 200), the bridge keeps its login, password and
@@ -301,42 +306,72 @@ after « Se déconnecter » (`src-tauri/src/signin.rs`, used by `bridge.rs`).
   page sends as the demo starts forgets what was kept, as the student's
   own does.
 - **Where**: a packaged app keeps it in the system's credential store (macOS
-  Keychain: service `fr.tafac.desktop`, account `sign-in`), read once per
-  launch. A debug build keeps it in memory only, for the run (no file, and no
-  keychain: an unsigned build would have macOS ask for it at each rebuild):
-  after a restart, `npm run desktop:dev` asks for the password again. A store
-  that refuses it leaves it in memory for the run.
+  Keychain: service `fr.tafac.desktop`, account `sign-in`), read the first
+  time it can be. A store that can't be read now (a keychain that refuses,
+  an iPhone locked since it started) isn't a store that holds nothing: it
+  is asked again later, and nothing is forgotten meanwhile. A debug build
+  keeps the login in memory only, for the run (no file, and no keychain: an
+  unsigned build would have macOS ask for it at each rebuild): after a
+  restart, `npm run desktop:dev` asks for the password again. A store that
+  refuses a write leaves it in memory for the run.
 - **Signed in again**: an answer with `X-Tafac-Session: expired` (the
-  gateway's, when it finds the session over; the server's,
-  `server/sessionExpiry/`), on any request of the window or of Moodle's view,
-  makes the bridge sign in with the kept login (`quiet: true`: the server
-  sends no one-time code unasked), then ask the request again: the page and
-  Moodle's view get the second answer and never see the expiry. The sign-in
-  goes the way the page's own does: the gateway makes it (tonAPI), in the
-  app. One sign-in at a time: the requests that come back expired meanwhile
-  wait for it and are asked again after. Moodle's view stays open; the
-  launch relay it asks signs in to Moodle with the new session. An answer
-  that takes the session's cookie away is about the session its request
-  left with: when the app has signed in again by then, the new cookie stays
-  (`bridge.rs`: `keep_cookies`).
+  gateway's, when it finds the session over), on any request of the window
+  or of Moodle's view, makes the bridge sign in with the kept login
+  (`quiet: true`: no one-time code is sent unasked), then ask the request
+  again: the page and Moodle's view get the second answer and never see the
+  expiry. The sign-in goes the way the page's own does: the gateway makes
+  it (tonAPI), in the app. One sign-in at a time: the requests that come
+  back expired meanwhile wait for it and are asked again after. Moodle's
+  view stays open; the launch relay it asks signs in to Moodle with the new
+  session. An answer that takes the session's cookie away is about the
+  session its request left with: when the app has signed in again by then,
+  the new cookie stays (`bridge.rs`: `keep_cookies`).
 - **At launch**: the page's first questions answer signed out
   (`/__ent_auth/universities` without a session, `/__ent_auth/session`
   `authenticated: false`): the bridge signs in first, so the page boots on
   the student's university, signed in, without the login page.
-- **When it can't**: the answer goes to the page as it is, which signs out to
-  its login form with its note, as on the web.
+- **Later**: the sign-in couldn't be made (no network, the CAS or the portal
+  down, slow, or answering 5xx or 429, the credential store not readable
+  yet). The page is not told the session is over, and nothing it holds is
+  cleared:
+  - its session check is answered with the last one that said who is
+    signed in (`signed_in_as.rs`: `signed-in-as.json` in the data folder,
+    the student's name for the session and their university), and the list
+    of universities with that session's;
+  - any other request is answered « not now »: `503 { error, code:
+    'signing_in' }`, without `X-Tafac-Session`. The page shows it as any
+    service that didn't answer;
+  - the sign-in is tried again by itself (`bridge.rs`: `keep_signed_in`),
+    5 s after the first failure, then 15 s, 30 s, 1 min, 2 min, 5 min, and
+    every 15 min; at once when the window comes to the front. A request of
+    the page's tries again too, half a minute after the last try at most;
+  - once it goes through, the app tells the page (a `tafac:session-changed`
+    event on window, `src/sessionChanged.js`), which asks again for what it
+    shows.
+
+  A session check the university couldn't answer (500: the app opened
+  without a network) is answered with the last one too, so the app opens on
+  what it has instead of its login form.
+- **A session that doesn't hold**: signed in, and gone again within a
+  minute. It counts as a sign-in that couldn't be made, and waits like one
+  (the same waits, whatever the page asks): the CAS doesn't get a login at
+  each request.
+- **Signed out**: only then does a signed-out answer reach the page, which
+  goes to its login form with its note, as on the web.
   - the university refuses the login (`code: 'login_refused'`: the CAS
     answered the form itself, a wrong or changed password, a locked
-    account; `server/casLogin/refusal.ts`) or asks for a code (`mfa_*`): the
-    kept login is forgotten;
-  - anything else (no network, the CAS down or answering 5xx or 429, the
-    local server down): kept. Nothing is tried again for 30 seconds; after,
-    the next expired answer, or the next launch, tries again.
-- **Forgotten** on the student's own sign-out (`POST /__ent_auth/logout`). The
-  page's sign-out after an expiry the app couldn't get past says so
-  (`X-Tafac-Logout: expired`, `logoutFromEnt({ expired: true })` in
-  `src/entApi.js`) and keeps it. The bridge waits for a sign-in under way
-  before the sign-out goes, so none signs the student in again behind it.
+    account) or asks for a code (`mfa_*`): the kept login is forgotten. If
+    the page was waiting (« later »), it is told, asks again, and gets that
+    answer;
+  - nothing is kept (an account with a one-time code, a debug build after
+    a restart).
+- **Forgotten** on the student's own sign-out (`POST /__ent_auth/logout`),
+  with who was signed in (`signed-in-as.json`). The page's sign-out on an
+  expiry says so (`X-Tafac-Logout: expired`, `logoutFromEnt({ expired:
+  true })` in `src/entApi.js`) and keeps it: with a login still held, the
+  session is made again and the page told, so it doesn't stay on its login
+  form. The bridge waits for a sign-in under way before the sign-out goes,
+  so none signs the student in again behind it.
 - **The password** goes from the bridge to the gateway in the app's own
   process, and from there to the university's CAS (tonAPI), as when the
   student types it; for an account with a second factor, and for a
@@ -421,8 +456,8 @@ stays a link (`src/navItems.js`).
   asked for. When the server finds the student's session expired (the CAS
   says so: its `X-Tafac-Session: expired` header on the relay's answer,
   `server/sessionExpiry/`), the bridge signs in again with the kept login
-  and asks the relay again (Staying signed in); only when it can't does the
-  app sign out to its login form, as the site does. When the server couldn't sign in for another reason, or Moodle
+  and asks the relay again (Staying signed in); only when the university
+  refuses that login does the app sign out to its login form. When the server couldn't sign in for another reason, or Moodle
   doesn't answer, the slot says « Moodle indisponible » with « Réessayer ».
   Coming back to the page tries again.
 - **What it may load** comes from the server, not from the page:

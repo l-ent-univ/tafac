@@ -6,7 +6,8 @@
 // One window, below the status bar and over the system's tab bar
 // (ios_chrome.rs), on the tafac:// scheme: the bridge (bridge.rs)
 // answers each request, holds the session's cookie (jar.rs) and signs in
-// again with the kept login (signin.rs), as on the desktop. « Moodle » is a
+// again with the kept login (signin.rs), as on the desktop: the student
+// stays signed in until they sign out. « Moodle » is a
 // page of the app here too (moodle.rs), its web view the app's own
 // (moodle_ios.rs). A file downloaded goes to the share sheet, where the
 // desktop has its Save panel (ios_downloads.rs). A login the university
@@ -91,6 +92,15 @@ fn offer_to_save(app: &AppHandle, login: signin::AcceptedLogin) {
     }
 }
 
+// The session was made again after the page was answered « not now », or
+// the login it waited on is gone (signin.rs): the page asks again
+// (src/sessionChanged.js).
+fn session_changed(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval(bridge::SESSION_CHANGED_SCRIPT);
+    }
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -156,12 +166,18 @@ pub fn run() {
                 bridge::gateway(&secret, &data_dir, remote_settings),
                 bridge::site(&app.path().resource_dir()?),
                 jar::CookieJar::load_for(data_dir.join("cookies.json"), &app.package_info().version.to_string()),
-                signin::SignIn::for_this_build().with_code_mark(data_dir.join(ios_notifications::CODE_MARK)),
-            ).with_head_start(&data_dir).offering_logins({
+                signin::SignIn::for_this_build().with_code_mark(data_dir.join(ios_notifications::CODE_MARK)).telling_the_page({
+                    let app = app.handle().clone();
+                    move || session_changed(&app)
+                }),
+            ).remembering_who(&data_dir).with_head_start(&data_dir).offering_logins({
                 let app = app.handle().clone();
                 move |login| offer_to_save(&app, login)
             }));
             app.manage(bridge.clone());
+            // A session that couldn't be made again is, by itself, as soon
+            // as the university answers.
+            bridge::keep_signed_in(bridge.clone());
             // The page's first questions, asked of the university now, while
             // the page starts (head_start.rs).
             bridge::ask_ahead(&bridge);
