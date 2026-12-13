@@ -14,15 +14,29 @@
 //                  planning's (its tree's second level, « BUT MMI »): its
 //                  slug, as the page makes it (src/formationSlug.js), and
 //                  its name as the tree says it.
-//   roles          who may do what in the admin panel: `admin` everything,
-//                  `bde_manager` one association's name and logo. A person
-//                  is a university's id and the login the gateway's session
-//                  holds for them, lower case.
+//   roles          who may do what in the admin panel: `admin` everything;
+//                  in one association (its team), `bde_manager` (« responsable »)
+//                  its page, its events and its team's secretaries and
+//                  members, `bde_secretary` its events, `bde_member` its
+//                  internal events to see (since step 12; one role per
+//                  person and association). A person is a university's id
+//                  and the login the gateway's session holds for them,
+//                  lower case.
 //   events         a BDE's events (« Vie étudiante », its students'
 //                  planning): a title, a start and an end (UTC
 //                  milliseconds; a day's from its midnight UTC to the next
 //                  one's when it is `all_day`), a place and a short
 //                  description, and who made it. Gone with their BDE.
+//                  Since step 11, `internal`: for the BDE's team only
+//                  (their planning), never its students. Since step 14,
+//                  `ticket_url`: where its tickets are sold (https only).
+//   invitations    a link to join a BDE's team in a role (since step 13):
+//                  its secret part (`token`, random, the link itself: kept
+//                  as it is, so its BDE can copy it again), who made it, when
+//                  it ends, how many joined. One per BDE and role, a new one
+//                  in place of the last. A member's is for anyone of the
+//                  BDE's university; a secretary's or a manager's for one
+//                  person, gone once used. Gone with their BDE.
 //   attendances    « J'y vais »: a student going to an event, kept as an
 //                  HMAC of the event and who they are (lib.rs: attendee),
 //                  never their login; since step 9, the day they said it
@@ -118,6 +132,43 @@ pub(crate) const STEPS: &[&str] = &[
     // student of it sees it, whatever BDE they have (the whole university
     // for a BDE of none).
     "ALTER TABLE events ADD COLUMN wide INTEGER NOT NULL DEFAULT 0;",
+    // 11: an event internal to its BDE (`internal`): only its managers
+    // see it, in their planning. Never `wide` too (events.rs refuses it).
+    "ALTER TABLE events ADD COLUMN internal INTEGER NOT NULL DEFAULT 0;",
+    // 12: a BDE's team: its secretaries (its events) and its members (its
+    // internal events, to see), beside its managers. SQLite can't change a
+    // table's checks: the table made again, its rows kept as they are.
+    // One role per person and BDE (an admin's: one per person).
+    "CREATE TABLE roles_new (
+        id INTEGER PRIMARY KEY,
+        university TEXT NOT NULL,
+        login TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('admin', 'bde_manager', 'bde_secretary', 'bde_member')),
+        association_id INTEGER REFERENCES associations (id) ON DELETE CASCADE,
+        granted_by TEXT NOT NULL,
+        granted_at INTEGER NOT NULL,
+        CHECK ((role = 'admin') = (association_id IS NULL))
+    );
+    INSERT INTO roles_new (id, university, login, role, association_id, granted_by, granted_at)
+        SELECT id, university, login, role, association_id, granted_by, granted_at FROM roles;
+    DROP TABLE roles;
+    ALTER TABLE roles_new RENAME TO roles;
+    CREATE UNIQUE INDEX roles_once ON roles (university, login, IFNULL(association_id, 0));
+    CREATE INDEX roles_by_association ON roles (association_id);",
+    // 13: invitations to a BDE's team, by a link (lib.rs: the routes).
+    "CREATE TABLE invitations (
+        id INTEGER PRIMARY KEY,
+        association_id INTEGER NOT NULL REFERENCES associations (id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('bde_manager', 'bde_secretary', 'bde_member')),
+        token TEXT NOT NULL UNIQUE,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        joined INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE UNIQUE INDEX invitations_once ON invitations (association_id, role);",
+    // 14: an event's ticket link (« Billetterie »), an https address.
+    "ALTER TABLE events ADD COLUMN ticket_url TEXT;",
 ];
 
 pub(crate) fn open(path: &Path) -> rusqlite::Result<Connection> {
@@ -323,18 +374,35 @@ pub struct Role {
 
 pub(crate) fn roles(db: &Connection) -> rusqlite::Result<Vec<Role>> {
     let mut statement = db.prepare("SELECT id, university, login, role, association_id, granted_by, granted_at FROM roles ORDER BY university, login, role")?;
-    let rows = statement.query_map([], |row| {
-        Ok(Role {
-            id: Some(row.get(0)?),
-            university: row.get(1)?,
-            login: row.get(2)?,
-            role: row.get(3)?,
-            association_id: row.get(4)?,
-            granted_by: Some(row.get(5)?),
-            granted_at: Some(row.get(6)?),
-        })
-    })?;
+    let rows = statement.query_map([], role_row)?;
     rows.collect()
+}
+
+fn role_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Role> {
+    Ok(Role {
+        id: Some(row.get(0)?),
+        university: row.get(1)?,
+        login: row.get(2)?,
+        role: row.get(3)?,
+        association_id: row.get(4)?,
+        granted_by: Some(row.get(5)?),
+        granted_at: Some(row.get(6)?),
+    })
+}
+
+// A BDE's team: its managers, then its secretaries, then its members, each
+// by login.
+pub(crate) fn team_of(db: &Connection, association: i64) -> rusqlite::Result<Vec<Role>> {
+    let mut statement = db.prepare_cached(
+        "SELECT id, university, login, role, association_id, granted_by, granted_at FROM roles WHERE association_id = ?1
+         ORDER BY CASE role WHEN 'bde_manager' THEN 0 WHEN 'bde_secretary' THEN 1 ELSE 2 END, login",
+    )?;
+    let rows = statement.query_map([association], role_row)?;
+    rows.collect()
+}
+
+pub(crate) fn role_by_id(db: &Connection, id: i64) -> rusqlite::Result<Option<Role>> {
+    db.query_row("SELECT id, university, login, role, association_id, granted_by, granted_at FROM roles WHERE id = ?1", [id], role_row).optional()
 }
 
 pub(crate) fn roles_of(db: &Connection, university: &str, login: &str) -> rusqlite::Result<Vec<(String, Option<i64>)>> {
@@ -349,6 +417,78 @@ pub(crate) fn grant(db: &Connection, university: &str, login: &str, role: &str, 
         params![university, login, role, association, by, now_ms()],
     )?;
     Ok(db.last_insert_rowid())
+}
+
+// An invitation to a BDE's team (step 13).
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Invitation {
+    #[serde(skip)]
+    pub id: i64,
+    pub association_id: i64,
+    pub role: String,
+    pub token: String,
+    #[serde(skip)]
+    pub created_by: String,
+    pub expires_at: i64,
+    pub joined: i64,
+}
+
+const INVITATION_COLUMNS: &str = "id, association_id, role, token, created_by, expires_at, joined";
+
+fn invitation_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Invitation> {
+    Ok(Invitation { id: row.get(0)?, association_id: row.get(1)?, role: row.get(2)?, token: row.get(3)?, created_by: row.get(4)?, expires_at: row.get(5)?, joined: row.get(6)? })
+}
+
+// A BDE's invitations still open at `now`, by role.
+pub(crate) fn invitations_of(db: &Connection, association: i64, now: i64) -> rusqlite::Result<Vec<Invitation>> {
+    let mut statement = db.prepare_cached(&format!("SELECT {INVITATION_COLUMNS} FROM invitations WHERE association_id = ?1 AND expires_at > ?2 ORDER BY role"))?;
+    let rows = statement.query_map(params![association, now], invitation_row)?;
+    rows.collect()
+}
+
+// The invitation a link names, if still open at `now`.
+pub(crate) fn invitation_by_token(db: &Connection, token: &str, now: i64) -> rusqlite::Result<Option<Invitation>> {
+    db.query_row(&format!("SELECT {INVITATION_COLUMNS} FROM invitations WHERE token = ?1 AND expires_at > ?2"), params![token, now], invitation_row).optional()
+}
+
+// A new link for `role` in a BDE, in place of the one before.
+pub(crate) fn replace_invitation(db: &Connection, association: i64, role: &str, token: &str, by: &str, now: i64, expires_at: i64) -> rusqlite::Result<()> {
+    db.execute("DELETE FROM invitations WHERE association_id = ?1 AND role = ?2", params![association, role])?;
+    db.execute(
+        "INSERT INTO invitations (association_id, role, token, created_by, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![association, role, token, by, now, expires_at],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn remove_invitation(db: &Connection, association: i64, role: &str) -> rusqlite::Result<bool> {
+    Ok(db.execute("DELETE FROM invitations WHERE association_id = ?1 AND role = ?2", params![association, role])? == 1)
+}
+
+// Someone joined by it: counted, or, for one person only, gone.
+pub(crate) fn invitation_used(db: &Connection, id: i64, once: bool) -> rusqlite::Result<()> {
+    if once {
+        db.execute("DELETE FROM invitations WHERE id = ?1", [id])?;
+    } else {
+        db.execute("UPDATE invitations SET joined = joined + 1 WHERE id = ?1", [id])?;
+    }
+    Ok(())
+}
+
+// The invitations over, forgotten.
+pub(crate) fn forget_invitations_over(db: &Connection, now: i64) -> rusqlite::Result<usize> {
+    db.execute("DELETE FROM invitations WHERE expires_at <= ?1", [now])
+}
+
+// How many hold `role` in a BDE.
+pub(crate) fn count_role(db: &Connection, association: i64, role: &str) -> rusqlite::Result<i64> {
+    db.query_row("SELECT COUNT(*) FROM roles WHERE association_id = ?1 AND role = ?2", params![association, role], |row| row.get(0))
+}
+
+// A role given again as another in the same BDE (its team's).
+pub(crate) fn set_role(db: &Connection, id: i64, role: &str) -> rusqlite::Result<bool> {
+    Ok(db.execute("UPDATE roles SET role = ?2 WHERE id = ?1 AND association_id IS NOT NULL", params![id, role])? == 1)
 }
 
 pub(crate) fn revoke(db: &Connection, id: i64) -> rusqlite::Result<bool> {
@@ -369,9 +509,13 @@ pub struct Event {
     pub description: Option<String>,
     // For its BDE's whole establishment, not only its own students.
     pub wide: bool,
+    // For its BDE's managers only, not its students.
+    pub internal: bool,
+    // Where its tickets are sold: an https address (events.rs).
+    pub ticket_url: Option<String>,
 }
 
-const EVENT_COLUMNS: &str = "events.id, events.title, events.all_day, events.start_ms, events.end_ms, events.place, events.description, events.wide";
+const EVENT_COLUMNS: &str = "events.id, events.title, events.all_day, events.start_ms, events.end_ms, events.place, events.description, events.wide, events.internal, events.ticket_url";
 
 fn event(row: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
     event_from(row, 0)
@@ -383,7 +527,7 @@ fn event(row: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
 pub(crate) fn wide_events_for(db: &Connection, university: &str, establishment: Option<&str>, besides: Option<i64>, after: i64, limit: i64) -> rusqlite::Result<Vec<(i64, Event)>> {
     let mut statement = db.prepare_cached(&format!(
         "SELECT events.association_id, {EVENT_COLUMNS} FROM events JOIN associations ON associations.id = events.association_id
-         WHERE events.wide = 1 AND associations.university = ?1
+         WHERE events.wide = 1 AND events.internal = 0 AND associations.university = ?1
            AND (IFNULL(associations.establishment, '') = IFNULL(?2, '') OR associations.establishment IS NULL)
            AND associations.id != IFNULL(?3, 0) AND events.end_ms > ?4
          ORDER BY events.start_ms DESC, events.id DESC LIMIT ?5"
@@ -406,16 +550,32 @@ fn event_from(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Event> {
         place: row.get(at + 5)?,
         description: row.get(at + 6)?,
         wide: row.get(at + 7)?,
+        internal: row.get(at + 8)?,
+        ticket_url: row.get(at + 9)?,
     })
 }
 
-// A BDE's events ending after `after`, in order. At most `limit`: the
-// latest ones (so the upcoming are kept over the past).
-pub(crate) fn events_of(db: &Connection, association: i64, after: i64, limit: i64) -> rusqlite::Result<Vec<Event>> {
+// Which of a BDE's events: all of them (its editor), those for its
+// students, or those internal to it (its managers').
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    All,
+    ForStudents,
+    Internal,
+}
+
+// A BDE's events of `kind` ending after `after`, in order. At most
+// `limit`: the latest ones (so the upcoming are kept over the past).
+pub(crate) fn events_of(db: &Connection, association: i64, after: i64, limit: i64, kind: Kind) -> rusqlite::Result<Vec<Event>> {
+    let internal = match kind {
+        Kind::All => None,
+        Kind::ForStudents => Some(false),
+        Kind::Internal => Some(true),
+    };
     let mut statement = db.prepare_cached(&format!(
-        "SELECT {EVENT_COLUMNS} FROM events WHERE association_id = ?1 AND end_ms > ?2 ORDER BY start_ms DESC, id DESC LIMIT ?3"
+        "SELECT {EVENT_COLUMNS} FROM events WHERE association_id = ?1 AND end_ms > ?2 AND (?4 IS NULL OR internal = ?4) ORDER BY start_ms DESC, id DESC LIMIT ?3"
     ))?;
-    let mut events = statement.query_map(params![association, after, limit], event)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut events = statement.query_map(params![association, after, limit, internal], event)?.collect::<rusqlite::Result<Vec<_>>>()?;
     events.reverse();
     Ok(events)
 }
@@ -432,18 +592,18 @@ pub(crate) fn events_ending_after(db: &Connection, association: i64, after: i64)
 pub(crate) fn add_event(db: &Connection, association: i64, given: &Event, by: &str) -> rusqlite::Result<i64> {
     let now = now_ms();
     db.execute(
-        "INSERT INTO events (association_id, title, all_day, start_ms, end_ms, place, description, created_by, created_at, updated_at, wide)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10)",
-        params![association, given.title, given.all_day, given.start_ms, given.end_ms, given.place, given.description, by, now, given.wide],
+        "INSERT INTO events (association_id, title, all_day, start_ms, end_ms, place, description, created_by, created_at, updated_at, wide, internal, ticket_url)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, ?12)",
+        params![association, given.title, given.all_day, given.start_ms, given.end_ms, given.place, given.description, by, now, given.wide, given.internal, given.ticket_url],
     )?;
     Ok(db.last_insert_rowid())
 }
 
 pub(crate) fn update_event(db: &Connection, association: i64, id: i64, given: &Event) -> rusqlite::Result<bool> {
     Ok(db.execute(
-        "UPDATE events SET title = ?3, all_day = ?4, start_ms = ?5, end_ms = ?6, place = ?7, description = ?8, updated_at = ?9, wide = ?10
+        "UPDATE events SET title = ?3, all_day = ?4, start_ms = ?5, end_ms = ?6, place = ?7, description = ?8, updated_at = ?9, wide = ?10, internal = ?11, ticket_url = ?12
          WHERE association_id = ?1 AND id = ?2",
-        params![association, id, given.title, given.all_day, given.start_ms, given.end_ms, given.place, given.description, now_ms(), given.wide],
+        params![association, id, given.title, given.all_day, given.start_ms, given.end_ms, given.place, given.description, now_ms(), given.wide, given.internal, given.ticket_url],
     )? == 1)
 }
 

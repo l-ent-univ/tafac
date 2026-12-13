@@ -30,7 +30,7 @@ fn the_admins_named_are_read_in_lower_case_and_the_rest_left_out() {
 fn a_student_sees_who_they_are_and_not_the_panel() {
     let bde = bde();
     let student = Person::new("univ-rennes", " Student ");
-    assert_eq!(ask(&bde, &student, Method::GET, "/me", Value::Null), (200, json!({ "university": "univ-rennes", "login": "student", "admin": false, "manages": [] })));
+    assert_eq!(ask(&bde, &student, Method::GET, "/me", Value::Null), (200, json!({ "university": "univ-rennes", "login": "student", "admin": false, "manages": [], "secretaryOf": [], "memberOf": [] })));
     assert_eq!(ask(&bde, &student, Method::GET, "/admin/associations", Value::Null).0, 403);
     assert_eq!(ask(&bde, &student, Method::GET, "/admin/roles", Value::Null).0, 403);
     assert_eq!(ask(&bde, &student, Method::POST, "/admin/associations", json!({ "university": "univ-rennes", "name": "BDE" })).0, 403);
@@ -433,7 +433,7 @@ fn a_manager_adds_changes_and_removes_their_bdes_events() {
     let id = event["id"].as_i64().unwrap();
     assert_eq!(
         event,
-        json!({ "id": id, "title": "Soirée de Noël", "allDay": false, "start": start, "end": start + 4 * HOUR, "place": "Le Pixie", "description": "Entrée libre\n\nVenez déguisés", "wide": false, "goingCount": 0 })
+        json!({ "id": id, "title": "Soirée de Noël", "allDay": false, "start": start, "end": start + 4 * HOUR, "place": "Le Pixie", "description": "Entrée libre\n\nVenez déguisés", "wide": false, "internal": false, "ticketUrl": null, "goingCount": 0 })
     );
     assert_eq!(ask(&bde, &manager, Method::GET, &path, Value::Null).1["events"], json!([event]));
 
@@ -443,7 +443,7 @@ fn a_manager_adds_changes_and_removes_their_bdes_events() {
     let day = events::day_text((store::now_ms() + 3 * DAY).div_euclid(DAY));
     let (status, changed) = ask(&bde, &manager, Method::PUT, &format!("{path}/{id}"), json!({ "title": "Journée ski", "allDay": true, "startDay": day, "endDay": day, "place": "" }));
     assert_eq!(status, 200, "{changed}");
-    assert_eq!(changed["event"], json!({ "id": id, "title": "Journée ski", "allDay": true, "startDay": day, "endDay": day, "place": null, "description": null, "wide": false, "goingCount": 0 }));
+    assert_eq!(changed["event"], json!({ "id": id, "title": "Journée ski", "allDay": true, "startDay": day, "endDay": day, "place": null, "description": null, "wide": false, "internal": false, "ticketUrl": null, "goingCount": 0 }));
 
     // Not theirs: another BDE's manager, a student, through another BDE's
     // address.
@@ -563,6 +563,49 @@ fn a_student_gets_the_events_of_their_own_bde_only() {
 }
 
 #[test]
+fn an_internal_event_shows_to_its_bdes_managers_only() {
+    let bde = attending();
+    let (mmi, iut, _) = bdes_with_managers(&bde);
+    let start = store::now_ms() + DAY;
+    let internal = |id: i64, title: &str| {
+        let (status, made) = ask(&bde, &boss(), Method::POST, &format!("/admin/associations/{id}/events"), json!({ "title": title, "allDay": false, "start": start, "end": start + HOUR, "internal": true }));
+        assert_eq!((status, &made["event"]["internal"]), (201, &json!(true)), "{made}");
+        made["event"]["id"].as_i64().unwrap()
+    };
+    let meeting = internal(mmi, "Réunion MMI");
+    internal(iut, "Réunion IUT");
+    event_of(&bde, mmi, start + HOUR);
+    let events = |person: &Person, query: &str| ask(&bde, person, Method::GET, &format!("/association?{query}"), Value::Null).1["events"].as_array().unwrap().clone();
+    let titles = |person: &Person, query: &str| events(person, query).iter().map(|event| event["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    // A student of the BDE: its events for students only.
+    let student = Person::new("univ-rennes", "student");
+    assert_eq!(titles(&student, MMI), ["Soirée de Noël"]);
+    // Its manager: those too, the internal ones with no « J'y vais ».
+    let manager = Person::new("univ-rennes", "m");
+    let theirs = events(&manager, MMI);
+    assert_eq!(theirs.iter().map(|event| event["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Réunion MMI", "Soirée de Noël"]);
+    assert_eq!((theirs[0].get("going"), theirs[0].get("from"), &theirs[1]["going"]), (None, None, &json!(false)));
+    // Wherever they are: a BDE they manage that isn't theirs, under its name.
+    let elsewhere = events(&manager, "establishment=esir");
+    assert_eq!((elsewhere.len(), &elsewhere[0]["title"], &elsewhere[0]["from"]["name"]), (1, &json!("Réunion MMI"), &json!("BDE MMI")));
+    // Another BDE's manager: theirs, not this one's.
+    assert_eq!(titles(&Person::new("univ-rennes", "other"), MMI), ["Réunion IUT", "Soirée de Noël"]);
+    // No « J'y vais » on it.
+    assert_eq!(going(&bde, &manager, meeting, MMI, true).0, 404);
+    assert_eq!(going(&bde, &student, meeting, MMI, true).0, 404);
+    // Its editor lists it.
+    let (_, listed) = ask(&bde, &manager, Method::GET, &format!("/admin/associations/{mmi}/events"), Value::Null);
+    assert_eq!(listed["events"].as_array().unwrap().len(), 2);
+    // Never for the whole establishment too.
+    assert_eq!(ask(&bde, &boss(), Method::POST, &format!("/admin/associations/{iut}/events"), json!({ "title": "X", "allDay": false, "start": start, "end": start + HOUR, "internal": true, "wide": true })).0, 400);
+    assert_eq!(ask(&bde, &boss(), Method::POST, &format!("/admin/associations/{iut}/events"), json!({ "title": "X", "allDay": false, "start": start, "end": start + HOUR, "internal": 1 })).0, 400);
+    // Made for students again: they see it.
+    let (status, _) = ask(&bde, &manager, Method::PUT, &format!("/admin/associations/{mmi}/events/{meeting}"), json!({ "title": "Réunion MMI", "allDay": false, "start": start, "end": start + HOUR }));
+    assert_eq!(status, 200);
+    assert_eq!(titles(&student, MMI), ["Réunion MMI", "Soirée de Noël"]);
+}
+
+#[test]
 fn a_student_gets_the_events_to_come_and_those_of_the_last_weeks() {
     let bde = bde();
     let (mmi, _, _) = bdes_with_managers(&bde);
@@ -571,7 +614,7 @@ fn a_student_gets_the_events_to_come_and_those_of_the_last_weeks() {
     {
         let db = bde.db.lock().unwrap();
         for (title, start) in [("Long ago", now - 40 * DAY), ("Last week", now - 7 * DAY), ("Tonight", now + 2 * HOUR)] {
-            let event = Event { id: 0, title: title.into(), all_day: false, start_ms: start, end_ms: start + HOUR, place: None, description: None, wide: false };
+            let event = Event { id: 0, title: title.into(), all_day: false, start_ms: start, end_ms: start + HOUR, place: None, description: None, wide: false, internal: false, ticket_url: None };
             store::add_event(&db, mmi, &event, "test").unwrap();
         }
     }
@@ -789,7 +832,7 @@ fn an_event_over_is_not_marked_and_its_marks_are_forgotten() {
     // Kept straight in the database: the routes refuse an event over.
     let (past, ending) = {
         let db = bde.db.lock().unwrap();
-        let add = |start: i64, end: i64| store::add_event(&db, mmi, &Event { id: 0, title: "Passé".into(), all_day: false, start_ms: start, end_ms: end, place: None, description: None, wide: false }, "test").unwrap();
+        let add = |start: i64, end: i64| store::add_event(&db, mmi, &Event { id: 0, title: "Passé".into(), all_day: false, start_ms: start, end_ms: end, place: None, description: None, wide: false, internal: false, ticket_url: None }, "test").unwrap();
         (add(now - 3 * HOUR, now - HOUR), add(now - HOUR, now + 200))
     };
     assert_eq!(going(&bde, &student, past, MMI, true), (409, json!({ "error": "event_over" })));
@@ -917,4 +960,283 @@ fn the_marks_have_a_secret_of_their_own_else_the_sessions() {
     assert_eq!(going_with(attendance_secret("", "the sessions' secret").unwrap()), json!(true));
     assert_eq!(going_with(attendance_secret(OWN, "the sessions' secret").unwrap()), json!(false));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_bdes_manager_names_its_secretaries_and_members_and_an_admin_its_managers() {
+    let bde = bde();
+    let (mmi, iut, _) = bdes_with_managers(&bde);
+    let manager = Person::new("univ-rennes", "m");
+    let team = |path_id: i64| format!("/admin/associations/{path_id}/team");
+    // Its manager adds a secretary and a member, of the BDE's university.
+    let (status, added) = ask(&bde, &manager, Method::POST, &team(mmi), json!({ "login": " Sec ", "role": "bde_secretary" }));
+    assert_eq!((status, &added["role"]["login"], &added["role"]["university"]), (201, &json!("sec"), &json!("univ-rennes")), "{added}");
+    assert_eq!(ask(&bde, &manager, Method::POST, &team(mmi), json!({ "login": "mem", "role": "bde_member" })).0, 201);
+    // Not a manager, nor an admin, nor anything else; one role per BDE.
+    assert_eq!(ask(&bde, &manager, Method::POST, &team(mmi), json!({ "login": "x", "role": "bde_manager" })).0, 403);
+    assert_eq!(ask(&bde, &manager, Method::POST, &team(mmi), json!({ "login": "x", "role": "admin" })).0, 400);
+    assert_eq!(ask(&bde, &manager, Method::POST, &team(mmi), json!({ "login": "mem", "role": "bde_secretary" })).0, 409);
+    // Not in another BDE's team.
+    assert_eq!(ask(&bde, &manager, Method::GET, &team(iut), Value::Null).0, 403);
+    assert_eq!(ask(&bde, &manager, Method::POST, &team(iut), json!({ "login": "x", "role": "bde_member" })).0, 403);
+    // The team, managers first.
+    let (_, listed) = ask(&bde, &manager, Method::GET, &team(mmi), Value::Null);
+    let rows: Vec<(&str, &str)> = listed["team"].as_array().unwrap().iter().map(|role| (role["login"].as_str().unwrap(), role["role"].as_str().unwrap())).collect();
+    assert_eq!(rows, [("m", "bde_manager"), ("sec", "bde_secretary"), ("mem", "bde_member")]);
+    let id_of_role = |login: &str| listed["team"].as_array().unwrap().iter().find(|role| role["login"] == login).unwrap()["id"].as_i64().unwrap();
+    // /me says it.
+    let secretary = Person::new("univ-rennes", "sec");
+    let member = Person::new("univ-rennes", "mem");
+    let (_, me) = ask(&bde, &secretary, Method::GET, "/me", Value::Null);
+    assert_eq!((&me["manages"], &me["secretaryOf"], &me["memberOf"]), (&json!([]), &json!([mmi]), &json!([])));
+    assert_eq!(ask(&bde, &member, Method::GET, "/me", Value::Null).1["memberOf"], json!([mmi]));
+    // A manager can't take a manager away; an admin can, and add one.
+    assert_eq!(ask(&bde, &manager, Method::DELETE, &format!("{}/{}", team(mmi), id_of_role("m")), Value::Null).0, 403);
+    assert_eq!(ask(&bde, &boss(), Method::POST, &team(mmi), json!({ "login": "m2", "role": "bde_manager" })).0, 201);
+    // A role of another BDE isn't taken away through this one.
+    let (_, other_team) = ask(&bde, &boss(), Method::GET, &team(iut), Value::Null);
+    let others = other_team["team"][0]["id"].as_i64().unwrap();
+    assert_eq!(ask(&bde, &manager, Method::DELETE, &format!("{}/{others}", team(mmi)), Value::Null).0, 404);
+    // A role changed: the member made secretary, and back; never to or
+    // from a manager, but by an admin.
+    let member_role = format!("{}/{}", team(mmi), id_of_role("mem"));
+    let (status, changed) = ask(&bde, &manager, Method::PATCH, &member_role, json!({ "role": "bde_secretary" }));
+    assert_eq!((status, &changed["role"]["role"]), (200, &json!("bde_secretary")), "{changed}");
+    assert_eq!(ask(&bde, &member, Method::GET, "/me", Value::Null).1["secretaryOf"], json!([mmi]));
+    assert_eq!(ask(&bde, &manager, Method::PATCH, &member_role, json!({ "role": "bde_member" })).0, 200);
+    assert_eq!(ask(&bde, &manager, Method::PATCH, &member_role, json!({ "role": "bde_manager" })).0, 403);
+    assert_eq!(ask(&bde, &manager, Method::PATCH, &member_role, json!({ "role": "admin" })).0, 400);
+    assert_eq!(ask(&bde, &manager, Method::PATCH, &format!("{}/{}", team(mmi), id_of_role("m")), json!({ "role": "bde_member" })).0, 403);
+    assert_eq!(ask(&bde, &manager, Method::PATCH, &format!("{}/{}", team(iut), id_of_role("mem")), json!({ "role": "bde_member" })).0, 403);
+    assert_eq!(ask(&bde, &boss(), Method::PATCH, &format!("{}/{}", team(iut), id_of_role("mem")), json!({ "role": "bde_member" })).0, 404);
+    // The member taken away.
+    assert_eq!(ask(&bde, &manager, Method::DELETE, &format!("{}/{}", team(mmi), id_of_role("mem")), Value::Null).0, 200);
+    assert_eq!(ask(&bde, &member, Method::GET, "/me", Value::Null).1["memberOf"], json!([]));
+    // A BDE's role given by an admin: in a BDE of the person's university.
+    let (_, elsewhere) = ask(&bde, &boss(), Method::POST, "/admin/associations", json!({ "university": "univ-rennes-2", "name": "R2" }));
+    let elsewhere = elsewhere["association"]["id"].as_i64().unwrap();
+    assert_eq!(ask(&bde, &boss(), Method::POST, "/admin/roles", json!({ "university": "univ-rennes", "login": "x", "role": "bde_member", "associationId": elsewhere })).0, 400);
+    assert_eq!(ask(&bde, &boss(), Method::POST, "/admin/roles", json!({ "university": "univ-rennes", "login": "x", "role": "bde_member" })).0, 400);
+    assert_eq!(ask(&bde, &boss(), Method::POST, "/admin/roles", json!({ "university": "univ-rennes", "login": "x", "role": "bde_secretary", "associationId": iut })).0, 201);
+}
+
+#[test]
+fn a_secretary_runs_the_events_and_nothing_else_and_a_member_has_no_panel() {
+    let bde = bde();
+    let (mmi, iut, _) = bdes_with_managers(&bde);
+    let manager = Person::new("univ-rennes", "m");
+    ask(&bde, &manager, Method::POST, &format!("/admin/associations/{mmi}/team"), json!({ "login": "sec", "role": "bde_secretary" }));
+    ask(&bde, &manager, Method::POST, &format!("/admin/associations/{mmi}/team"), json!({ "login": "mem", "role": "bde_member" }));
+    let secretary = Person::new("univ-rennes", "sec");
+    let member = Person::new("univ-rennes", "mem");
+    // Its BDE in the list, and its events.
+    let (status, listed) = ask(&bde, &secretary, Method::GET, "/admin/associations", Value::Null);
+    assert_eq!((status, listed["associations"].as_array().unwrap().len()), (200, 1));
+    let start = store::now_ms() + DAY;
+    let (status, made) = ask(&bde, &secretary, Method::POST, &format!("/admin/associations/{mmi}/events"), soiree(start));
+    assert_eq!(status, 201, "{made}");
+    let event = made["event"]["id"].as_i64().unwrap();
+    assert_eq!(ask(&bde, &secretary, Method::PUT, &format!("/admin/associations/{mmi}/events/{event}"), soiree(start + HOUR)).0, 200);
+    assert_eq!(ask(&bde, &secretary, Method::GET, &format!("/admin/associations/{mmi}/events"), Value::Null).0, 200);
+    assert_eq!(ask(&bde, &secretary, Method::DELETE, &format!("/admin/associations/{mmi}/events/{event}"), Value::Null).0, 200);
+    // Not its page, its team, its font, nor another BDE's events.
+    assert_eq!(ask(&bde, &secretary, Method::PATCH, &format!("/admin/associations/{mmi}"), json!({ "name": "Mine" })).0, 403);
+    assert_eq!(ask(&bde, &secretary, Method::GET, &format!("/admin/associations/{mmi}/team"), Value::Null).0, 403);
+    assert_eq!(ask(&bde, &secretary, Method::POST, &format!("/admin/associations/{mmi}/team"), json!({ "login": "x", "role": "bde_member" })).0, 403);
+    let font = bde.title_font_asked(&secretary, &Method::PUT, &format!("/admin/associations/{mmi}/title-font"), br#"{"family":"Inter"}"#);
+    assert_eq!(font.unwrap().unwrap_err().status().as_u16(), 403);
+    assert!(!bde.may_preview_fonts(&secretary));
+    assert_eq!(ask(&bde, &secretary, Method::POST, &format!("/admin/associations/{iut}/events"), soiree(start)).0, 403);
+    assert_eq!(ask(&bde, &secretary, Method::GET, "/admin/roles", Value::Null).0, 403);
+    // A member: no panel at all.
+    assert_eq!(ask(&bde, &member, Method::GET, "/admin/associations", Value::Null).0, 403);
+    assert_eq!(ask(&bde, &member, Method::GET, &format!("/admin/associations/{mmi}/events"), Value::Null).0, 403);
+    assert_eq!(ask(&bde, &member, Method::POST, &format!("/admin/associations/{mmi}/events"), soiree(start)).0, 403);
+}
+
+#[test]
+fn an_internal_event_shows_to_its_bdes_whole_team() {
+    let bde = attending();
+    let (mmi, _, _) = bdes_with_managers(&bde);
+    let manager = Person::new("univ-rennes", "m");
+    ask(&bde, &manager, Method::POST, &format!("/admin/associations/{mmi}/team"), json!({ "login": "sec", "role": "bde_secretary" }));
+    ask(&bde, &manager, Method::POST, &format!("/admin/associations/{mmi}/team"), json!({ "login": "mem", "role": "bde_member" }));
+    let start = store::now_ms() + DAY;
+    let (status, _) = ask(&bde, &manager, Method::POST, &format!("/admin/associations/{mmi}/events"), json!({ "title": "Réunion", "allDay": false, "start": start, "end": start + HOUR, "internal": true }));
+    assert_eq!(status, 201);
+    let titles = |person: &Person, query: &str| {
+        ask(&bde, person, Method::GET, &format!("/association?{query}"), Value::Null).1["events"].as_array().unwrap().iter().map(|event| event["title"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    for login in ["m", "sec", "mem"] {
+        assert_eq!(titles(&Person::new("univ-rennes", login), MMI), ["Réunion"], "{login}");
+        // Wherever their own formation is, under the BDE's name.
+        assert_eq!(titles(&Person::new("univ-rennes", login), "establishment=esir"), ["Réunion"], "{login}");
+    }
+    assert!(titles(&Person::new("univ-rennes", "student"), MMI).is_empty());
+    // An admin who isn't of it: not theirs.
+    assert!(titles(&boss(), MMI).is_empty());
+}
+
+#[test]
+fn a_database_of_the_eleventh_version_keeps_its_managers_and_takes_the_new_roles() {
+    let path = scratch("eleventh");
+    let file = path.join("tafac.db");
+    {
+        let old = rusqlite::Connection::open(&file).unwrap();
+        for step in &store::STEPS[..11] {
+            old.execute_batch(step).unwrap();
+        }
+        old.pragma_update(None, "user_version", 11).unwrap();
+        old.execute("INSERT INTO associations (university, establishment, name, created_at, updated_at) VALUES ('univ-rennes', 'iutlan', 'BDE', 0, 0)", []).unwrap();
+        old.execute("INSERT INTO roles (university, login, role, association_id, granted_by, granted_at) VALUES ('univ-rennes', 'm', 'bde_manager', 1, 'univ-rennes:boss', 5)", []).unwrap();
+        old.execute("INSERT INTO roles (university, login, role, association_id, granted_by, granted_at) VALUES ('univ-rennes', 'a', 'admin', NULL, 'univ-rennes:boss', 6)", []).unwrap();
+    }
+    let bde = Bde::open(&file, Vec::new()).unwrap();
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "m"), Method::GET, "/me", Value::Null).1["manages"], json!([1]));
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "a"), Method::GET, "/me", Value::Null).1["admin"], true);
+    let (_, roles) = ask(&bde, &Person::new("univ-rennes", "a"), Method::GET, "/admin/roles", Value::Null);
+    assert_eq!(roles["roles"].as_array().unwrap().iter().map(|role| role["grantedAt"].as_i64().unwrap()).collect::<Vec<_>>(), [6, 5]);
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "m"), Method::POST, "/admin/associations/1/team", json!({ "login": "mem", "role": "bde_member" })).0, 201);
+    // Its association removed, its roles with it still.
+    drop(bde);
+    let bde = Bde::open(&file, Vec::new()).unwrap();
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "a"), Method::DELETE, "/admin/associations/1", Value::Null).0, 200);
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "mem"), Method::GET, "/me", Value::Null).1["memberOf"], json!([]));
+    let _ = std::fs::remove_dir_all(path);
+}
+
+#[test]
+fn a_member_link_lets_anyone_of_the_university_join_and_says_who_is_already_in() {
+    let bde = bde();
+    let (mmi, _, _) = bdes_with_managers(&bde);
+    let manager = Person::new("univ-rennes", "m");
+    let invitations = format!("/admin/associations/{mmi}/invitations");
+    let (status, made) = ask(&bde, &manager, Method::PUT, &format!("{invitations}/bde_member"), Value::Null);
+    assert_eq!(status, 200, "{made}");
+    let token = made["invitation"]["token"].as_str().unwrap().to_string();
+    assert_eq!(token.len(), 32);
+    assert_eq!((&made["invitation"]["role"], &made["invitation"]["joined"]), (&json!("bde_member"), &json!(0)));
+    // Read by a student: its BDE and their own place in it.
+    let student = Person::new("univ-rennes", "Student");
+    let (status, read) = ask(&bde, &student, Method::GET, &format!("/invitations/{token}"), Value::Null);
+    assert_eq!((status, &read["role"], &read["association"]["name"], &read["current"]), (200, &json!("bde_member"), &json!("BDE MMI"), &Value::Null));
+    // Joined: a member, given by the link's maker.
+    let (status, joined) = ask(&bde, &student, Method::POST, &format!("/invitations/{token}"), json!({}));
+    assert_eq!((status, &joined["joined"], &joined["associationId"]), (201, &json!(true), &json!(mmi)));
+    assert_eq!(ask(&bde, &student, Method::GET, "/me", Value::Null).1["memberOf"], json!([mmi]));
+    let (_, team) = ask(&bde, &manager, Method::GET, &format!("/admin/associations/{mmi}/team"), Value::Null);
+    let theirs = team["team"].as_array().unwrap().iter().find(|role| role["login"] == "student").unwrap().clone();
+    assert_eq!(theirs["grantedBy"], "univ-rennes:m");
+    // Again: nothing changes, their role said. Another student joins too.
+    assert_eq!(ask(&bde, &student, Method::POST, &format!("/invitations/{token}"), json!({})), (200, json!({ "role": "bde_member", "joined": false })));
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "other2"), Method::POST, &format!("/invitations/{token}"), json!({})).0, 201);
+    assert_eq!(ask(&bde, &manager, Method::GET, &invitations, Value::Null).1["invitations"][0]["joined"], 2);
+    // The manager is already in: said so.
+    assert_eq!(ask(&bde, &manager, Method::GET, &format!("/invitations/{token}"), Value::Null).1["current"], "bde_manager");
+    // Another university's student: refused.
+    assert_eq!(ask(&bde, &Person::new("univ-rennes-2", "x"), Method::POST, &format!("/invitations/{token}"), json!({})), (403, json!({ "error": "other_university" })));
+    // A new link closes the last one.
+    let (_, again) = ask(&bde, &manager, Method::PUT, &format!("{invitations}/bde_member"), Value::Null);
+    assert_ne!(again["invitation"]["token"].as_str().unwrap(), token);
+    assert_eq!(ask(&bde, &student, Method::GET, &format!("/invitations/{token}"), Value::Null).0, 404);
+    // Closed: gone.
+    let newer = again["invitation"]["token"].as_str().unwrap().to_string();
+    assert_eq!(ask(&bde, &manager, Method::DELETE, &format!("{invitations}/bde_member"), Value::Null).0, 200);
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "late"), Method::POST, &format!("/invitations/{newer}"), json!({})).0, 404);
+    // Nonsense: no such link.
+    for token in ["short", "has spaces in it, more than twenty", "../../admin/roles-xxxxxxxxxxxxxxx"] {
+        assert_eq!(ask(&bde, &student, Method::GET, &format!("/invitations/{token}"), Value::Null).0, 404, "{token}");
+    }
+}
+
+#[test]
+fn a_secretary_or_manager_link_is_for_one_person_and_only_its_makers_make_it() {
+    let bde = bde();
+    let (mmi, iut, _) = bdes_with_managers(&bde);
+    let manager = Person::new("univ-rennes", "m");
+    let invitations = format!("/admin/associations/{mmi}/invitations");
+    // A manager makes a secretary's, not a manager's; an admin both.
+    assert_eq!(ask(&bde, &manager, Method::PUT, &format!("{invitations}/bde_manager"), Value::Null).0, 403);
+    assert_eq!(ask(&bde, &manager, Method::PUT, &format!("{invitations}/admin"), Value::Null).0, 404);
+    assert_eq!(ask(&bde, &manager, Method::PUT, &format!("/admin/associations/{iut}/invitations/bde_member"), Value::Null).0, 403);
+    let (_, made) = ask(&bde, &manager, Method::PUT, &format!("{invitations}/bde_secretary"), Value::Null);
+    let token = made["invitation"]["token"].as_str().unwrap().to_string();
+    let (_, boss_made) = ask(&bde, &boss(), Method::PUT, &format!("{invitations}/bde_manager"), Value::Null);
+    let manager_token = boss_made["invitation"]["token"].as_str().unwrap().to_string();
+    // The manager's link is listed to the admin, not to the manager.
+    let listed = |person: &Person| ask(&bde, person, Method::GET, &invitations, Value::Null).1["invitations"].as_array().unwrap().iter().map(|invitation| invitation["role"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(listed(&manager), ["bde_secretary"]);
+    assert_eq!(listed(&boss()), ["bde_manager", "bde_secretary"]);
+    // A secretary and a member can't make or read them.
+    ask(&bde, &boss(), Method::POST, &format!("/admin/associations/{mmi}/team"), json!({ "login": "sec", "role": "bde_secretary" }));
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "sec"), Method::GET, &invitations, Value::Null).0, 403);
+    // One person: the link is gone once used.
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "first"), Method::POST, &format!("/invitations/{token}"), json!({})).0, 201);
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "second"), Method::POST, &format!("/invitations/{token}"), json!({})).0, 404);
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "first"), Method::GET, "/me", Value::Null).1["secretaryOf"], json!([mmi]));
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "chief"), Method::POST, &format!("/invitations/{manager_token}"), json!({})).0, 201);
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "chief"), Method::GET, "/me", Value::Null).1["manages"], json!([mmi]));
+    // Removed with their BDE.
+    let (_, again) = ask(&bde, &manager, Method::PUT, &format!("{invitations}/bde_member"), Value::Null);
+    let member_token = again["invitation"]["token"].as_str().unwrap().to_string();
+    assert_eq!(ask(&bde, &boss(), Method::DELETE, &format!("/admin/associations/{mmi}"), Value::Null).0, 200);
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "late"), Method::GET, &format!("/invitations/{member_token}"), Value::Null).0, 404);
+}
+
+#[test]
+fn a_bde_has_two_responsables_at_most() {
+    let bde = bde();
+    let (mmi, _, _) = bdes_with_managers(&bde);
+    let team = format!("/admin/associations/{mmi}/team");
+    let full = (409, json!({ "error": "too_many_managers" }));
+    // `m` is one; a second, then no third, whatever the way.
+    assert_eq!(ask(&bde, &boss(), Method::POST, &team, json!({ "login": "m2", "role": "bde_manager" })).0, 201);
+    assert_eq!(ask(&bde, &boss(), Method::POST, &team, json!({ "login": "m3", "role": "bde_manager" })), full);
+    assert_eq!(ask(&bde, &boss(), Method::POST, "/admin/roles", json!({ "university": "univ-rennes", "login": "m3", "role": "bde_manager", "associationId": mmi })), full);
+    assert_eq!(ask(&bde, &boss(), Method::PUT, &format!("/admin/associations/{mmi}/invitations/bde_manager"), Value::Null), full);
+    let (_, added) = ask(&bde, &boss(), Method::POST, &team, json!({ "login": "mem", "role": "bde_member" }));
+    let member = added["role"]["id"].as_i64().unwrap();
+    assert_eq!(ask(&bde, &boss(), Method::PATCH, &format!("{team}/{member}"), json!({ "role": "bde_manager" })), full);
+    // A link made while there was room: refused once full.
+    let (_, listed) = ask(&bde, &boss(), Method::GET, &team, Value::Null);
+    let second = listed["team"].as_array().unwrap().iter().find(|role| role["login"] == "m2").unwrap()["id"].as_i64().unwrap();
+    assert_eq!(ask(&bde, &boss(), Method::DELETE, &format!("{team}/{second}"), Value::Null).0, 200);
+    let (_, made) = ask(&bde, &boss(), Method::PUT, &format!("/admin/associations/{mmi}/invitations/bde_manager"), Value::Null);
+    let token = made["invitation"]["token"].as_str().unwrap().to_string();
+    assert_eq!(ask(&bde, &boss(), Method::POST, &team, json!({ "login": "m2", "role": "bde_manager" })).0, 201);
+    assert_eq!(ask(&bde, &Person::new("univ-rennes", "late"), Method::POST, &format!("/invitations/{token}"), json!({})), full);
+    // A manager stays one when their role is given again as it is.
+    let (_, listed) = ask(&bde, &boss(), Method::GET, &team, Value::Null);
+    let first = listed["team"][0]["id"].as_i64().unwrap();
+    assert_eq!(ask(&bde, &boss(), Method::PATCH, &format!("{team}/{first}"), json!({ "role": "bde_manager" })).0, 200);
+}
+
+#[test]
+fn an_event_has_a_ticket_link_https_only() {
+    assert_eq!(events::ticket_url("https://www.helloasso.com/associations/bde/evenements/gala"), Some("https://www.helloasso.com/associations/bde/evenements/gala".into()));
+    // « https:// » added when left out; spaces round it taken away.
+    assert_eq!(events::ticket_url("  helloasso.com/gala?x=1  "), Some("https://helloasso.com/gala?x=1".into()));
+    for refused in ["http://helloasso.com/gala", "javascript:alert(1)", "data:text/html,hi", "https://user:pw@helloasso.com", "https://127.0.0.1/x", "https://localhost/x", "https://hello asso.com", "ftp://x.fr/a", "https://.fr", ""] {
+        assert_eq!(events::ticket_url(refused), None, "{refused}");
+    }
+    assert_eq!(events::ticket_url(&format!("https://a.fr/{}", "x".repeat(300))), None);
+
+    let bde = bde();
+    let (mmi, _, _) = bdes_with_managers(&bde);
+    let manager = Person::new("univ-rennes", "m");
+    let start = store::now_ms() + DAY;
+    let mut gala = soiree(start);
+    gala["ticketUrl"] = json!("helloasso.com/gala");
+    let (status, made) = ask(&bde, &manager, Method::POST, &format!("/admin/associations/{mmi}/events"), gala.clone());
+    assert_eq!((status, &made["event"]["ticketUrl"]), (201, &json!("https://helloasso.com/gala")), "{made}");
+    let id = made["event"]["id"].as_i64().unwrap();
+    // Its students get it.
+    let (_, theirs) = ask(&bde, &Person::new("univ-rennes", "student"), Method::GET, &format!("/association?{MMI}"), Value::Null);
+    assert_eq!(theirs["events"][0]["ticketUrl"], "https://helloasso.com/gala");
+    // Refused when it isn't one; taken away with null or "".
+    gala["ticketUrl"] = json!("javascript:alert(1)");
+    assert_eq!(ask(&bde, &manager, Method::PUT, &format!("/admin/associations/{mmi}/events/{id}"), gala.clone()).0, 400);
+    gala["ticketUrl"] = json!("");
+    let (_, changed) = ask(&bde, &manager, Method::PUT, &format!("/admin/associations/{mmi}/events/{id}"), gala);
+    assert_eq!(changed["event"]["ticketUrl"], Value::Null);
 }

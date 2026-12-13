@@ -462,6 +462,55 @@
   background: rgb(var(--admin-blue) / 0.06);
 }
 
+/* « Équipe »: a person's row, pressed for its menu; its « ⋯ » shows on
+   hover (always on a touch screen). */
+@media (hover: hover) {
+  .bde-team-row:hover,
+  .bde-team-row[aria-expanded="true"] {
+    background: var(--color-bg-subtle);
+  }
+
+  .bde-team-row .bde-team-more {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .bde-team-row:hover .bde-team-more,
+  .bde-team-row:focus-visible .bde-team-more,
+  .bde-team-row[aria-expanded="true"] .bde-team-more {
+    opacity: 1;
+  }
+}
+
+.bde-team-row:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: -2px;
+}
+
+/* A role to pick when adding someone: as « Automatique » above, blue
+   once picked. */
+.bde-role-option {
+  border-color: var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.bde-role-option[aria-checked="true"] {
+  border-color: rgb(var(--admin-blue) / 0.45);
+  background: rgb(var(--admin-blue) / 0.06);
+}
+
+.bde-role-option:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.bde-role-option:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
 /* An event in its panel (BdeEventDetail, the mail reader's
    .mail-reader-panel): the BDE's colour washing its top as a course's does
    a grade's sheet; the charts in the BDE's colour (--accent). */

@@ -7,7 +7,10 @@
 // For any signed-in student:
 //
 //   GET    /me                          who they are here, what they may do:
-//                                        { university, login, admin, manages }
+//                                        { university, login, admin, manages,
+//                                        secretaryOf, memberOf }: the BDEs they
+//                                        are responsable, secretary or member
+//                                        of (Rights)
 //   GET    /association?establishment=&formation=
 //                                        their BDE: their formation's, else
 //                                        their establishment's, else their
@@ -36,13 +39,29 @@
 //                                        establishment, the formation sent
 //                                        (taken as said), for the BDE's
 //                                        numbers (attendance.rs)
+//   GET    /invitations/<token>         an invitation to a BDE's team (its
+//                                        link, /bde/rejoindre/<token>): { role,
+//                                        expiresAt, association, current }, the
+//                                        role it gives, its BDE, and the one
+//                                        the student already has there (or
+//                                        null). 404 when unknown or over; 403
+//                                        `other_university` for a BDE of
+//                                        another university than theirs
+//   POST   /invitations/<token>         joining by it: 201 { role, joined:
+//                                        true, associationId }, the role given
+//                                        by whoever made the link; already in
+//                                        its team: 200 { role (their own),
+//                                        joined: false }, nothing changed. A
+//                                        secretary's or a manager's link is
+//                                        gone once used
 //   GET    /associations/<id>/logo      its logo (PNG, JPEG or WebP)
 //   GET    /associations/<id>/wallpaper its page's wallpaper (JPEG or WebP)
 //   GET    /associations/<id>/title-font its title's font (WOFF2)
 //
 // The panel's (/admin):
 //
-//   GET    /admin/associations          admin: every one; manager: theirs
+//   GET    /admin/associations          admin: every one; manager or
+//                                        secretary: theirs
 //   POST   /admin/associations          admin: { university, establishment,
 //                                        formation?, formationLabel?, name }
 //   PATCH  /admin/associations/<id>     admin or its manager: { name?, logo?,
@@ -73,7 +92,8 @@
 //                                        ask it said here (may_preview_fonts)
 //   DELETE /admin/associations/<id>     admin
 //   GET    /admin/associations/<id>/events
-//                                        admin or its manager: { events }, its
+//                                        admin, its manager or its secretary
+//                                        (so for the three below): { events }, its
 //                                        events not over yet, in order, each
 //                                        with `goingCount` (« J'y vais »: how
 //                                        many, never who) and, once some go,
@@ -82,22 +102,49 @@
 //                                        attendance.rs); `goingCount` with
 //                                        the event a POST or a PUT answers
 //   POST   /admin/associations/<id>/events
-//                                        admin or its manager: an event
+//                                        an event
 //                                        (events.rs): 201 { event }; 409
 //                                        `too_many_events` past MAX_UPCOMING
 //                                        not over yet
 //   PUT    /admin/associations/<id>/events/<event>
-//                                        admin or its manager: the event
-//                                        again, whole: { event }
+//                                        the event again, whole: { event }
 //   DELETE /admin/associations/<id>/events/<event>
-//                                        admin or its manager
+//   GET    /admin/associations/<id>/team admin or its manager: { team }, its
+//                                        managers, secretaries and members
+//   POST   /admin/associations/<id>/team admin or its manager: { login, role },
+//                                        a person of the BDE's university:
+//                                        `bde_secretary` or `bde_member`;
+//                                        `bde_manager` from an admin only (403
+//                                        otherwise). 409 `duplicate`: they
+//                                        already have a role in it
+//   PATCH  /admin/associations/<id>/team/<role>
+//                                        admin or its manager: { role }, the
+//                                        person's role in it changed; to or
+//                                        from `bde_manager`, an admin only:
+//                                        { role }
+//   DELETE /admin/associations/<id>/team/<role>
+//                                        admin or its manager; a manager's
+//                                        role, an admin only
+//   GET    /admin/associations/<id>/invitations
+//                                        admin or its manager: { invitations },
+//                                        the links still open, a manager's to
+//                                        an admin only
+//   PUT    /admin/associations/<id>/invitations/<role>
+//                                        admin or its manager: a new link for
+//                                        `role` (`bde_manager`: an admin only),
+//                                        in place of the last, open
+//                                        INVITATION_DAYS: { invitation }
+//   DELETE /admin/associations/<id>/invitations/<role>
+//                                        admin or its manager: the link closed
 //   GET    /admin/roles                 admin: { roles }, those of TAFAC_ADMINS first
 //   POST   /admin/roles                 admin: { university, login, role, associationId? }
+//                                        (a BDE's for every role but `admin`)
 //   DELETE /admin/roles/<id>             admin
 //
 // Refusals: { error } with a code, the page says it in words: 400
 // `invalid` (what was sent), 400 `event_dates` (an event's dates), 403
-// `forbidden`, 404 `not_found`, 409 `duplicate`, `too_many_events` or
+// `forbidden` or `other_university`, 404 `not_found`, 409
+// `too_many_managers` (MAX_MANAGERS), 409 `duplicate`, `too_many_events` or
 // `event_over`, 413
 // `logo_too_large` or `wallpaper_too_large`, 404
 // `font_not_found` (no such Google Fonts family), 502 `font_unavailable`
@@ -119,7 +166,13 @@ use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-pub use store::{Association, Event, Role, TitleFont};
+pub use store::{Association, Event, Invitation, Role, TitleFont};
+
+// A BDE's responsables at most (409 `too_many_managers` past them).
+pub const MAX_MANAGERS: i64 = 2;
+
+// How long an invitation link is open.
+pub const INVITATION_DAYS: i64 = 7;
 
 // The logo as stored: the page sends it shrunk (256 pixels, WebP), well
 // under this.
@@ -154,7 +207,9 @@ pub fn font_family(given: &str) -> Option<String> {
     let valid = (1..=60).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b' ');
     valid.then_some(name)
 }
-pub const ROLES: &[&str] = &["admin", "bde_manager"];
+pub const ROLES: &[&str] = &["admin", "bde_manager", "bde_secretary", "bde_member"];
+// The roles in one BDE (its team), the one that may most first.
+const TEAM_ROLES: &[&str] = &["bde_manager", "bde_secretary", "bde_member"];
 
 // Who asks: their university and their login there.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -283,9 +338,10 @@ impl Bde {
 
     // `events` (events::to_json's, of any BDE) with, for each, whether
     // `person` said « J'y vais » (`going`): they only learn whether they
-    // go themselves. One query, however many events.
+    // go themselves. None for an internal event: no « J'y vais » there.
+    // One query, however many events.
     fn with_own_going(&self, db: &Connection, events: &mut [Value], person: &Person) -> rusqlite::Result<()> {
-        let id_of = |event: &Value| event.get("id").and_then(Value::as_i64);
+        let id_of = |event: &Value| event.get("id").and_then(Value::as_i64).filter(|_| event.get("internal") != Some(&Value::Bool(true)));
         let marks: Vec<(i64, [u8; 32])> = events.iter().filter_map(id_of).filter_map(|id| Some((id, self.attendee(id, person)?))).collect();
         let going = store::going_among(db, &marks)?;
         for event in events {
@@ -304,10 +360,12 @@ impl Bde {
     }
 
     // GET /association: the student's BDE, its latest posts, and the
-    // events they see: its own, and the other BDEs' for the whole
-    // establishment, each of those with the BDE it's from (`from`: its
-    // name, logo and colour), all in order. The posts are read from the
-    // disk once the database is let go.
+    // events they see: its own, the other BDEs' for the whole
+    // establishment, and those internal to the BDEs they are of (a
+    // manager, a secretary, a member: Rights::teams); each
+    // one of another BDE with it (`from`: its name, logo and colour), all
+    // in order. The posts are read from the disk once the database is let
+    // go.
     fn student_association(&self, person: &Person, query: &str) -> Option<rusqlite::Result<Response<Vec<u8>>>> {
         let establishment = query_value(query, "establishment").filter(|value| is_id(value));
         let formation = query_value(query, "formation").filter(|value| is_id(value));
@@ -317,12 +375,21 @@ impl Bde {
             self.forget_attendances_over(db, now)?;
             let since = now - events::RECENT_DAYS * events::DAY_MS;
             let mut shown: Vec<Value> = match &association {
-                Some(association) => store::events_of(db, association.id, since, events::MAX_FOR_STUDENTS)?.iter().map(events::to_json).collect(),
+                Some(association) => store::events_of(db, association.id, since, events::MAX_FOR_STUDENTS, store::Kind::ForStudents)?.iter().map(events::to_json).collect(),
                 None => Vec::new(),
             };
-            let wide = store::wide_events_for(db, &person.university, establishment.as_deref(), association.as_ref().map(|found| found.id), since, events::MAX_FOR_STUDENTS)?;
+            let own = association.as_ref().map(|found| found.id);
+            let mut others = store::wide_events_for(db, &person.university, establishment.as_deref(), own, since, events::MAX_FOR_STUDENTS)?;
+            for team in self.rights(db, person)?.teams() {
+                let internal = store::events_of(db, team, since, events::MAX_FOR_STUDENTS, store::Kind::Internal)?;
+                if Some(team) == own {
+                    shown.extend(internal.iter().map(events::to_json));
+                } else {
+                    others.extend(internal.into_iter().map(|event| (team, event)));
+                }
+            }
             let mut froms: std::collections::HashMap<i64, Value> = std::collections::HashMap::new();
-            for (from, event) in &wide {
+            for (from, event) in &others {
                 if !froms.contains_key(from) {
                     let found = store::association_by_id(db, *from)?;
                     froms.insert(*from, found.map_or(Value::Null, |found| json!({ "id": found.id, "name": found.name, "logo": found.logo, "themeColor": found.theme_color })));
@@ -376,7 +443,7 @@ impl Bde {
         let Some(id) = which.parse::<i64>().ok().filter(|id| *id > 0) else { return Some(Err(refused(404, "not_found"))) };
         let Ok(db) = self.db.lock() else { return Some(Err(refused(500, "storage"))) };
         let allowed = match (self.rights(&db, person), store::association_by_id(&db, id)) {
-            (Ok(rights), Ok(Some(_))) => rights.admin || rights.manages.contains(&id),
+            (Ok(rights), Ok(Some(_))) => rights.edits_page(id),
             (Ok(_), Ok(None)) => return Some(Err(refused(404, "not_found"))),
             _ => return Some(Err(refused(500, "storage"))),
         };
@@ -417,8 +484,8 @@ impl Bde {
     fn rights(&self, db: &Connection, person: &Person) -> rusqlite::Result<Rights> {
         let held = store::roles_of(db, &person.university, &person.login)?;
         let admin = self.admins.contains(person) || held.iter().any(|(role, _)| role == "admin");
-        let manages = held.into_iter().filter(|(role, _)| role == "bde_manager").filter_map(|(_, id)| id).collect();
-        Ok(Rights { admin, manages })
+        let of = |which: &str| held.iter().filter(|(role, _)| role == which).filter_map(|(_, id)| *id).collect::<Vec<i64>>();
+        Ok(Rights { admin, manages: of("bde_manager"), secretary_of: of("bde_secretary"), member_of: of("bde_member") })
     }
 
     // The answer to `method` on `path`, what follows /__ent_auth/bde. It
@@ -449,7 +516,7 @@ impl Bde {
         // panel's routes, not a logo or a « J'y vais ».
         let rights = match parts.first() {
             Some(&("me" | "admin")) => self.rights(db, person)?,
-            _ => Rights { admin: false, manages: Vec::new() },
+            _ => Rights::default(),
         };
         let id = id_of;
         Ok(match (method.as_str(), parts) {
@@ -458,6 +525,8 @@ impl Bde {
                 "login": person.login,
                 "admin": rights.admin,
                 "manages": rights.manages,
+                "secretaryOf": rights.secretary_of,
+                "memberOf": rights.member_of,
             })),
             // « J'y vais »: only for an event of the BDE the student
             // resolves to, as its events are read (404 for any other, so
@@ -468,7 +537,8 @@ impl Bde {
                 let Some(going) = read::<Value>(body).and_then(|body| body.get("going").and_then(Value::as_bool)) else {
                     return Ok(refused(400, "invalid"));
                 };
-                let Some((association_id, event)) = store::event_anywhere(db, event_id)? else { return Ok(refused(404, "not_found")) };
+                // None for an internal event (its team's only).
+                let Some((association_id, event)) = store::event_anywhere(db, event_id)?.filter(|(_, event)| !event.internal) else { return Ok(refused(404, "not_found")) };
                 let establishment = query_value(query, "establishment").filter(|value| is_id(value));
                 let formation = query_value(query, "formation").filter(|value| is_id(value));
                 let theirs = store::association_for(db, &person.university, establishment.as_deref(), formation.as_deref())?;
@@ -492,6 +562,33 @@ impl Bde {
                 // for the whole establishment (attendance.rs).
                 store::set_going(db, event_id, &attendee, going, formation.as_deref().filter(|_| event.wide), attendance::day_of(now))?;
                 ok(json!({ "going": going }))
+            }
+            // An invitation link, read then used, by any student of its
+            // BDE's university.
+            (_, ["invitations", token]) => {
+                let Some(invitation) = Some(*token).filter(|token| is_token(token)).map(|token| store::invitation_by_token(db, token, store::now_ms())).transpose()?.flatten() else {
+                    return Ok(refused(404, "not_found"));
+                };
+                let Some(association) = store::association_by_id(db, invitation.association_id)? else { return Ok(refused(404, "not_found")) };
+                if association.university != person.university {
+                    return Ok(refused(403, "other_university"));
+                }
+                let current = store::roles_of(db, &person.university, &person.login)?.into_iter().find(|(_, id)| *id == Some(association.id)).map(|(role, _)| role);
+                match method.as_str() {
+                    "GET" | "HEAD" => ok(json!({ "role": invitation.role, "expiresAt": invitation.expires_at, "association": association, "current": current })),
+                    "POST" => match current {
+                        Some(role) => ok(json!({ "role": role, "joined": false })),
+                        None if invitation.role == "bde_manager" && managers_full(db, association.id)? => refused(409, "too_many_managers"),
+                        None => {
+                            let transaction = db.unchecked_transaction()?;
+                            store::grant(&transaction, &person.university, &person.login, &invitation.role, Some(association.id), &invitation.created_by)?;
+                            store::invitation_used(&transaction, invitation.id, invitation.role != "bde_member")?;
+                            transaction.commit()?;
+                            created(json!({ "role": invitation.role, "joined": true, "associationId": association.id }))
+                        }
+                    },
+                    _ => refused(404, "not_found"),
+                }
             }
             ("GET" | "HEAD", ["associations", which, "wallpaper"]) => match id(which).map(|id| store::wallpaper(db, id)).transpose()?.flatten() {
                 Some((bytes, kind)) => Response::builder()
@@ -520,10 +617,10 @@ impl Bde {
                     .unwrap_or_else(|_| refused(500, "storage")),
                 None => refused(404, "not_found"),
             },
-            (_, ["admin", ..]) if !rights.admin && rights.manages.is_empty() => refused(403, "forbidden"),
+            (_, ["admin", ..]) if !rights.in_panel() => refused(403, "forbidden"),
             ("GET" | "HEAD", ["admin", "associations"]) => {
                 let all = store::associations(db)?;
-                let shown: Vec<_> = all.into_iter().filter(|association| rights.admin || rights.manages.contains(&association.id)).collect();
+                let shown: Vec<_> = all.into_iter().filter(|association| rights.edits_events(association.id)).collect();
                 ok(json!({ "associations": shown }))
             }
             ("POST", ["admin", "associations"]) => {
@@ -543,7 +640,7 @@ impl Bde {
             }
             ("PATCH", ["admin", "associations", which]) => {
                 let Some(id) = id(which) else { return Ok(refused(404, "not_found")) };
-                if !rights.admin && !rights.manages.contains(&id) {
+                if !rights.edits_page(id) {
                     return Ok(refused(403, "forbidden"));
                 }
                 if store::association_by_id(db, id)?.is_none() {
@@ -669,7 +766,7 @@ impl Bde {
             }
             (_, ["admin", "associations", which, "events", rest @ ..]) if rest.len() <= 1 => {
                 let Some(id) = id(which) else { return Ok(refused(404, "not_found")) };
-                if !rights.admin && !rights.manages.contains(&id) {
+                if !rights.edits_events(id) {
                     return Ok(refused(403, "forbidden"));
                 }
                 if store::association_by_id(db, id)?.is_none() {
@@ -679,7 +776,7 @@ impl Bde {
                 let by = format!("{}:{}", person.university, person.login);
                 match (method.as_str(), rest) {
                     ("GET" | "HEAD", []) => {
-                        let listed = events::list_json(&store::events_of(db, id, now, events::MAX_UPCOMING * 2)?);
+                        let listed = events::list_json(&store::events_of(db, id, now, events::MAX_UPCOMING * 2, store::Kind::All)?);
                         ok(json!({ "events": self.with_counts(db, id, now, listed)? }))
                     }
                     ("POST", []) => {
@@ -717,6 +814,103 @@ impl Bde {
                     _ => refused(404, "not_found"),
                 }
             }
+            // Its team: its manager gives and takes away the secretaries and
+            // the members; only an admin, the managers.
+            (_, ["admin", "associations", which, "team", rest @ ..]) if rest.len() <= 1 => {
+                let Some(id) = id(which) else { return Ok(refused(404, "not_found")) };
+                if !rights.edits_page(id) {
+                    return Ok(refused(403, "forbidden"));
+                }
+                let Some(association) = store::association_by_id(db, id)? else { return Ok(refused(404, "not_found")) };
+                match (method.as_str(), rest) {
+                    ("GET" | "HEAD", []) => ok(json!({ "team": store::team_of(db, id)? })),
+                    ("POST", []) => {
+                        let Some(new) = read::<NewTeamRole>(body) else { return Ok(refused(400, "invalid")) };
+                        let given = Person::new(&association.university, &new.login);
+                        if !is_login(&given.login) || !TEAM_ROLES.contains(&new.role.as_str()) {
+                            return Ok(refused(400, "invalid"));
+                        }
+                        if new.role == "bde_manager" && !rights.admin {
+                            return Ok(refused(403, "forbidden"));
+                        }
+                        if new.role == "bde_manager" && managers_full(db, id)? {
+                            return Ok(refused(409, "too_many_managers"));
+                        }
+                        let by = format!("{}:{}", person.university, person.login);
+                        let granted = store::grant(db, &given.university, &given.login, &new.role, Some(id), &by)?;
+                        created(json!({ "role": store::role_by_id(db, granted)? }))
+                    }
+                    ("PATCH", [which_role]) => {
+                        let Some(new) = read::<Value>(body).and_then(|body| body.get("role").and_then(Value::as_str).map(str::to_string)) else {
+                            return Ok(refused(400, "invalid"));
+                        };
+                        let Some(role) = id_of(which_role).map(|role| store::role_by_id(db, role)).transpose()?.flatten().filter(|role| role.association_id == Some(id)) else {
+                            return Ok(refused(404, "not_found"));
+                        };
+                        if !TEAM_ROLES.contains(&new.as_str()) {
+                            return Ok(refused(400, "invalid"));
+                        }
+                        if (role.role == "bde_manager" || new == "bde_manager") && !rights.admin {
+                            return Ok(refused(403, "forbidden"));
+                        }
+                        if new == "bde_manager" && role.role != "bde_manager" && managers_full(db, id)? {
+                            return Ok(refused(409, "too_many_managers"));
+                        }
+                        let role_id = role.id.unwrap_or_default();
+                        store::set_role(db, role_id, &new)?;
+                        ok(json!({ "role": store::role_by_id(db, role_id)? }))
+                    }
+                    ("DELETE", [which_role]) => match id_of(which_role).map(|role| store::role_by_id(db, role)).transpose()?.flatten() {
+                        Some(role) if role.association_id == Some(id) => {
+                            if role.role == "bde_manager" && !rights.admin {
+                                return Ok(refused(403, "forbidden"));
+                            }
+                            store::revoke(db, role.id.unwrap_or_default())?;
+                            ok(json!({ "ok": true }))
+                        }
+                        _ => refused(404, "not_found"),
+                    },
+                    _ => refused(404, "not_found"),
+                }
+            }
+            // Its invitation links: one per role, made, read and closed by
+            // its manager (a manager's, by an admin).
+            (_, ["admin", "associations", which, "invitations", rest @ ..]) if rest.len() <= 1 => {
+                let Some(id) = id(which) else { return Ok(refused(404, "not_found")) };
+                if !rights.edits_page(id) {
+                    return Ok(refused(403, "forbidden"));
+                }
+                if store::association_by_id(db, id)?.is_none() {
+                    return Ok(refused(404, "not_found"));
+                }
+                let now = store::now_ms();
+                store::forget_invitations_over(db, now)?;
+                match (method.as_str(), rest) {
+                    ("GET" | "HEAD", []) => {
+                        let open: Vec<_> = store::invitations_of(db, id, now)?.into_iter().filter(|invitation| rights.admin || invitation.role != "bde_manager").collect();
+                        ok(json!({ "invitations": open }))
+                    }
+                    (method @ ("PUT" | "DELETE"), [role]) => {
+                        if !TEAM_ROLES.contains(role) {
+                            return Ok(refused(404, "not_found"));
+                        }
+                        if *role == "bde_manager" && !rights.admin {
+                            return Ok(refused(403, "forbidden"));
+                        }
+                        if method == "DELETE" {
+                            return Ok(if store::remove_invitation(db, id, role)? { ok(json!({ "ok": true })) } else { refused(404, "not_found") });
+                        }
+                        if *role == "bde_manager" && managers_full(db, id)? {
+                            return Ok(refused(409, "too_many_managers"));
+                        }
+                        let Some(token) = new_token() else { return Ok(refused(500, "storage")) };
+                        let by = format!("{}:{}", person.university, person.login);
+                        store::replace_invitation(db, id, role, &token, &by, now, now + INVITATION_DAYS * events::DAY_MS)?;
+                        ok(json!({ "invitation": store::invitation_by_token(db, &token, now)? }))
+                    }
+                    _ => refused(404, "not_found"),
+                }
+            }
             ("DELETE", ["admin", "associations", which]) => {
                 if !rights.admin {
                     return Ok(refused(403, "forbidden"));
@@ -746,11 +940,17 @@ impl Bde {
                 if !is_id(&given.university) || !is_login(&given.login) || !ROLES.contains(&new.role.as_str()) {
                     return Ok(refused(400, "invalid"));
                 }
+                // A BDE's role is given in a BDE of its own university.
                 let association = match (new.role.as_str(), new.association_id) {
-                    ("bde_manager", Some(id)) if store::association_by_id(db, id)?.is_some() => Some(id),
-                    ("bde_manager", _) => return Ok(refused(400, "invalid")),
-                    _ => None,
+                    ("admin", _) => None,
+                    (_, Some(id)) if store::association_by_id(db, id)?.is_some_and(|found| found.university == given.university) => Some(id),
+                    _ => return Ok(refused(400, "invalid")),
                 };
+                if let (Some(association), "bde_manager") = (association, new.role.as_str()) {
+                    if managers_full(db, association)? {
+                        return Ok(refused(409, "too_many_managers"));
+                    }
+                }
                 let by = format!("{}:{}", person.university, person.login);
                 let id = store::grant(db, &given.university, &given.login, &new.role, association, &by)?;
                 created(json!({ "id": id }))
@@ -764,9 +964,43 @@ impl Bde {
     }
 }
 
+// What a person may do, from their roles: an admin everything; in a BDE,
+// its manager (« responsable ») its page, its events and its team, its
+// secretary its events; its manager, secretary and members see its
+// internal events.
+#[derive(Default)]
 struct Rights {
     admin: bool,
     manages: Vec<i64>,
+    secretary_of: Vec<i64>,
+    member_of: Vec<i64>,
+}
+
+impl Rights {
+    // Its page (name, logo, cover…) and its team.
+    fn edits_page(&self, association: i64) -> bool {
+        self.admin || self.manages.contains(&association)
+    }
+
+    // Its events: add, change, remove, and their numbers.
+    fn edits_events(&self, association: i64) -> bool {
+        self.edits_page(association) || self.secretary_of.contains(&association)
+    }
+
+    // The panel at all: an admin, a BDE's manager or secretary. A member
+    // has nothing there.
+    fn in_panel(&self) -> bool {
+        self.admin || !self.manages.is_empty() || !self.secretary_of.is_empty()
+    }
+
+    // The BDEs they are of, whatever the role: whose internal events
+    // they see. An admin who isn't of one doesn't.
+    fn teams(&self) -> Vec<i64> {
+        let mut all: Vec<i64> = self.manages.iter().chain(&self.secretary_of).chain(&self.member_of).copied().collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
 }
 
 #[derive(Deserialize)]
@@ -792,6 +1026,12 @@ struct NewRole {
     association_id: Option<i64>,
 }
 
+#[derive(Deserialize)]
+struct NewTeamRole {
+    login: String,
+    role: String,
+}
+
 // An event as the panel reads it: with how many go (« J'y vais »).
 fn counted(mut event: Value, going: i64) -> Value {
     event["goingCount"] = json!(going);
@@ -806,6 +1046,23 @@ fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
 
 fn read<T: for<'de> Deserialize<'de>>(body: &[u8]) -> Option<T> {
     serde_json::from_slice(body).ok()
+}
+
+// Whether a BDE has its MAX_MANAGERS responsables already.
+fn managers_full(db: &Connection, association: i64) -> rusqlite::Result<bool> {
+    Ok(store::count_role(db, association, "bde_manager")? >= MAX_MANAGERS)
+}
+
+// An invitation's secret part: 24 random bytes, base64url (32 letters).
+fn new_token() -> Option<String> {
+    let mut bytes = [0u8; 24];
+    getrandom::getrandom(&mut bytes).ok()?;
+    Some(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
+}
+
+// What a link's token may be: base64url, as new_token makes them.
+fn is_token(value: &str) -> bool {
+    (20..=64).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 // A row's number in a path: a positive integer.

@@ -17,7 +17,7 @@ fn the_session_says_who_asks_and_the_university_is_asked_nothing() {
     let gateway = campus.gateway().with_bde(bde());
     let response = block_on(gateway.answer(&asked(&GET, ME, &NO_HEADERS, b""), || Some(campus.alive()), never)).expect("answered here");
     assert_eq!(response.status(), 200);
-    assert_eq!(body_of(&response), serde_json::json!({ "university": "univ-rennes", "login": "jdoe", "admin": true, "manages": [] }));
+    assert_eq!(body_of(&response), serde_json::json!({ "university": "univ-rennes", "login": "jdoe", "admin": true, "manages": [], "secretaryOf": [], "memberOf": [] }));
     // A body read and written: an association made by the admin.
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, "application/json".parse().unwrap());
@@ -33,9 +33,14 @@ fn nobody_signed_in_is_refused_and_a_gateway_without_the_database_has_no_such_ro
     let campus = campus();
     let gateway = campus.server_gateway().with_bde(bde());
     assert_eq!(nobodys(&gateway, &GET, ME, &NO_HEADERS, b"", None).0, 401);
-    // The apps: no database, nothing kept here.
+    // The apps, and tafac.fr while they are closed (BDE_ENABLED): no
+    // database, nothing kept here. A service the server hasn't, for a
+    // student signed in and for nobody alike: nothing says who may ask.
+    let closed: serde_json::Value = serde_json::json!({ "ok": false, "disabled": true, "feature": "bde" });
     let response = block_on(campus.gateway().answer(&asked(&GET, ME, &NO_HEADERS, b""), || Some(campus.alive()), never)).unwrap();
-    assert_eq!(response.status(), 404);
+    assert_eq!((response.status().as_u16(), serde_json::from_slice::<serde_json::Value>(response.body()).unwrap()), (404, closed.clone()));
+    let response = block_on(campus.server_gateway().answer(&asked(&GET, ME, &NO_HEADERS, b""), || None, never)).unwrap();
+    assert_eq!((response.status().as_u16(), serde_json::from_slice::<serde_json::Value>(response.body()).unwrap()), (404, closed));
     // Never for a session signed in to read only (Tafac's MCP server).
     assert!(!crate::routes::read_only_may_ask(crate::routes::Moved::Bde));
 }
@@ -149,4 +154,71 @@ fn requests_coming_together_are_each_answered() {
     let gateway = campus.gateway().with_bde(bde());
     let together = (0..24).map(|_| async { gateway.answer(&asked(&GET, ME, &NO_HEADERS, b""), || Some(campus.alive()), never).await.unwrap().status().as_u16() });
     assert_eq!(block_on(futures_util::future::join_all(together)), [200; 24]);
+}
+
+#[test]
+fn an_invitation_link_is_made_through_the_gateway_with_an_empty_json_body() {
+    let campus = campus();
+    let gateway = campus.gateway().with_bde(bde());
+    let mut json = HeaderMap::new();
+    json.insert(CONTENT_TYPE, "application/json".parse().unwrap());
+    let body = br#"{"university":"univ-rennes","establishment":"iutlan","name":"BDE"}"#;
+    let made = block_on(gateway.answer(&asked(&POST, ASSOCIATIONS, &json, body), || Some(campus.alive()), never)).unwrap();
+    let id = body_of(&made)["association"]["id"].as_i64().unwrap();
+    let path = format!("/__ent_auth/bde/admin/associations/{id}/invitations/bde_member");
+    let put = http::Method::PUT;
+    // Said to be nothing: refused before the database, as every change.
+    let bare = block_on(gateway.answer(&asked(&put, &path, &NO_HEADERS, b""), || Some(campus.alive()), never)).unwrap();
+    assert_eq!(bare.status(), 415);
+    // An empty object said to be JSON, as the page sends it.
+    let answered = block_on(gateway.answer(&asked(&put, &path, &json, b"{}"), || Some(campus.alive()), never)).unwrap();
+    assert_eq!(answered.status(), 200);
+    let token = body_of(&answered)["invitation"]["token"].as_str().unwrap().to_string();
+    // Read back by its link's route.
+    let read = block_on(gateway.answer(&asked(&GET, &format!("/__ent_auth/bde/invitations/{token}"), &NO_HEADERS, b""), || Some(campus.alive()), never)).unwrap();
+    assert_eq!((read.status().as_u16(), body_of(&read)["role"].as_str()), (200, Some("bde_member")));
+}
+
+const SESSION: &str = "/__ent_auth/session";
+
+// The session check says whether the bureaux des étudiants are open, to a
+// student and to nobody; where they aren't, it says nothing of them.
+#[test]
+fn the_session_check_says_whether_the_bureaux_are_open() {
+    let campus = campus();
+    let check = |gateway: &Gateway, cookie: Option<String>| -> (u16, serde_json::Value, Option<usize>, usize) {
+        let response = block_on(gateway.answer(&asked(&GET, SESSION, &NO_HEADERS, b""), || cookie.clone(), never)).unwrap();
+        let said = response.headers().get(http::header::CONTENT_LENGTH).and_then(|length| length.to_str().ok()?.parse().ok());
+        (response.status().as_u16(), serde_json::from_slice(response.body()).unwrap(), said, response.body().len())
+    };
+    let open = campus.gateway().with_bde(bde());
+    for cookie in [Some(campus.alive()), None] {
+        let (status, answer, said, length) = check(&open, cookie.clone());
+        assert_eq!((status, &answer["bdeEnabled"]), (200, &true.into()));
+        assert_eq!(answer["authenticated"], cookie.is_some());
+        // Its length, where the answer says one, is the longer answer's.
+        assert!(said.is_none_or(|said| said == length));
+    }
+    let closed = campus.gateway();
+    for cookie in [Some(campus.alive()), None] {
+        let (status, answer, ..) = check(&closed, cookie);
+        assert_eq!((status, answer.get("bdeEnabled")), (200, None));
+    }
+    // Another route's answer is left as it is.
+    let account = block_on(open.answer(&asked(&GET, "/__ent_auth/account", &NO_HEADERS, b""), || Some(campus.alive()), never)).unwrap();
+    assert!(serde_json::from_slice::<serde_json::Value>(account.body()).unwrap().get("bdeEnabled").is_none());
+}
+
+#[test]
+fn the_setting_opens_them_and_a_release_carries_them_closed() {
+    for on in ["1", "true", "on", " 1 ", "TRUE"] {
+        assert!(Gateway::bde_switched_on(on, false), "{on}");
+    }
+    for off in ["0", "false", "off", "no", "yes please"] {
+        assert!(!Gateway::bde_switched_on(off, false), "{off}");
+        assert!(!Gateway::bde_switched_on(off, true), "{off}");
+    }
+    // Unset: the development server's are open, tafac.fr's closed.
+    assert!(Gateway::bde_switched_on("", true));
+    assert!(!Gateway::bde_switched_on("", false));
 }

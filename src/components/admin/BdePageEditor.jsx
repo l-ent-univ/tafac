@@ -4,6 +4,7 @@ import { Icon } from '@iconify/react'
 import {
   ADMIN_PATH,
   MAX_BIO_CHARS,
+  MAX_MANAGERS,
   createEvent,
   bdeLogoUrl,
   deleteAssociation,
@@ -11,13 +12,19 @@ import {
   errorText,
   establishmentLabel,
   getStudentBde,
-  grantRole,
+  TEAM_ROLES,
+  addToTeam,
+  changeTeamRole,
+  closeInvitation,
+  joinUrlOf,
+  listInvitations,
+  makeInvitation,
   instagramUrl,
   listEvents,
-  listRoles,
+  listTeam,
   pageAlonePathOf,
   placeLabel,
-  revokeRole,
+  removeFromTeam,
   setTitleFont,
   shrinkLogo,
   shrinkWallpaper,
@@ -34,14 +41,16 @@ import StudentLifePage from '../StudentLifePage'
 import FontPicker from './FontPicker'
 import { isThemeColor, THEME_SWATCHES, useBdeThemeColor } from '../../bdeTheme'
 import InPlaceText from './InPlaceText'
-import { BUTTON, DANGER_BUTTON, FIELD, Hint, Logo, Problem, QUIET_BUTTON, ROUND_BUTTON } from './adminUi'
+import { BUTTON, DANGER_BUTTON, FIELD, Hint, Logo, Problem, QUIET_BUTTON, RoleIcon } from './adminUi'
+import { ROLE_ICONS } from './roleIcons'
 import BdeEventDetail from './BdeEventDetail'
 import { EditorSheet, EventForm } from './BdeEventForm'
 
 // One BDE's page in the admin panel (/bde/admin/<id>): its « Vie
 // étudiante » page as its students see it (StudentLifePage, the very
 // component), each piece changed where it sits, for an admin or the BDE's
-// managers:
+// responsables (its secretaries: its events only, the rest as a student
+// has it):
 //
 // - the cover: « Modifier la couverture », over it (a photo shrunk in the
 //   browser, or none; its recommended size said in the button's menu);
@@ -68,7 +77,8 @@ import { EditorSheet, EventForm } from './BdeEventForm'
 // (so the page lies as its students have it, its cover under the panel):
 // back to the list, where the BDE is, the two modes, and what isn't one
 // spot of the page: « Apparence » (its theme colour, its name's font),
-// and for an admin « Responsables » and removing the BDE. On a phone it
+// « Équipe » (its responsables, secretaries and members; not for a
+// secretary), and for an admin removing the BDE. On a phone it
 // is a bar over the page, the rest in a sheet (« Réglages »).
 
 const MODES = [
@@ -322,7 +332,10 @@ function ThemeColorPicker({ association, busy, save }) {
         aria-expanded={Boolean(anchor)}
         aria-label={picked ? `Couleur du thème : ${picked}` : 'Couleur du thème : automatique'}
         disabled={busy}
-        onClick={(event) => setAnchor((was) => (was ? null : event.currentTarget))}
+        onClick={(event) => {
+          const button = event.currentTarget
+          setAnchor((was) => (was ? null : button))
+        }}
       >
         {busy
           ? <Icon icon="ph:circle-notch" className="admin-accent size-4 shrink-0 animate-spin" aria-hidden="true" />
@@ -420,76 +433,323 @@ function InstagramAccountForm({ association, save, submitLabel, onDone = null })
   )
 }
 
-// The BDE's managers (admin): given and taken away here, as in « Rôles ».
-function Managers({ association }) {
-  const [managers, setManagers] = useState(null)
-  const [login, setLogin] = useState('')
-  const [busy, setBusy] = useState(false)
+// The BDE's team: its responsables, secretaries and members (its
+// responsable or an admin). One row each, its role's picture first:
+// pressed, a menu to change the role or take the person away. « + » by the
+// title adds one, in a card (AddToTeam). A responsable gives and takes
+// back the secretaries and members; only an admin, the responsables (the
+// server says so again).
+function Team({ association, admin }) {
+  const [team, setTeam] = useState(null)
   const [problem, setProblem] = useState('')
+  const [menu, setMenu] = useState(null)
+  const [adding, setAdding] = useState(null)
+  const offered = TEAM_ROLES.filter((role) => admin || role.id !== 'bde_manager')
+  const closeMenu = useCallback(() => setMenu(null), [])
 
   const load = useCallback(async () => {
-    const result = await listRoles()
-    if (result.ok) setManagers(result.data.roles.filter((role) => role.role === 'bde_manager' && role.associationId === association.id))
+    const result = await listTeam(association.id)
+    if (result.ok) setTeam(result.data.team)
     else setProblem(errorText(result))
   }, [association.id])
   useEffect(() => {
     void load()
   }, [load])
+  // The card closed: the team asked again (someone may have joined by its
+  // link meanwhile).
+  const closeAdding = useCallback(() => {
+    setAdding(null)
+    void load()
+  }, [load])
+
+  // A change sent, the team asked again once it is made.
+  const apply = async (request) => {
+    setProblem('')
+    const result = await request()
+    if (result.ok) void load()
+    else setProblem(errorText(result))
+  }
+  const labelOf = (id) => TEAM_ROLES.find((role) => role.id === id)?.label ?? id
+  // Its responsables are MAX_MANAGERS at most (the server says so again).
+  const managersFull = (team ?? []).filter((person) => person.role === 'bde_manager').length >= MAX_MANAGERS
+  // A responsable can't change another responsable: only an admin.
+  const mayChange = (person) => admin || person.role !== 'bde_manager'
+
+  const openMenu = (person) => (event) => {
+    // The button read now: React clears `currentTarget` once the click is
+    // handled, and the update below may run after.
+    const button = event.currentTarget
+    const from = button.getBoundingClientRect()
+    setMenu((open) => (open?.person.id === person.id ? null : { person, anchor: button, x: from.right - MENU_WIDTH, y: from.bottom + 4 }))
+  }
+  const menuItems = menu ? [
+    ...offered.map((role) => ({
+      id: role.id,
+      label: role.label,
+      image: ROLE_ICONS[role.id],
+      checked: menu.person.role === role.id,
+      disabled: role.id === 'bde_manager' && managersFull && menu.person.role !== 'bde_manager',
+      detail: role.id === 'bde_manager' && managersFull && menu.person.role !== 'bde_manager' ? 'Complet' : null,
+      onSelect: () => {
+        if (menu.person.role !== role.id) void apply(() => changeTeamRole(association.id, menu.person.id, role.id))
+      },
+    })),
+    'separator',
+    { id: 'remove', label: 'Retirer de l’équipe', icon: 'ph:user-minus', destructive: true, onSelect: () => void apply(() => removeFromTeam(association.id, menu.person.id)) },
+  ] : []
 
   return (
-    <section className="flex min-w-0 flex-col gap-2" aria-labelledby="bde-managers-title">
-      <h2 id="bde-managers-title" className="m-0 flex items-center gap-1.5 font-body text-[13px] font-medium text-text-muted">
-        <Icon icon="ph:users" className="admin-accent size-4" aria-hidden="true" />
-        Responsables
-      </h2>
-      {managers === null ? (
+    <section className="flex min-w-0 flex-col gap-1.5" aria-labelledby="bde-team-title">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <h2 id="bde-team-title" className="m-0 flex items-center gap-1.5 font-body text-[13px] font-medium text-text-muted">
+          <Icon icon="ph:users" className="admin-accent size-4" aria-hidden="true" />
+          Équipe
+          {team?.length ? <span className="tabular-nums">· {team.length}</span> : null}
+        </h2>
+        <button
+          type="button"
+          className="glass-solid admin-dotted inline-flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full border text-text"
+          aria-label="Ajouter à l’équipe"
+          title="Ajouter à l’équipe"
+          aria-haspopup="dialog"
+          aria-expanded={Boolean(adding)}
+          onClick={(event) => {
+            const button = event.currentTarget
+            setAdding((open) => (open ? null : button))
+          }}
+        >
+          <Icon icon="ph:plus" className="admin-accent size-4" aria-hidden="true" />
+        </button>
+      </div>
+      {team === null ? (
         <Hint>Chargement…</Hint>
-      ) : managers.length === 0 ? (
-        <Hint>Aucun pour l’instant</Hint>
+      ) : team.length === 0 ? (
+        <Hint>Personne pour l’instant</Hint>
       ) : (
         <ul className="m-0 -mx-2 flex list-none flex-col p-0">
-          {managers.map((manager) => (
-            <li key={manager.id} className="flex min-w-0 items-center gap-2 rounded-[10px] py-0.5 pl-2 text-[13px] hover:bg-bg-subtle">
-              <span className="min-w-0 flex-1 truncate font-body text-[14px] font-medium text-text">{manager.login}</span>
-              <button
-                type="button"
-                className={`${QUIET_BUTTON} px-2`}
-                aria-label={`Retirer ${manager.login} des responsables`}
-                onClick={async () => {
-                  const result = await revokeRole(manager.id)
-                  if (result.ok) void load()
-                  else setProblem(errorText(result))
-                }}
-              >
-                <Icon icon="ph:x" className="size-4" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
+          {team.map((person) => {
+            const row = (
+              <>
+                <RoleIcon role={person.role} size={28} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="min-w-0 truncate font-body text-[14px] font-medium leading-tight text-text">{person.login}</span>
+                  <span className="font-body text-[12.5px] leading-tight text-text-muted">{labelOf(person.role)}</span>
+                </span>
+              </>
+            )
+            return (
+              <li key={person.id}>
+                {mayChange(person) ? (
+                  <button
+                    type="button"
+                    className="bde-team-row flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[12px] border-0 bg-transparent px-2 py-1.5 text-left"
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.person.id === person.id}
+                    aria-label={`${person.login}, ${labelOf(person.role)}`}
+                    onClick={openMenu(person)}
+                  >
+                    {row}
+                    <Icon icon="ph:dots-three-bold" className="bde-team-more size-4 shrink-0 text-text-muted" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <div className="flex min-w-0 items-center gap-2.5 px-2 py-1.5">{row}</div>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
+      <Problem text={problem} />
+      {menu ? <ContextMenu x={menu.x} y={menu.y} anchor={menu.anchor} items={menuItems} title={menu.person.login} label={`Rôle de ${menu.person.login}`} onClose={closeMenu} /> : null}
+      {adding ? (
+        <Popover anchor={adding} label="Ajouter à l’équipe" onClose={closeAdding}>
+          <AddToTeam
+            association={association}
+            offered={offered}
+            managersFull={managersFull}
+            onAdd={async (login, role) => {
+              const result = await addToTeam(association.id, login, role)
+              if (result.ok) {
+                closeAdding()
+                void load()
+              }
+              return result
+            }}
+          />
+        </Popover>
+      ) : null}
+    </section>
+  )
+}
+
+// A round button with an icon alone, under the link (QUIET_BUTTON's own
+// padding would leave the icon no room).
+const LINK_ACTION = 'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted hover:bg-bg-muted disabled:cursor-default disabled:opacity-50'
+
+// The day a link ends, in words: « 17 déc. ».
+const shortDay = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+
+// Someone added to the team: the role first (each with its picture, a
+// member at first), then its invitation link (anyone who opens it signed
+// in joins: no one has to know their login), or their identifier when it
+// is known.
+function AddToTeam({ association, offered, managersFull, onAdd }) {
+  const [role, setRole] = useState('bde_member')
+  const [links, setLinks] = useState(null)
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [login, setLogin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+
+  useEffect(() => {
+    let current = true
+    listInvitations(association.id).then((result) => {
+      if (!current) return
+      if (result.ok) setLinks(Object.fromEntries(result.data.invitations.map((invitation) => [invitation.role, invitation])))
+      else {
+        setLinks({})
+        setProblem(errorText(result))
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [association.id])
+  useEffect(() => {
+    if (!copied) return undefined
+    const timer = window.setTimeout(() => setCopied(false), 1800)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  const link = links?.[role] ?? null
+  const url = link ? joinUrlOf(link.token) : ''
+  const forOne = role !== 'bde_member'
+
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+    } catch {
+      setProblem('Copie impossible, sélectionne le lien')
+    }
+  }
+  // A new link (in place of the last one) or none; a new one is copied.
+  async function changeLink(make) {
+    setLinkBusy(true)
+    setProblem('')
+    const result = make ? await makeInvitation(association.id, role) : await closeInvitation(association.id, role)
+    setLinkBusy(false)
+    if (!result.ok) {
+      setProblem(errorText(result))
+      return
+    }
+    setLinks((known) => ({ ...known, [role]: make ? result.data.invitation : null }))
+    if (make) void copy(joinUrlOf(result.data.invitation.token))
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <span className="font-semibold">Ajouter à l’équipe</span>
+      <div className="flex flex-col gap-1" role="radiogroup" aria-label="Rôle">
+        {offered.map((option) => {
+          // No room left for one more responsable.
+          const full = option.id === 'bde_manager' && managersFull
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={role === option.id}
+              disabled={full}
+              className="bde-role-option flex min-h-10 items-center gap-2.5 rounded-[12px] border px-2.5 text-left"
+              onClick={() => {
+                setRole(option.id)
+                setCopied(false)
+              }}
+            >
+              <RoleIcon role={option.id} size={22} />
+              <span className="min-w-0 flex-1 font-medium leading-tight">{option.label}</span>
+              {full ? <span className="shrink-0 text-[12.5px] text-text-muted">Complet</span> : null}
+              {role === option.id ? <Icon icon="ph:check-bold" className="admin-accent size-4 shrink-0" aria-hidden="true" /> : null}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-2">
+        <span className="text-[13px] font-medium text-text-muted">Lien d’invitation</span>
+        {links === null ? (
+          <Hint>Chargement…</Hint>
+        ) : link ? (
+          <>
+            <div className="flex min-w-0 gap-2">
+              <input
+                className={`${FIELD} w-0 flex-1 text-[13px] text-text-muted`}
+                value={url.replace(/^https?:\/\//, '')}
+                readOnly
+                aria-label="Lien d’invitation"
+                onFocus={(event) => event.target.select()}
+              />
+              <button type="button" className={`${BUTTON} text-[14px]`} onClick={() => void copy(url)}>
+                <Icon icon={copied ? 'ph:check-bold' : 'ph:copy'} className="admin-accent size-4" aria-hidden="true" />
+                {copied ? 'Copié' : 'Copier'}
+              </button>
+            </div>
+            <div className="flex min-w-0 items-center gap-1 text-[12.5px] text-text-muted">
+              <span className="min-w-0 flex-1 truncate">
+                {forOne ? 'Une personne' : link.joined ? `${link.joined} ${link.joined > 1 ? 'arrivés' : 'arrivé'}` : 'Plusieurs personnes'}
+                {` · jusqu’au ${shortDay(link.expiresAt)}`}
+              </span>
+              <button type="button" className={LINK_ACTION} disabled={linkBusy} onClick={() => void changeLink(true)} aria-label="Nouveau lien" title="Nouveau lien (l’ancien ne marche plus)">
+                <Icon icon="ph:arrows-clockwise" className="size-4" aria-hidden="true" />
+              </button>
+              <button type="button" className={`${LINK_ACTION} hover:text-error`} disabled={linkBusy} onClick={() => void changeLink(false)} aria-label="Désactiver le lien" title="Désactiver le lien">
+                <Icon icon="ph:link-break" className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        ) : (
+          <button type="button" className={`${BUTTON} self-start text-[14px]`} disabled={linkBusy} onClick={() => void changeLink(true)}>
+            <Icon icon={linkBusy ? 'ph:circle-notch' : 'ph:link'} className={`admin-accent size-4 ${linkBusy ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Créer un lien
+          </button>
+        )}
+      </div>
+
       <form
-        className="flex min-w-0 gap-2 text-[14px]"
+        className="flex min-w-0 flex-col gap-2 border-t border-border pt-3"
         onSubmit={async (event) => {
           event.preventDefault()
           setBusy(true)
           setProblem('')
-          const result = await grantRole({ university: association.university, login: login.trim(), role: 'bde_manager', associationId: association.id })
+          const result = await onAdd(login.trim(), role)
           setBusy(false)
-          if (!result.ok) {
-            setProblem(errorText(result))
-            return
-          }
-          setLogin('')
-          void load()
+          if (!result.ok) setProblem(result.data?.error === 'duplicate' ? 'Déjà dans l’équipe' : errorText(result))
         }}
       >
-        <input className={`${FIELD} w-0 flex-1`} placeholder="Identifiant" value={login} onChange={(event) => setLogin(event.target.value)} aria-label="Identifiant du responsable" autoCapitalize="none" spellCheck={false} required />
-        <button type="submit" className={ROUND_BUTTON} disabled={busy || !login.trim()} aria-label="Ajouter ce responsable" title="Ajouter">
-          <Icon icon="ph:plus" className="size-4" aria-hidden="true" />
-        </button>
+        <span className="text-[13px] font-medium text-text-muted">Par identifiant</span>
+        <div className="flex min-w-0 gap-2">
+          <input
+            className={`${FIELD} w-0 flex-1`}
+            placeholder="Identifiant"
+            value={login}
+            onChange={(event) => setLogin(event.target.value)}
+            aria-label="Identifiant"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            disabled={busy}
+            required
+          />
+          <button type="submit" className={`${BUTTON} text-[14px]`} disabled={busy || !login.trim()}>
+            {busy ? <Icon icon="ph:circle-notch" className="size-4 animate-spin" aria-hidden="true" /> : null}
+            Ajouter
+          </button>
+        </div>
       </form>
       <Problem text={problem} />
-    </section>
+    </div>
   )
 }
 
@@ -523,7 +783,7 @@ function RemoveBde({ association, onRemoved }) {
           else setProblem(errorText(result))
         }}
       >
-        Sa page et ses responsables sont supprimés
+        Sa page, ses événements et son équipe sont supprimés
       </ConfirmDialog>
     </div>
   )
@@ -561,6 +821,9 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
   const closeInstagram = useCallback(() => setInstagramAnchor(null), [])
 
   const editing = mode === 'edit'
+  // An admin or its responsable: the whole page and its team. Its
+  // secretary: its events only (the server says so again).
+  const editsPage = me.admin || (me.manages ?? []).includes(association.id)
   const hasCover = Boolean(association.wallpaper)
   const hasLogo = Boolean(association.logo)
   const onPhoneFrame = !editing && !isPhone && device === 'phone'
@@ -582,9 +845,11 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
   // A button's menu, hung under it: from its left edge, or from its right
   // one where the menu (MENU_WIDTH at least) would pass the window's.
   const openMenu = (kind) => (event) => {
-    const from = event.currentTarget.getBoundingClientRect()
+    // Read now: React clears `currentTarget` once the click is handled.
+    const button = event.currentTarget
+    const from = button.getBoundingClientRect()
     const x = from.left + MENU_WIDTH > window.innerWidth - 12 ? from.right - MENU_WIDTH : from.left
-    setMenu((open) => (open?.kind === kind ? null : { kind, anchor: event.currentTarget, x, y: from.bottom + 6 }))
+    setMenu((open) => (open?.kind === kind ? null : { kind, anchor: button, x, y: from.bottom + 6 }))
   }
   const menus = {
     cover: {
@@ -636,7 +901,33 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
 
   const sendingCover = working === 'wallpaper'
   // The page's pieces as the editor has them (StudentLifePage's `edit`).
-  const edit = {
+  const eventsEdit = {
+    // « Ajouter », at the section's title's end, as a pill of the
+    // panel's: pressed, a new event's form.
+    add: events?.length ? (
+      <button
+        type="button"
+        className="glass-solid admin-dotted inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border pl-2.5 pr-3 text-text"
+        onClick={addEvent}
+      >
+        <Icon icon="ph:plus" className="admin-accent size-4 shrink-0" aria-hidden="true" />
+        <span className="font-body text-[13px] font-medium leading-none">Ajouter</span>
+      </button>
+    ) : null,
+    open: (event) => setEventForm(event),
+    empty: (
+      <div className="bde-empty-slot flex min-h-[132px] flex-col items-start justify-center gap-3 p-5 max-md:p-4">
+        <span className="font-body text-[14px] font-medium text-text">{events === null ? 'Chargement…' : 'Aucun événement à venir'}</span>
+        {events === null ? null : (
+          <button type="button" className={`${BUTTON} text-[14px]`} onClick={addEvent}>
+            <Icon icon="ph:plus" className="admin-accent size-4" aria-hidden="true" />
+            Ajouter un événement
+          </button>
+        )}
+      </div>
+    ),
+  }
+  const edit = !editsPage ? { sections: { events: eventsEdit } } : {
     cover: (
       <button
         type="button"
@@ -685,32 +976,7 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
       />
     ),
     sections: {
-      events: {
-        // « Ajouter », at the section's title's end, as a pill of the
-        // panel's: pressed, a new event's form.
-        add: events?.length ? (
-          <button
-            type="button"
-            className="glass-solid admin-dotted inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border pl-2.5 pr-3 text-text"
-            onClick={addEvent}
-          >
-            <Icon icon="ph:plus" className="admin-accent size-4 shrink-0" aria-hidden="true" />
-            <span className="font-body text-[13px] font-medium leading-none">Ajouter</span>
-          </button>
-        ) : null,
-        open: (event) => setEventForm(event),
-        empty: (
-          <div className="bde-empty-slot flex min-h-[132px] flex-col items-start justify-center gap-3 p-5 max-md:p-4">
-            <span className="font-body text-[14px] font-medium text-text">{events === null ? 'Chargement…' : 'Aucun événement à venir'}</span>
-            {events === null ? null : (
-              <button type="button" className={`${BUTTON} text-[14px]`} onClick={addEvent}>
-                <Icon icon="ph:plus" className="admin-accent size-4" aria-hidden="true" />
-                Ajouter un événement
-              </button>
-            )}
-          </div>
-        ),
-      },
+      events: eventsEdit,
       instagram: {
         // The account, where its link is (« Voir sur Instagram », which
         // « Aperçu » shows): pressed, its card.
@@ -721,7 +987,10 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
             aria-label={`Compte Instagram : @${association.instagram}`}
             aria-haspopup="dialog"
             aria-expanded={Boolean(instagramAnchor)}
-            onClick={(event) => setInstagramAnchor((open) => (open ? null : event.currentTarget))}
+            onClick={(event) => {
+              const button = event.currentTarget
+              setInstagramAnchor((open) => (open ? null : button))
+            }}
           >
             <Icon icon="ph:instagram-logo" className="admin-accent size-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 truncate font-body text-[13px] font-medium leading-none">@{association.instagram}</span>
@@ -773,17 +1042,13 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
       </div>
     </section>
   )
-  const settings = (
+  const settings = editsPage ? (
     <>
       {appearance}
-      {me.admin ? (
-        <>
-          <Managers association={association} />
-          <RemoveBde association={association} onRemoved={onRemoved} />
-        </>
-      ) : null}
+      <Team association={association} admin={me.admin} />
+      {me.admin ? <RemoveBde association={association} onRemoved={onRemoved} /> : null}
     </>
-  )
+  ) : null
 
   return (
     <main className="bde-editor flex min-h-dvh flex-col bg-bg text-text">
@@ -796,10 +1061,10 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
           <BackLink onBack={onBack} />
           <div className="mx-auto w-[min(230px,100%)] min-w-0">{modeSwitch('sm')}</div>
           <SaveStatus status={status} iconOnly />
-          <button type="button" className="material relative inline-flex size-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full text-text" aria-label="Réglages" title="Réglages" onClick={() => setSettingsOpen(true)}>
+          {settings ? <button type="button" className="material relative inline-flex size-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full text-text" aria-label="Réglages" title="Réglages" onClick={() => setSettingsOpen(true)}>
             <SmoothSurface />
             <Icon icon="ph:gear-six" className="size-[18px]" aria-hidden="true" />
-          </button>
+          </button> : null}
         </header>
       ) : (
         // Beside the page, in the sidebar's place.
@@ -817,16 +1082,18 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
             {editing ? null : <SegmentedControl options={DEVICES} value={device} onChange={setDevice} label="Écran" size="sm" />}
             <SaveStatus status={status} />
           </div>
-          <div className="h-px shrink-0 bg-border" aria-hidden="true" />
-          {appearance}
-          {me.admin ? (
+          {editsPage ? (
             <>
               <div className="h-px shrink-0 bg-border" aria-hidden="true" />
-              <Managers association={association} />
-              <div className="mt-auto pt-2">
-                <RemoveBde association={association} onRemoved={onRemoved} />
-              </div>
+              {appearance}
+              <div className="h-px shrink-0 bg-border" aria-hidden="true" />
+              <Team association={association} admin={me.admin} />
             </>
+          ) : null}
+          {me.admin ? (
+            <div className="mt-auto pt-2">
+              <RemoveBde association={association} onRemoved={onRemoved} />
+            </div>
           ) : null}
         </aside>
       )}
@@ -848,6 +1115,7 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
             establishment={association.establishment}
             userName={me.login}
             edit={editing ? edit : null}
+            asStudent={!editing}
           />
         )}
       </div>
@@ -872,7 +1140,7 @@ export default function BdePageEditor({ association, me, onChanged, onRemoved, o
       ) : eventForm ? (
         <BdeEventDetail event={eventForm} events={readBdeEvents(events ?? [])} association={association} onSave={saveEvent} onRemove={removeEvent} onClose={closeEventForm} />
       ) : null}
-      {settingsOpen && isPhone ? (
+      {settingsOpen && isPhone && settings ? (
         <EditorSheet title="Réglages" onClose={() => setSettingsOpen(false)}>
           <Identity association={association} />
           {settings}
@@ -903,7 +1171,7 @@ export function BdePagePreview({ association, me }) {
   }, [])
   return (
     <main className="min-h-dvh bg-bg text-text">
-      <StudentLifePage association={association} posts={posts ?? []} events={events} establishment={association.establishment} userName={me.login} />
+      <StudentLifePage association={association} posts={posts ?? []} events={events} establishment={association.establishment} userName={me.login} asStudent />
     </main>
   )
 }

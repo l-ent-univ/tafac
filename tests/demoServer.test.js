@@ -63,7 +63,7 @@ test('the bureaux des étudiants: the demo has no BDE and no role, as the server
     const server = createDemoServer({ config })
     assert.deepEqual(await ask(server, '/__ent_auth/bde/me').then(({ status, body }) => ({ status, body })), {
       status: 200,
-      body: { university: config.id, login: 'demo@tafac.fr', admin: false, manages: [] },
+      body: { university: config.id, login: 'demo@tafac.fr', admin: false, manages: [], secretaryOf: [], memberOf: [] },
     })
     // « Accueil »'s card and « Vie étudiante » (src/useStudentBde.js): none.
     for (const url of ['/__ent_auth/bde/association', '/__ent_auth/bde/association?establishment=iutlan&formation=but-mmi']) {

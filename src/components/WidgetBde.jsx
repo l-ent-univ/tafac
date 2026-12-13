@@ -3,14 +3,13 @@ import { Icon } from '@iconify/react'
 import bdeIcon from '../assets/home-icons/bde.png'
 import universityConfig from '@university'
 import { bdeAssetUrl, bdeLogoUrl, establishmentLabel } from '../bdeApi'
-import { bdeEventSchedule, bdeEventTile, nextBdeEvent, readBdeEvents } from '../bdeEvents'
+import { bdeEventSchedule, bdeEventTile, isForStudents, nextBdeEvent, readBdeEvents } from '../bdeEvents'
 import { themeStyle, useBdeThemeColor } from '../bdeTheme'
 import { usePageInterval } from '../pageVisit'
 import { r } from '../register.js'
 import { useHistorySheet } from '../useHistorySheet'
 import { useStudentBde } from '../useStudentBde'
 import BdeEventSheet from './BdeEventSheet'
-import BdeGoingButton from './BdeGoingButton'
 
 // « Accueil »'s « Bureau des étudiants » card: the student associations'
 // place on the page, beside « Assiduité » (homeCardsLayout.js). The
@@ -27,7 +26,10 @@ import BdeGoingButton from './BdeGoingButton'
 // under the student's eyes (src/useStudentBde.js).
 
 // The posts shown, newest first.
-const SHOWN = 3
+// Its latest posts: three small squares beside the next event (five
+// along the card when there's no event to come), so the card stays about
+// as low as its row's other one.
+const SHOWN = 5
 
 const CONTACT_EMAIL = universityConfig.branding?.about?.contactEmail ?? null
 
@@ -67,16 +69,15 @@ function accessRequestHref(establishment, formationLabel) {
 
 // The BDE's next event (src/bdeEvents.js: the first not over): its first
 // day on the tile of « Vie étudiante »'s cards, smaller, in the BDE's
-// theme colour; its title; when and where; « J'y vais » in its bottom
-// right corner (BdeGoingButton, lying over the row's own button). Pressed, its sheet
-// (BdeEventSheet). Nothing when there's none to come.
+// theme colour; its title; when and where. Pressed, its sheet
+// (BdeEventSheet, « J'y vais » there). Nothing when there's none to come.
 function NextEvent({ association, events }) {
   const theme = themeStyle(useBdeThemeColor(association))
   // The time, every few minutes: an event over gives way to the next.
   const [now, setNow] = useState(() => Date.now())
   usePageInterval(() => setNow(Date.now()), 5 * 60 * 1000)
   // Its own BDE's (another's for the whole establishment: in the planning).
-  const next = useMemo(() => nextBdeEvent(readBdeEvents(events).filter((event) => !event.from), now), [events, now])
+  const next = useMemo(() => nextBdeEvent(readBdeEvents(events).filter(isForStudents), now), [events, now])
   const sheet = useHistorySheet('tafacHomeBdeEventSheet')
   const [opened, setOpened] = useState(null)
   if (!next) return null
@@ -115,7 +116,6 @@ function NextEvent({ association, events }) {
             ) : null}
           </span>
         </span>
-        <BdeGoingButton event={next} now={now} className="shrink-0 flex-nowrap self-end" />
       </div>
       {sheet.isOpen && opened ? <BdeEventSheet event={opened} association={association} onClose={sheet.close} /> : null}
     </section>
@@ -142,7 +142,9 @@ export default function WidgetBde({ user = null, establishment = null, formation
   const name = association?.name || 'Bureau des étudiants'
   const logo = bdeLogoUrl(association)
   return (
-    <article className="widget-card widget-card-visible flex min-h-[188px] flex-col gap-3 border border-white bg-widget-bg p-4 text-text shadow-md card-corners max-md:min-h-[160px] max-md:p-3" aria-label={name}>
+    // No floor of its own with a BDE (its row is as high as « Assiduité »
+    // beside it needs); without one, the cards' usual height for its note.
+    <article className={`widget-card widget-card-visible flex flex-col gap-3 border border-white bg-widget-bg p-4 text-text shadow-md card-corners max-md:p-3 ${association ? '' : 'min-h-[188px] max-md:min-h-[160px]'}`} aria-label={name}>
       <div className="flex min-w-0 items-center gap-[5px]">
         {logo ? (
           <img src={logo} alt="" width="22" height="22" draggable="false" className="mr-[3px] size-[22px] shrink-0 select-none rounded-[6px] object-contain" aria-hidden="true" />
@@ -197,35 +199,39 @@ export default function WidgetBde({ user = null, establishment = null, formation
           ) : null}
         </div>
       ) : null}
-      {/* At the card's foot, the next event over the posts: the cards of
-          a row end level (HomeDraftPage), the room left above them. */}
+      {/* At the card's foot, the next event and the posts side by side
+          (one over the other where the card is narrow): the cards of a row
+          end level (HomeDraftPage), the room left above them. */}
       {association ? (
-        <div className="mt-auto flex min-w-0 flex-col gap-4 empty:hidden max-md:gap-3">
-          <NextEvent association={association} events={events} />
-          {posts.length ? <Posts posts={posts} /> : null}
+        <div className="@container mt-auto min-w-0 has-[>div:empty]:hidden">
+          <div className="grid min-w-0 grid-cols-1 gap-3 @min-[22rem]:grid-cols-2 @min-[22rem]:gap-4">
+            <NextEvent association={association} events={events} />
+            {posts.length ? <Posts posts={posts} /> : null}
+          </div>
         </div>
       ) : null}
     </article>
   )
 }
 
-// « Derniers posts »: the latest posts, a row of three squares.
+// « Derniers posts »: the latest posts, a row of three squares; alone
+// (no event beside it), five along the card's width.
 function Posts({ posts }) {
   return (
-        <section className="flex min-w-0 flex-col gap-2 max-md:gap-[6px]" aria-label="Derniers posts">
+        <section className="group/posts flex min-w-0 flex-col gap-2 only:col-span-full max-md:gap-[6px]" aria-label="Derniers posts">
           <h3 className="min-w-0 truncate font-body text-[13px] font-medium leading-none text-text-muted">Derniers posts</h3>
-          <ul className="grid grid-cols-3 gap-2 max-md:gap-[6px]">
-            {posts.map((post) => (
-              <li key={post.shortcode} className="min-w-0">
+          <ul className="grid grid-cols-3 gap-1.5 group-only/posts:grid-cols-5">
+            {posts.map((post, index) => (
+              <li key={post.shortcode} className={`min-w-0 ${index >= 3 ? 'hidden group-only/posts:block' : ''}`}>
                 <a
                   href={post.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={post.caption ? `Post Instagram : ${post.caption.split('\n')[0]}` : 'Post Instagram'}
-                  className="relative block aspect-square overflow-hidden rounded-[10px] bg-text/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
+                  className="relative block aspect-square overflow-hidden rounded-[8px] bg-text/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
                 >
                   <img src={bdeAssetUrl(post.image)} alt="" loading="lazy" draggable="false" className="size-full select-none object-cover" />
-                  {post.video ? <Icon icon="ph:play-fill" className="absolute right-[6px] top-[6px] size-[14px] text-white drop-shadow" aria-hidden="true" /> : null}
+                  {post.video ? <Icon icon="ph:play-fill" className="absolute right-[5px] top-[5px] size-[12px] text-white drop-shadow" aria-hidden="true" /> : null}
                 </a>
               </li>
             ))}

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { APP_NAME } from '../seo'
+import { useBdeEnabled } from '../useBdeEnabled'
 import LandingHeader from './LandingHeader'
 
 // Tafac's privacy policy (/confidentialite, src/privacyPolicy.js): public,
@@ -21,7 +22,13 @@ import LandingHeader from './LandingHeader'
 // 2026): the Papillon association, a server of Papillon's in France,
 // Cloudflare in front of tafac.fr.
 
-const UPDATED = '9 décembre 2026'
+// The bureaux des étudiants are behind a switch of the server's
+// (src/bdeEnabled.js, docs/BDE.md « The switch »). While it is closed the
+// server keeps nothing of them, and the policy says nothing of them: it is
+// the one of before them, word for word, with its date. Every passage about
+// them below hangs on `bdeOpen`.
+const UPDATED = '6 décembre 2026'
+const UPDATED_WITH_BDE = '9 décembre 2026'
 const CONTACT = 'tom@tomthings.fr'
 const REPO_URL = 'https://github.com/l-ent-univ/tafac'
 const ANALYTICS_DOC = `${REPO_URL}/blob/main/docs/ANALYTICS.md`
@@ -66,13 +73,18 @@ const SUMMARY = [
   'Tafac n’a pas de compte à lui : vous vous connectez avec les identifiants de votre université',
   'Votre mot de passe n’est enregistré sur aucun serveur de Tafac. Dans les applis, il reste dans le trousseau de votre appareil',
   'Vos notes, mails, emploi du temps et absences ne sont pas enregistrés sur les serveurs de Tafac',
-  'Un « J’y vais » à un événement de BDE est gardé sans votre identifiant et effacé après l’événement',
   'Des statistiques anonymes, sans cookie ni adresse IP, que vous pouvez couper à tout moment',
   'Ni publicité ni pistage, et rien n’est vendu',
 ]
 
+const SUMMARY_BDE = 'Un « J’y vais » à un événement de BDE est gardé sans votre identifiant et effacé après l’événement'
+// Where it stands among the others: after the grades, before the statistics.
+const SUMMARY_BDE_AT = 3
+
 // `onLogin`: the header's « Se connecter ».
 function PrivacyPolicyPage({ onLogin }) {
+  const bdeOpen = useBdeEnabled()
+  const summary = bdeOpen ? [...SUMMARY.slice(0, SUMMARY_BDE_AT), SUMMARY_BDE, ...SUMMARY.slice(SUMMARY_BDE_AT)] : SUMMARY
   useEffect(() => {
     const previous = document.title
     document.title = `Politique de confidentialité – ${APP_NAME}`
@@ -95,14 +107,14 @@ function PrivacyPolicyPage({ onLogin }) {
             Politique de confidentialité
           </h1>
           <p className="m-0 text-[15px] text-text-60">
-            Tafac sur tafac.fr et dans ses applis pour iPhone, Mac et Windows · Mise à jour le {UPDATED}
+            Tafac sur tafac.fr et dans ses applis pour iPhone, Mac et Windows · Mise à jour le {bdeOpen ? UPDATED_WITH_BDE : UPDATED}
           </p>
         </div>
 
         <section aria-labelledby="en-bref" className="flex flex-col gap-3 rounded-[20px] border border-border/70 bg-widget-bg px-6 py-5 max-sm:px-5">
           <h2 id="en-bref" className="m-0 font-display text-[19px] font-bold leading-[1.2] text-text">En bref</h2>
           <List>
-            {SUMMARY.map((line) => <li key={line}>{line}</li>)}
+            {summary.map((line) => <li key={line}>{line}</li>)}
           </List>
         </section>
 
@@ -169,12 +181,14 @@ function PrivacyPolicyPage({ onLogin }) {
           </P>
           <P>
             Le serveur ne tient pas de journal des requêtes. Il note seulement des messages techniques, comme « session
-            expirée », sans votre identifiant. Il n’écrit sur disque que deux choses : les icônes choisies pour les
-            applications de l’ENT, les mêmes pour tous les étudiants d’une université, et les données des bureaux des
-            étudiants, décrites ci-dessous.
+            expirée », sans votre identifiant.{' '}
+            {bdeOpen
+              ? 'Il n’écrit sur disque que deux choses : les icônes choisies pour les applications de l’ENT, les mêmes pour tous les étudiants d’une université, et les données des bureaux des étudiants, décrites ci-dessous.'
+              : 'La seule chose qu’il écrit sur disque, ce sont les icônes choisies pour les applications de l’ENT, les mêmes pour tous les étudiants d’une université.'}
           </P>
         </Section>
 
+        {bdeOpen ? (
         <Section id="bde" title="Les bureaux des étudiants (BDE)">
           <P>
             Sur tafac.fr, le bureau des étudiants de votre formation ou de votre établissement peut avoir sa page, « Vie
@@ -193,9 +207,12 @@ function PrivacyPolicyPage({ onLogin }) {
 
           <H3>Les rôles</H3>
           <P>
-            Les responsables d’un BDE et les admins de Tafac ont un rôle. Pour chaque rôle, Tafac garde l’université et
-            l’identifiant de la personne, le BDE concerné, qui lui a donné ce rôle et quand. Seuls les admins voient cette
-            liste. Un rôle retiré est effacé.
+            Les responsables, secrétaires et membres d’un BDE et les admins de Tafac ont un rôle. Pour chaque rôle, Tafac
+            garde l’université et l’identifiant de la personne, le BDE concerné, qui lui a donné ce rôle et quand. Les admins
+            voient toute cette liste ; les responsables d’un BDE voient l’identifiant et le rôle de chaque personne de leur
+            BDE. Un rôle retiré est effacé. Une équipe se rejoint aussi par un lien d’invitation : Tafac garde le lien, le
+            rôle qu’il donne, qui l’a créé, sa date de fin (7 jours) et combien de personnes l’ont utilisé, jusqu’à ce qu’il
+            expire ou soit remplacé.
           </P>
 
           <H3>« J’y vais »</H3>
@@ -237,6 +254,7 @@ function PrivacyPolicyPage({ onLogin }) {
             effacé entre-temps, un rôle ou un « J’y vais », y reste jusque-là.
           </P>
         </Section>
+        ) : null}
 
         <Section id="appareil" title="Ce qui reste sur votre appareil">
           <List>
@@ -245,8 +263,9 @@ function PrivacyPolicyPage({ onLogin }) {
               une photo de profil que vous ajoutez reste sur l’appareil et n’est envoyée nulle part
             </li>
             <li>
-              Des copies de ce que Tafac a affiché (notes, emploi du temps, prochain cours, votre BDE et ses événements avec
-              vos « J’y vais »), pour s’ouvrir vite. Elles sont effacées à la déconnexion
+              Des copies de ce que Tafac a affiché (notes, emploi du temps, prochain cours
+              {bdeOpen ? ', votre BDE et ses événements avec vos « J’y vais »' : ''}), pour s’ouvrir vite. Elles sont
+              effacées à la déconnexion
             </li>
             <li>
               Dans l’appli iPhone : les dernières réponses de l’accueil (votre compte, votre photo, les cartes) pour l’afficher
@@ -329,16 +348,20 @@ function PrivacyPolicyPage({ onLogin }) {
               <strong className="font-semibold text-text">Iconify</strong> : une icône que Tafac n’embarque pas est demandée à
               Iconify depuis votre appareil, ce qui reste rare
             </li>
+            {bdeOpen ? (
             <li>
               <strong className="font-semibold text-text">Instagram</strong> (Meta) : quand un BDE indique son compte, le
               serveur de Tafac va chercher ses derniers posts avec un compte Instagram de Tafac, et vous les montre depuis
               tafac.fr. Instagram ne reçoit rien de vous, sauf si vous ouvrez un post : vous êtes alors sur Instagram
             </li>
+            ) : null}
+            {bdeOpen ? (
             <li>
               <strong className="font-semibold text-text">Google Fonts</strong> (Google) : la police du titre d’une page de
               BDE est téléchargée par le serveur de Tafac, puis servie par tafac.fr. Votre appareil ne demande rien à Google,
               et aucune donnée d’étudiant ne lui est envoyée
             </li>
+            ) : null}
             <li>
               <strong className="font-semibold text-text">Apple</strong> : l’App Store, et les mots de passe de l’iPhone si
               vous choisissez d’y enregistrer les vôtres
@@ -357,10 +380,10 @@ function PrivacyPolicyPage({ onLogin }) {
             <li>Mot de passe dans les applis : jusqu’à votre déconnexion</li>
             <li>Données de l’université sur le serveur : en mémoire, le temps de votre session</li>
             <li>Copies sur votre appareil : jusqu’à votre déconnexion</li>
-            <li>Pages et événements des BDE : jusqu’à leur suppression par le BDE ou un admin</li>
-            <li>Rôles des BDE : jusqu’à leur retrait</li>
-            <li>« J’y vais » : jusqu’à ce que vous le retiriez, sinon jusqu’à la fin de l’événement</li>
-            <li>Sauvegardes des données des BDE : 14 jours au plus</li>
+            {bdeOpen ? <li>Pages et événements des BDE : jusqu’à leur suppression par le BDE ou un admin</li> : null}
+            {bdeOpen ? <li>Rôles des BDE : jusqu’à leur retrait</li> : null}
+            {bdeOpen ? <li>« J’y vais » : jusqu’à ce que vous le retiriez, sinon jusqu’à la fin de l’événement</li> : null}
+            {bdeOpen ? <li>Sauvegardes des données des BDE : 14 jours au plus</li> : null}
             <li>Statistiques anonymes : 25 mois au plus</li>
           </List>
         </Section>
@@ -374,9 +397,10 @@ function PrivacyPolicyPage({ onLogin }) {
           <P>
             Tafac ne garde presque rien vous concernant : vous déconnecter efface votre session et les copies de votre
             appareil. Vos notes, mails et emploi du temps sont chez votre université, qui répond aux demandes qui les
-            concernent. Les statistiques ne peuvent pas être reliées à vous. Un « J’y vais » se retire dans Tafac, à tout
-            moment. Si vous avez un rôle dans un BDE, ou si vous y avez créé des événements, écrivez-nous pour y accéder ou
-            les faire effacer.
+            concernent. Les statistiques ne peuvent pas être reliées à vous.
+            {bdeOpen
+              ? ' Un « J’y vais » se retire dans Tafac, à tout moment. Si vous avez un rôle dans un BDE, ou si vous y avez créé des événements, écrivez-nous pour y accéder ou les faire effacer.'
+              : ''}
           </P>
           <P>
             Si vous pensez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (<A href="https://www.cnil.fr">cnil.fr</A>).

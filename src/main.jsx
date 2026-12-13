@@ -47,6 +47,9 @@ const showDesignGallery = import.meta.env.DEV && window.location.pathname.replac
 // (src/components/admin/AdminPanel.jsx). Not in the apps: the data is
 // tafac.fr's.
 const showAdminPanel = !isDesktopApp() && !isIosApp() && /^\/bde\/admin(\/\d+)?\/?$/.test(window.location.pathname)
+// /bde/rejoindre/<token>: an invitation to a BDE's team
+// (src/components/admin/JoinTeamPage.jsx), the website only too.
+const showJoinPage = !isDesktopApp() && !isIosApp() && /^\/bde\/rejoindre\/[A-Za-z0-9_-]{20,64}\/?$/.test(window.location.pathname)
 
 // Desktop app: its updates (src/desktopUpdate.js), in a root of their own,
 // before anything else starts. True when the running version can't sign in
@@ -94,7 +97,9 @@ async function start() {
     ? [await import('./dev/DesignGallery.jsx'), { default: () => null }]
     : showAdminPanel
       ? [await import('./components/admin/AdminPanel.jsx'), { default: () => null }]
-      : await Promise.all([import('./App.jsx'), import('./components/ContextMenuHost.jsx')])
+      : showJoinPage
+        ? [await import('./components/admin/JoinTeamPage.jsx'), { default: () => null }]
+        : await Promise.all([import('./App.jsx'), import('./components/ContextMenuHost.jsx')])
   const App = appModule.default
   const ContextMenuHost = hostModule.default
   createRoot(document.getElementById('root')).render(

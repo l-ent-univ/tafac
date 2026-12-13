@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { bdeEventSchedule } from '../bdeEvents'
+import { bdeEventSchedule, ticketSite } from '../bdeEvents'
 import { themeStyle, useBdeThemeColor } from '../bdeTheme'
 import { useSheetDrag } from '../useSheetDrag'
 import BdeGoingButton from './BdeGoingButton'
 import CloseButton from './CloseButton'
 import { GROUP_CARD_CLASSES, GroupRow } from './GroupCard'
-import { BdeLogo } from './PlanningBdeEvent'
+import { BdeLogo, InternalMark } from './PlanningBdeEvent'
 
 // A BDE's event opened (from the planning, or its BDE's « Vie étudiante »
 // page): a sheet as a class's (PlanningEventSheet), washed in the BDE's
 // theme colour (src/bdeTheme.js) rather than a course's. Its BDE (logo and name), its title,
-// then a card with when it is, where, and what the BDE says of it, and in
+// then a card with when it is, where, what the BDE says of it and where its
+// tickets are sold (« Billetterie », opened in a new tab), and in
 // its bottom right corner « J'y vais » (BdeGoingButton, while it isn't
 // over), as on the event's cards.
 // `event`: read with src/bdeEvents.js; `association`: its BDE (name and
@@ -77,6 +78,12 @@ export default function BdeEventSheet({ event, association, onClose, onOpenBde =
                 <span className="flex min-w-0 items-center gap-2">
                   <BdeLogo association={association} size={28} />
                   <span className="min-w-0 truncate font-body text-[14px] font-semibold leading-tight text-text-secondary">{association.name}</span>
+                  {event.internal ? (
+                    <span className="bde-internal-pill">
+                      <InternalMark size={11} />
+                      Interne
+                    </span>
+                  ) : null}
                 </span>
                 <h2 id="bde-event-sheet-title" className="m-0 font-display text-[24px] font-bold leading-[1.15] text-text [overflow-wrap:anywhere] max-sm:text-[22px]">{event.title}</h2>
               </div>
@@ -85,6 +92,8 @@ export default function BdeEventSheet({ event, association, onClose, onOpenBde =
                 <GroupRow icon="ph:calendar-blank" title={days} wrap />
                 {event.place ? <GroupRow icon="ph:map-pin-simple" title={event.place} wrap /> : null}
                 {event.description ? <GroupRow icon="ph:text-align-left" title={event.description} wrap /> : null}
+                {event.ticketUrl ? <GroupRow icon="ph:ticket" title="Billetterie" detail={ticketSite(event.ticketUrl)} href={event.ticketUrl} /> : null}
+                {event.internal ? <GroupRow icon="ph:lock-simple" title="Interne au BDE" detail="Visible de l’équipe du BDE seulement" wrap /> : null}
               </ul>
               {onOpenBde ? (
                 <ul className={`${GROUP_CARD_CLASSES} gd-rise`} style={{ '--d': '120ms' }}>

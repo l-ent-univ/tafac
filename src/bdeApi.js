@@ -11,6 +11,9 @@ import { r } from './register.js'
 const BDE = `${ENT_AUTH_PREFIX}/bde`
 
 async function ask(path, { method = 'GET', body } = {}) {
+  // The gateway takes a change (any but a DELETE) only said to be JSON
+  // (415 otherwise): one with nothing to say sends an empty object.
+  if (body === undefined && method !== 'GET' && method !== 'DELETE') body = {}
   try {
     const response = await serverFetch(`${BDE}${path}`, {
       method,
@@ -96,6 +99,30 @@ export function setEventGoing(eventId, going, establishment, formation) {
   return ask(`/association/events/${eventId}/going${said ? `?${said}` : ''}`, { method: 'PUT', body: { going } })
 }
 
+// A BDE's team (its manager or an admin): its responsables, secretaries
+// and members. A responsable adds and removes the secretaries and the
+// members; only an admin, the responsables.
+export const listTeam = (id) => ask(`/admin/associations/${id}/team`)
+export const addToTeam = (id, login, role) => ask(`/admin/associations/${id}/team`, { method: 'POST', body: { login, role } })
+export const changeTeamRole = (id, roleId, role) => ask(`/admin/associations/${id}/team/${roleId}`, { method: 'PATCH', body: { role } })
+export const removeFromTeam = (id, roleId) => ask(`/admin/associations/${id}/team/${roleId}`, { method: 'DELETE' })
+
+// Its invitation links (its responsable or an admin): one per role, open
+// a week; a new one closes the last. A member's link is for anyone of the
+// BDE's university, a secretary's or a responsable's for one person.
+export const listInvitations = (id) => ask(`/admin/associations/${id}/invitations`)
+export const makeInvitation = (id, role) => ask(`/admin/associations/${id}/invitations/${role}`, { method: 'PUT' })
+export const closeInvitation = (id, role) => ask(`/admin/associations/${id}/invitations/${role}`, { method: 'DELETE' })
+
+// A link's page (main.jsx, JoinTeamPage): /bde/rejoindre/<token>.
+export const JOIN_PATH = '/bde/rejoindre'
+export const JOIN_PATH_PATTERN = /^\/bde\/rejoindre\/([A-Za-z0-9_-]{20,64})\/?$/
+export const joinUrlOf = (token) => `${window.location.origin}${JOIN_PATH}/${token}`
+// What a link gives, read by the student who opened it: { role, expiresAt,
+// association, current }; then joining: { role, joined }.
+export const readInvitation = (token) => ask(`/invitations/${token}`)
+export const acceptInvitation = (token) => ask(`/invitations/${token}`, { method: 'POST', body: {} })
+
 export const listRoles = () => ask('/admin/roles')
 export const grantRole = (role) => ask('/admin/roles', { method: 'POST', body: role })
 export const revokeRole = (id) => ask(`/admin/roles/${id}`, { method: 'DELETE' })
@@ -167,11 +194,22 @@ export function placeLabel(association) {
   return association.formationLabel ? `${establishment} · ${association.formationLabel}` : association.establishment ? `${establishment} · tout l’établissement` : establishment
 }
 
-export const ROLE_LABELS = { admin: 'Admin', bde_manager: 'Responsable BDE' }
+export const ROLE_LABELS = { admin: 'Admin', bde_manager: 'Responsable BDE', bde_secretary: 'Secrétaire BDE', bde_member: 'Membre BDE' }
+// A BDE's responsables at most (tafac-bde MAX_MANAGERS).
+export const MAX_MANAGERS = 2
+
+// A BDE's roles, said in its team.
+export const TEAM_ROLES = [
+  { id: 'bde_manager', label: 'Responsable', plural: 'Responsables' },
+  { id: 'bde_secretary', label: 'Secrétaire', plural: 'Secrétaires' },
+  { id: 'bde_member', label: 'Membre', plural: 'Membres' },
+]
 
 const ERRORS = {
   invalid: 'Valeur refusée',
   forbidden: 'Pas autorisé',
+  other_university: 'BDE d’une autre université',
+  too_many_managers: '2 responsables au plus',
   not_found: 'Introuvable',
   duplicate: 'Existe déjà',
   event_dates: 'Dates refusées',

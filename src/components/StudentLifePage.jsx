@@ -3,7 +3,7 @@ import { Icon } from '@iconify/react'
 import bdeIcon from '../assets/home-icons/bde.png'
 import { themeStyle, useBdeThemeColor } from '../bdeTheme'
 import { bdeAssetUrl, bdeLogoUrl, instagramUrl } from '../bdeApi'
-import { bdeEventSchedule, bdeEventTile, participantsText, readBdeEvents, upcomingBdeEvents } from '../bdeEvents'
+import { bdeEventSchedule, bdeEventTile, isForStudents, participantsText, readBdeEvents, upcomingBdeEvents } from '../bdeEvents'
 import { useHistorySheet } from '../useHistorySheet'
 import { usePageInterval } from '../pageVisit'
 import BdeEventSheet from './BdeEventSheet'
@@ -117,6 +117,7 @@ function EventCard({ event, now, onOpen, editable = false }) {
         onClick={() => onOpen(event)}
         aria-label={editable ? `Modifier « ${event.title} »` : event.title}
       />
+      {event.internal ? <span className="bde-internal-stripes" aria-hidden="true" /> : null}
       <span className="bde-event-tile pointer-events-none" aria-hidden="true">
         <span className="bde-event-tile-weekday">{tile.weekday}</span>
         <span className="bde-event-tile-day">{tile.day}</span>
@@ -135,13 +136,19 @@ function EventCard({ event, now, onOpen, editable = false }) {
               Tout l’établissement
             </span>
           ) : null}
+          {event.internal ? (
+            <span className="bde-internal-pill">
+              <Icon icon="ph:lock-simple-fill" className="bde-event-lock size-[11px] shrink-0" aria-hidden="true" />
+              Interne
+            </span>
+          ) : null}
           {event.place ? (
             <span className="inline-flex min-w-0 items-center gap-1">
               <Icon icon="ph:map-pin-simple" className="size-[15px] shrink-0" aria-hidden="true" />
               <span className="truncate">{event.place}</span>
             </span>
           ) : null}
-          {editable && event.goingCount !== null ? (
+          {editable && event.goingCount !== null && !event.internal ? (
             <span className="inline-flex items-center gap-1 tabular-nums">
               <Icon icon="ph:users-three" className="size-[15px] shrink-0" aria-hidden="true" />
               {participantsText(event.goingCount)}
@@ -177,7 +184,7 @@ function EventCard({ event, now, onOpen, editable = false }) {
 // student). In the editor (`edit`): `add`, the way to add one, at the
 // title's end; `open(event)`, its form; `empty`, what stands for them
 // while there are none.
-function EventsSection({ association, events, edit }) {
+function EventsSection({ association, events, edit, asStudent = false }) {
   // The BDE's theme colour, on its date tiles (src/bdeTheme.js).
   const theme = themeStyle(useBdeThemeColor(association))
   // The time, every few minutes while the page is shown: an event over
@@ -185,8 +192,11 @@ function EventsSection({ association, events, edit }) {
   const [now, setNow] = useState(() => Date.now())
   usePageInterval(() => setNow(Date.now()), 5 * 60 * 1000)
   // Its own: another BDE's for the whole establishment is in the planning,
-  // not on this BDE's page.
-  const upcoming = useMemo(() => upcomingBdeEvents(readBdeEvents(events).filter((event) => !event.from), now), [events, now])
+  // not on this BDE's page. One internal to the BDE: only its team gets
+  // it (the server's answer, the editor's list), and see it here, marked;
+  // never in the page as a student has it (`asStudent`: the editor's
+  // preview).
+  const upcoming = useMemo(() => upcomingBdeEvents(readBdeEvents(events).filter((event) => (asStudent ? isForStudents(event) : !event.from)), now), [events, now, asStudent])
   const [showAll, setShowAll] = useState(false)
   const sheet = useHistorySheet('tafacBdeEventSheet')
   const [opened, setOpened] = useState(null)
@@ -247,6 +257,7 @@ function StudentLifePage({
   onOpenAccount = null,
   showAdministration = false,
   edit = null,
+  asStudent = false,
 }) {
   const isPhone = usePhoneViewport()
   const wallpaperSrc = bdeAssetUrl(association?.wallpaper)
@@ -277,7 +288,7 @@ function StudentLifePage({
         titleId="student-life-page-title"
         titleFontFamily={titleFontFamily}
         coverAction={edit?.cover ?? null}
-        emptyPhoto={Boolean(edit) && !wallpaperSrc}
+        emptyPhoto={Boolean(edit?.cover) && !wallpaperSrc}
         establishment={establishment}
         showUniversityLogo={showUniversityLogo}
         logoSource={logoSource}
@@ -286,7 +297,7 @@ function StudentLifePage({
         onOpenAccount={onOpenAccount}
       />
       {SECTIONS.map((section) => (
-        <section.Section key={section.id} association={association} posts={posts} events={events} edit={edit?.sections?.[section.id] ?? null} />
+        <section.Section key={section.id} association={association} posts={posts} events={events} edit={edit?.sections?.[section.id] ?? null} asStudent={asStudent} />
       ))}
     </section>
   )

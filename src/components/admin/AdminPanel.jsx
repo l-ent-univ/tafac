@@ -16,14 +16,16 @@ import {
   placeLabel,
   revokeRole,
 } from '../../bdeApi'
+import { leaveIfClosed } from '../../bdeEnabled'
 import { getListedUniversities } from '../../universityRuntime'
 import SmoothSurface from '../SmoothSurface'
 import BdePageEditor, { BdePagePreview } from './BdePageEditor'
-import { BUTTON, CARD, FIELD, Logo, Problem, QUIET_BUTTON, Section } from './adminUi'
+import { BUTTON, CARD, FIELD, Logo, Problem, QUIET_BUTTON, RoleIcon, Section } from './adminUi'
 
 // Tafac's admin panel (main.jsx): the bureaux des étudiants and who runs
 // them. /bde/admin lists the BDEs (an admin: every one, a new one, the
-// roles; a manager: theirs), /bde/admin/<id> is one BDE's page, changed
+// roles; a responsable or a secretary: theirs), /bde/admin/<id> is one
+// BDE's page, changed
 // in place (BdePageEditor.jsx: it has the whole window), moved between
 // without loading the page again. Anyone else signed in is told their
 // identifier, to give it to an admin. The rights are the server's
@@ -183,7 +185,8 @@ function RolesSection({ me, associations }) {
   }, [load])
 
   const nameOf = (id) => associations.find((association) => association.id === id)?.name ?? `BDE ${id}`
-  const needsAssociation = values.role === 'bde_manager'
+  // Every role but an admin's is in one BDE.
+  const needsAssociation = values.role !== 'admin'
 
   return (
     <Section title="Rôles" icon="ph:users-three">
@@ -193,6 +196,7 @@ function RolesSection({ me, associations }) {
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {roles.map((role) => (
             <li key={role.id ?? `named-${role.university}-${role.login}`} className="flex min-w-0 items-center gap-3 rounded-[10px] px-2 py-1.5 text-[13px] hover:bg-bg-subtle">
+              <RoleIcon role={role.role} size={24} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="min-w-0 truncate font-body text-[14px] font-medium text-text">{role.login}<span className="font-normal text-text-muted"> · {role.university}</span></span>
                 <span className="min-w-0 truncate font-body text-[13px] text-text-muted">
@@ -272,10 +276,15 @@ function bdeIdOf(pathname) {
   return id ? Number(id) : null
 }
 
-// The one BDE a manager has, when they manage one only and aren't an
-// admin; else null.
+// The BDEs a person has in the panel: those they are responsable or
+// secretary of (a member has nothing there).
+const panelBdesOf = (me) => [...new Set([...(me?.manages ?? []), ...(me?.secretaryOf ?? [])])]
+
+// The one BDE a responsable or secretary has, when they have one only and
+// aren't an admin; else null.
 function soleBdeOf(me) {
-  return me && !me.admin && me.manages?.length === 1 ? Number(me.manages[0]) : null
+  const theirs = panelBdesOf(me)
+  return me && !me.admin && theirs.length === 1 ? Number(theirs[0]) : null
 }
 
 export default function AdminPanel() {
@@ -310,18 +319,20 @@ export default function AdminPanel() {
     ;(async () => {
       const who = await getBdeMe()
       if (!current) return
+      // No bureaux des étudiants on this server: no panel either.
+      if (leaveIfClosed(who)) return
       if (who.status === 401) return setState('signed-out')
       if (!who.ok) {
         setProblem(errorText(who))
         return setState('error')
       }
       setMe(who.data)
-      if (!who.data.admin && who.data.manages.length === 0) return setState('no-access')
+      if (!who.data.admin && panelBdesOf(who.data).length === 0) return setState('no-access')
       const listed = await listAssociations()
       if (!current) return
       if (listed.ok) setAssociations(listed.data.associations)
       else setProblem(errorText(listed))
-      // A manager of one BDE only, not an admin: no list to pick from,
+      // Of one BDE only, not an admin: no list to pick from,
       // straight to its page (the address too, in place of the list's).
       const only = soleBdeOf(who.data)
       if (only != null && bdeIdOf(window.location.pathname) == null) {

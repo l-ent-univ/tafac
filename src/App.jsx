@@ -74,7 +74,9 @@ import MailPage from './components/MailPage'
 import AssiduityPage from './components/AssiduityPage'
 import StudentLifePage from './components/StudentLifePage'
 import { forgetBdeRights, useCanAdminister } from './useCanAdminister'
+import { takeJoinLink } from './bdeJoinReturn'
 import { forgetStudentBde, useStudentBde } from './useStudentBde'
+import { useBdeEnabled } from './useBdeEnabled'
 import { clearKeptBde } from './bdeKept.js'
 import { bdeAssetUrl } from './bdeApi'
 import { toFormationSlug } from './formationSlug'
@@ -2071,7 +2073,8 @@ function App() {
   // shows, src/useStudentBde.js).
   const studentBde = useStudentBde(establishment, toFormationSlug(selectedTp?.programLabel) || null, { enabled: sessionState.authenticated, user: sessionState.user })
   const studentLife = Boolean(studentBde?.association)
-  // « Administration » on « Vie étudiante », for an admin or a BDE's manager.
+  // « Administration » on « Vie étudiante », for an admin or a BDE's
+  // responsable or secretary.
   const canAdminister = useCanAdminister(studentLife)
   const navOptions = useMemo(() => ({ gradesSupported, demo: isDemoAccount, studentLife }), [gradesSupported, isDemoAccount, studentLife])
   const hasGradesPage = useMemo(
@@ -2434,6 +2437,12 @@ function App() {
   // (those pages handle them); « Précédent » and « Suivant » are Moodle's
   // own, there only where Moodle is a page.
   const isSignedIn = sessionState.authenticated && !sessionState.checking
+  // Signed in from an invitation link (JoinTeamPage): back to it.
+  useEffect(() => {
+    if (!isSignedIn) return
+    const link = takeJoinLink()
+    if (link) window.location.assign(link)
+  }, [isSignedIn])
   const desktopMenuPages = useMemo(
     () => (isSignedIn ? buildNavItems(establishment, navOptions).filter((item) => item.page).map((item) => ({ id: item.page, label: item.label })) : []),
     [isSignedIn, establishment, navOptions],
@@ -2497,12 +2506,15 @@ function App() {
     })
   }, [sessionState.user])
 
-  const widgetToggles = useMemo(() => getHomeWidgets(establishment, { gradesAvailable: hasGradesPage }).map((widget) => ({
+  // The BDE's card is one of them only where the server has the bureaux
+  // des étudiants open (src/bdeEnabled.js): listed again when it says so.
+  const bdeOpen = useBdeEnabled()
+  const widgetToggles = useMemo(() => getHomeWidgets(establishment, { gradesAvailable: hasGradesPage }).filter((widget) => widget.id !== 'bde' || bdeOpen).map((widget) => ({
     id: widget.id,
     label: widget.label,
     icon: widget.icon,
     visible: !hiddenWidgets.includes(widget.id),
-  })), [establishment, hasGradesPage, hiddenWidgets])
+  })), [establishment, hasGradesPage, hiddenWidgets, bdeOpen])
 
   const handleShowPlanningWeekendChange = useCallback((show) => {
     persistShowPlanningWeekend(show, sessionState.user)

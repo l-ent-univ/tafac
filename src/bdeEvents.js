@@ -40,6 +40,37 @@ function readFrom(raw) {
   return { id: raw.id, name: text(raw.name), logo: typeof raw.logo === 'string' ? raw.logo : null, themeColor: typeof raw.themeColor === 'string' ? raw.themeColor : null }
 }
 
+// The longest ticket link the server keeps (tafac-bde MAX_TICKET_URL_CHARS).
+export const MAX_TICKET_URL = 300
+
+// A ticket link as typed, as the server reads it: an https address of a
+// named host (no address of numbers, no login in it), « https:// » added
+// when left out. Null for anything else (http, javascript:, data:…).
+export function readTicketUrl(given) {
+  if (typeof given !== 'string') return null
+  const text = given.trim()
+  if (!text || /\s/.test(text)) return null
+  let url
+  try {
+    url = new URL(text.includes('://') ? text : `https://${text}`)
+  } catch {
+    return null
+  }
+  const host = url.hostname
+  const named = host.includes('.') && !host.startsWith('.') && !host.endsWith('.') && !/^[\d.]+$/.test(host) && !host.startsWith('[')
+  if (url.protocol !== 'https:' || !named || url.username || url.password) return null
+  return url.href.length <= MAX_TICKET_URL ? url.href : null
+}
+
+// A ticket link's site, as said beside it: « helloasso.com ».
+export const ticketSite = (url) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
 export function readBdeEvent(raw) {
   const id = Number(raw?.id)
   const title = text(raw?.title)
@@ -56,6 +87,12 @@ export function readBdeEvent(raw) {
     // (in the student's answer), that BDE: { id, name, logo, themeColor }.
     wide: raw.wide === true,
     from: readFrom(raw.from),
+    // For its BDE's team only (responsables, secretaries, members: their
+    // planning), never its students.
+    internal: raw.internal === true,
+    // Where its tickets are sold (« Billetterie »): an https address only,
+    // whatever was answered (it is opened as it is).
+    ticketUrl: readTicketUrl(raw.ticketUrl),
   }
   if (raw.allDay) {
     if (!isDayKey(raw.startDay) || !isDayKey(raw.endDay) || raw.endDay < raw.startDay) return null
@@ -77,6 +114,10 @@ export function readBdeEvent(raw) {
 export function readBdeEvents(list) {
   return (Array.isArray(list) ? list : []).map(readBdeEvent).filter(Boolean).sort((left, right) => left.start - right.start || left.end - right.end)
 }
+
+// What the BDE shows its students (« Vie étudiante », « Accueil »'s
+// card): its own events, none internal to it.
+export const isForStudents = (event) => !event.from && !event.internal
 
 // Those not over at `now`, in order (« Vie étudiante », the editor).
 export function upcomingBdeEvents(events, now) {
@@ -135,7 +176,7 @@ export function attendanceStats(event, events = []) {
     ...detail.formations.map((entry) => ({ label: formationName(entry.formation), count: entry.count })),
     ...(detail.others ? [{ label: 'Autres formations', count: detail.others, others: true }] : []),
   ].map((entry) => ({ ...entry, share: total ? entry.count / total : 0 })) : []
-  const ranked = [event, ...events.filter((other) => other.id !== event.id && other.goingCount != null)]
+  const ranked = [event, ...events.filter((other) => other.id !== event.id && other.goingCount != null && !other.internal)]
     .map((entry) => ({ id: entry.id, title: entry.title, startDay: entry.startDay, count: entry.id === event.id ? total : entry.goingCount, current: entry.id === event.id }))
     .sort((left, right) => right.count - left.count || (left.startDay ?? '').localeCompare(right.startDay ?? ''))
   const others = ranked.filter((entry) => !entry.current)
@@ -290,7 +331,7 @@ function momentOf(day, time) {
 // A new event's form: tomorrow, from 18:00 to 20:00.
 export function newEventForm(now) {
   const day = addDays(toDayKey(now), 1)
-  return { title: '', allDay: false, startDay: day, startTime: '18:00', endDay: day, endTime: '20:00', place: '', description: '', wide: false }
+  return { title: '', allDay: false, startDay: day, startTime: '18:00', endDay: day, endTime: '20:00', place: '', description: '', ticketUrl: '', wide: false, internal: false }
 }
 
 // A new event's form at `day` from `hour` (a half hour: 14.5 is 14:30),
@@ -300,7 +341,7 @@ export function eventFormAt(day, hour) {
   const start = parseDayKey(day)
   start.setHours(Math.floor(hour), Math.round((hour % 1) * 60), 0, 0)
   const end = start.getTime() + 2 * HOUR_MS
-  return { title: '', allDay: false, startDay: day, startTime: timeOf(start.getTime()), endDay: toDayKey(end), endTime: timeOf(end), place: '', description: '', wide: false }
+  return { title: '', allDay: false, startDay: day, startTime: timeOf(start.getTime()), endDay: toDayKey(end), endTime: timeOf(end), place: '', description: '', ticketUrl: '', wide: false, internal: false }
 }
 
 // An event's form, to change it.
@@ -314,7 +355,9 @@ export function eventFormOf(event) {
     endTime: event.allDay ? '20:00' : timeOf(event.end),
     place: event.place ?? '',
     description: event.description ?? '',
+    ticketUrl: event.ticketUrl ?? '',
     wide: Boolean(event.wide),
+    internal: Boolean(event.internal),
   }
 }
 
@@ -342,6 +385,9 @@ export function eventRequestOf(form, now) {
   if (!title) return { problem: 'Un titre est nécessaire' }
   const place = String(form.place ?? '').replace(/\s+/g, ' ').trim() || null
   const description = String(form.description ?? '').trim() || null
+  const typedTicket = String(form.ticketUrl ?? '').trim()
+  const ticketUrl = typedTicket ? readTicketUrl(typedTicket) : null
+  if (typedTicket && !ticketUrl) return { problem: 'Lien de billetterie invalide (https)' }
   let start
   let end
   if (form.allDay) {
@@ -359,7 +405,9 @@ export function eventRequestOf(form, now) {
   if (end <= now) return { problem: 'Cette date est déjà passée' }
   if (start > now + MAX_EVENT_DAYS_AHEAD * DAY_MS) return { problem: 'Un an à l’avance au plus' }
   const dates = form.allDay ? { allDay: true, startDay: form.startDay, endDay: form.endDay } : { allDay: false, start, end }
-  return { body: { title, ...dates, place, description, wide: Boolean(form.wide) } }
+  // Internal: for its team only, never for the whole establishment.
+  const internal = Boolean(form.internal)
+  return { body: { title, ...dates, place, description, ticketUrl, wide: !internal && Boolean(form.wide), internal } }
 }
 
 // Its first day as a card's tile says it: « jeu. », « 11 », « déc. ».

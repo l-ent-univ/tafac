@@ -7,12 +7,14 @@ import {
   bdePlanningEvents,
   eventFormOf,
   eventRequestOf,
+  isForStudents,
   moveEventStart,
   newEventForm,
   readBdeEvent,
   readBdeEvents,
   upcomingBdeEvents,
   withBdeEvents,
+  ticketSite,
 } from '../src/bdeEvents.js'
 import { layoutDayBlocks } from '../src/planningGrid.js'
 import { listWeekDays, toPlanningEvent } from '../src/planningEvents.js'
@@ -24,7 +26,7 @@ const days = (id, title, startDay, endDay) => ({ id, title, allDay: true, startD
 
 test('the server’s events are read, and those it can’t be are left out', () => {
   const evening = readBdeEvent(timed(1, ' Soirée ', at(12, 11, 21), at(12, 12, 2), { place: ' Le Pixie ', description: '' }))
-  assert.deepEqual(evening, { id: 1, title: 'Soirée', place: 'Le Pixie', description: null, going: null, goingCount: null, attendance: null, wide: false, from: null, allDay: false, start: at(12, 11, 21), end: at(12, 12, 2), startDay: '2026-12-11', endDay: '2026-12-12' })
+  assert.deepEqual(evening, { id: 1, title: 'Soirée', place: 'Le Pixie', description: null, going: null, goingCount: null, attendance: null, wide: false, from: null, internal: false, ticketUrl: null, allDay: false, start: at(12, 11, 21), end: at(12, 12, 2), startDay: '2026-12-11', endDay: '2026-12-12' })
   const wei = readBdeEvent(days(2, 'WEI', '2026-12-12', '2026-12-14'))
   assert.deepEqual([wei.start, wei.end, wei.startDay, wei.endDay], [at(12, 12, 0), at(12, 15, 0), '2026-12-12', '2026-12-14'])
   // Ending at midnight: its last day is the one before.
@@ -111,18 +113,29 @@ test('when an event is, in words', () => {
 test('the editor’s form sends what the server keeps, and says what it would refuse', () => {
   const now = at(12, 9, 10)
   const form = newEventForm(now)
-  assert.deepEqual(form, { title: '', allDay: false, startDay: '2026-12-10', startTime: '18:00', endDay: '2026-12-10', endTime: '20:00', place: '', description: '', wide: false })
+  assert.deepEqual(form, { title: '', allDay: false, startDay: '2026-12-10', startTime: '18:00', endDay: '2026-12-10', endTime: '20:00', place: '', description: '', ticketUrl: '', wide: false, internal: false })
   assert.deepEqual(eventRequestOf(form, now), { problem: 'Un titre est nécessaire' })
   const filled = { ...form, title: '  Soirée   de Noël ', place: '  ', description: ' Venez déguisés \n' }
-  assert.deepEqual(eventRequestOf(filled, now), { body: { title: 'Soirée de Noël', allDay: false, start: at(12, 10, 18), end: at(12, 10, 20), place: null, description: 'Venez déguisés', wide: false } })
+  assert.deepEqual(eventRequestOf(filled, now), { body: { title: 'Soirée de Noël', allDay: false, start: at(12, 10, 18), end: at(12, 10, 20), place: null, description: 'Venez déguisés', ticketUrl: null, wide: false, internal: false } })
   assert.equal(eventRequestOf({ ...filled, wide: true }, now).body.wide, true)
+  // A ticket link: https only, « https:// » added, read again as the server does.
+  assert.equal(eventRequestOf({ ...filled, ticketUrl: ' helloasso.com/gala ' }, now).body.ticketUrl, 'https://helloasso.com/gala')
+  for (const refused of ['http://helloasso.com/gala', 'javascript:alert(1)', 'https://user:pw@a.fr', 'https://127.0.0.1/x', 'https://localhost', 'hello asso.com']) {
+    assert.deepEqual(eventRequestOf({ ...filled, ticketUrl: refused }, now), { problem: 'Lien de billetterie invalide (https)' }, refused)
+  }
+  // Answered: only an https address is kept, whatever came.
+  assert.equal(readBdeEvent({ id: 1, title: 'x', allDay: false, start: 1, end: 2, ticketUrl: 'javascript:alert(1)' }).ticketUrl, null)
+  assert.equal(readBdeEvent({ id: 1, title: 'x', allDay: false, start: 1, end: 2, ticketUrl: 'https://www.weezevent.com/gala' }).ticketUrl, 'https://www.weezevent.com/gala')
+  assert.equal(ticketSite('https://www.weezevent.com/gala'), 'weezevent.com')
+  // Internal: for the BDE's managers only, never for the whole establishment too.
+  assert.deepEqual(eventRequestOf({ ...filled, wide: true, internal: true }, now).body, { title: 'Soirée de Noël', allDay: false, start: at(12, 10, 18), end: at(12, 10, 20), place: null, description: 'Venez déguisés', ticketUrl: null, wide: false, internal: true })
   assert.deepEqual(eventRequestOf({ ...filled, endTime: '17:00' }, now), { problem: 'La fin doit être après le début' })
   assert.deepEqual(eventRequestOf({ ...filled, endTime: '' }, now), { problem: 'Date ou heure incomplète' })
   assert.deepEqual(eventRequestOf({ ...filled, startDay: '2026-12-01', endDay: '2026-12-01' }, now), { problem: 'Cette date est déjà passée' })
   assert.deepEqual(eventRequestOf({ ...filled, endDay: '2026-12-25' }, now), { problem: '14 jours au plus' })
   assert.deepEqual(eventRequestOf({ ...filled, startDay: '2028-01-10', endDay: '2028-01-10' }, now), { problem: 'Un an à l’avance au plus' })
   // Whole days: the days themselves, the last one included.
-  assert.deepEqual(eventRequestOf({ ...filled, allDay: true, endDay: '2026-12-11' }, now).body, { title: 'Soirée de Noël', allDay: true, startDay: '2026-12-10', endDay: '2026-12-11', place: null, description: 'Venez déguisés', wide: false })
+  assert.deepEqual(eventRequestOf({ ...filled, allDay: true, endDay: '2026-12-11' }, now).body, { title: 'Soirée de Noël', allDay: true, startDay: '2026-12-10', endDay: '2026-12-11', place: null, description: 'Venez déguisés', ticketUrl: null, wide: false, internal: false })
   assert.equal(eventRequestOf({ ...filled, allDay: true, endDay: '2026-12-23' }, now).body.endDay, '2026-12-23')
   assert.deepEqual(eventRequestOf({ ...filled, allDay: true, endDay: '2026-12-24' }, now), { problem: '14 jours au plus' })
 })
@@ -137,9 +150,9 @@ test('a start moved takes the end along, and an event opens in its form as it is
   assert.deepEqual(moveEventStart(wei, { startDay: '2026-12-17' }), { ...wei, startDay: '2026-12-17', endDay: '2026-12-19' })
 
   const evening = readBdeEvent(timed(1, 'Soirée', at(12, 10, 21), at(12, 11, 2), { place: 'Le Pixie' }))
-  assert.deepEqual(eventFormOf(evening), { title: 'Soirée', allDay: false, startDay: '2026-12-10', startTime: '21:00', endDay: '2026-12-11', endTime: '02:00', place: 'Le Pixie', description: '', wide: false })
+  assert.deepEqual(eventFormOf(evening), { title: 'Soirée', allDay: false, startDay: '2026-12-10', startTime: '21:00', endDay: '2026-12-11', endTime: '02:00', place: 'Le Pixie', description: '', ticketUrl: '', wide: false, internal: false })
   const weekend = readBdeEvent(days(2, 'WEI', '2026-12-18', '2026-12-20'))
-  assert.deepEqual(eventFormOf(weekend), { title: 'WEI', allDay: true, startDay: '2026-12-18', startTime: '18:00', endDay: '2026-12-20', endTime: '20:00', place: '', description: '', wide: false })
+  assert.deepEqual(eventFormOf(weekend), { title: 'WEI', allDay: true, startDay: '2026-12-18', startTime: '18:00', endDay: '2026-12-20', endTime: '20:00', place: '', description: '', ticketUrl: '', wide: false, internal: false })
 })
 
 test('the next event is the first not over, one under way included', async () => {
@@ -169,7 +182,7 @@ test('how many go, as the BDE reads it, and its detail', async () => {
 test('a new event from the planning starts at the half hour clicked, two hours long', async () => {
   const { eventFormAt } = await import('../src/bdeEvents.js')
   const { halfHourAt, yForHour, FIRST_HOUR, LAST_HOUR } = await import('../src/planningGrid.js')
-  assert.deepEqual(eventFormAt('2026-12-10', 14.5), { title: '', allDay: false, startDay: '2026-12-10', startTime: '14:30', endDay: '2026-12-10', endTime: '16:30', place: '', description: '', wide: false })
+  assert.deepEqual(eventFormAt('2026-12-10', 14.5), { title: '', allDay: false, startDay: '2026-12-10', startTime: '14:30', endDay: '2026-12-10', endTime: '16:30', place: '', description: '', ticketUrl: '', wide: false, internal: false })
   const late = eventFormAt('2026-12-10', 23)
   assert.deepEqual([late.endDay, late.endTime], ['2026-12-11', '01:00'])
   assert.equal(eventRequestOf({ ...eventFormAt('2026-12-10', 14.5), title: 'Jeux' }, at(12, 9, 12)).body.start, at(12, 10, 14, 30))
@@ -201,6 +214,19 @@ test('another BDE’s event for the whole establishment is under its own name, e
   assert.deepEqual(entries.map((entry) => entry.association.name), ['BDE MMI', 'BDE IUT'])
   // Without a BDE of their own: the other's only.
   assert.deepEqual(bdePlanningEvents(events, null).map((entry) => entry.event.id), [5])
+})
+
+test('an internal event is in its managers’ planning, not on the BDE’s page nor its card', () => {
+  const other = { id: 3, name: 'BDE IUT', logo: null, themeColor: null }
+  const events = readBdeEvents([
+    timed(5, 'Réunion', at(12, 10, 12), at(12, 10, 13), { internal: true }),
+    timed(6, 'Réunion IUT', at(12, 10, 14), at(12, 10, 15), { internal: true, from: other }),
+    timed(7, 'Afterwork', at(12, 10, 18), at(12, 10, 20)),
+  ])
+  assert.deepEqual(events.map((event) => event.internal), [true, true, false])
+  assert.deepEqual(bdePlanningEvents(events, BDE).map((entry) => entry.association.name), ['BDE MMI', 'BDE IUT', 'BDE MMI'])
+  assert.deepEqual(events.filter(isForStudents).map((event) => event.id), [7])
+  assert.equal(eventFormOf(events[0]).internal, true)
 })
 
 test('the sign-ups’ chart has a place for every point, with no one yet or a single day too', async () => {

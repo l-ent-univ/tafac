@@ -22,7 +22,7 @@ test('whole days moved keep their number of days over a clock change', () => {
   const day = { ...weekend, startDay: '2027-03-28', endDay: '2027-03-28' }
   assert.deepEqual(moveEventStart(day, { startDay: '2027-03-29' }), { ...day, startDay: '2027-03-29', endDay: '2027-03-29' })
   // What is sent says the same days.
-  assert.deepEqual(eventRequestOf(moveEventStart(weekend, { startDay: '2027-04-03' }), new Date(2027, 2, 1).getTime()).body, { title: 'WEI', allDay: true, startDay: '2027-04-03', endDay: '2027-04-05', place: null, description: null, wide: false })
+  assert.deepEqual(eventRequestOf(moveEventStart(weekend, { startDay: '2027-04-03' }), new Date(2027, 2, 1).getTime()).body, { title: 'WEI', allDay: true, startDay: '2027-04-03', endDay: '2027-04-05', place: null, description: null, ticketUrl: null, wide: false, internal: false })
 })
 
 test('hours moved over a clock change last as long', () => {

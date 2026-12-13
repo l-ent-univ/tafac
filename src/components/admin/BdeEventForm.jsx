@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '@iconify/react'
-import { MAX_EVENT_DESCRIPTION, MAX_EVENT_PLACE, MAX_EVENT_TITLE, eventFormOf, eventRequestOf, moveEventStart, newEventForm } from '../../bdeEvents'
+import { MAX_EVENT_DESCRIPTION, MAX_EVENT_PLACE, MAX_EVENT_TITLE, MAX_TICKET_URL, eventFormOf, eventRequestOf, moveEventStart, newEventForm } from '../../bdeEvents'
 import { useSheetDrag } from '../../useSheetDrag'
 import CloseButton from '../CloseButton'
 import ConfirmDialog from '../ConfirmDialog'
+import SegmentedControl from '../SegmentedControl'
 import Switch from '../Switch'
 import { BUTTON, DANGER_BUTTON, FIELD, Problem, QUIET_BUTTON } from './adminUi'
 
@@ -14,6 +15,42 @@ import { BUTTON, DANGER_BUTTON, FIELD, Problem, QUIET_BUTTON } from './adminUi'
 // click on the grid). An event already there opens in its own panel, with
 // its numbers beside the same form (BdeEventDetail). Loaded with the
 // panel, or when the planning first asks for it: never with the app.
+
+const KINDS = [
+  { value: 'external', label: 'Externe', icon: 'ph:users-three' },
+  { value: 'internal', label: 'Interne', icon: 'ph:lock-simple' },
+]
+
+// The form's grouped rows (« Quand », who sees it), as the app's cards of
+// rows (GroupCard).
+const FORM_CARD = 'widget-card widget-card-visible flex min-w-0 flex-col border bg-widget-bg p-1 [--modal-nested-inset:4px] modal-inner-corners'
+
+// A row of a card: its icon in a box, its name (and a second line), what
+// it holds at its end (a switch).
+function CardRow({ icon, title, detail = null, children = null }) {
+  return (
+    <div className="flex min-h-12 min-w-0 items-center gap-3 py-1.5 pr-2 pl-2">
+      <span className="glass-solid inline-flex size-7 shrink-0 items-center justify-center corners-[8px] text-text-secondary" aria-hidden="true">
+        <Icon icon={icon} className="size-[15px]" />
+      </span>
+      <span className="grid min-w-0 flex-1 gap-[3px]" aria-hidden={children ? 'true' : undefined}>
+        <span className="truncate font-body text-[14px] font-semibold leading-[1.2] text-text">{title}</span>
+        {detail ? <span className="truncate font-body text-[12.5px] font-medium leading-[1.2] text-text-muted">{detail}</span> : null}
+      </span>
+      {children}
+    </div>
+  )
+}
+
+// « Début », « Fin »: its name, then its day and its hour.
+function WhenRow({ label, children }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 py-1 pr-1 pl-3">
+      <span className="w-11 shrink-0 font-body text-[13.5px] font-medium text-text-muted" aria-hidden="true">{label}</span>
+      {children}
+    </div>
+  )
+}
 
 // A sheet of the editor's, as the app's others (a dialog in the middle
 // from 600px): « Réglages » on a phone (what the panel holds beside the
@@ -107,12 +144,20 @@ export function EventForm({ event, initial = null, scope = null, hideRemove = fa
 
   return (
     <form className="flex min-w-0 flex-col gap-4 text-[15px]" onSubmit={submit}>
+      {/* External: for its students. Internal: for the BDE's managers only,
+          in their planning (a meeting of the bureau). */}
+      <SegmentedControl
+        options={KINDS}
+        value={form.internal ? 'internal' : 'external'}
+        onChange={(kind) => set(kind === 'internal' ? { internal: true, wide: false } : { internal: false })}
+        label="Type d’événement"
+      />
       <FormField label="Titre">
         <input
           className={`${FIELD} h-10`}
           value={form.title}
           maxLength={MAX_EVENT_TITLE}
-          placeholder="Soirée d’intégration"
+          placeholder={form.internal ? 'Réunion du bureau' : 'Soirée d’intégration'}
           aria-required="true"
           // A new one starts with its title; one opened to change isn't
           // typed in at once (a phone's keyboard would cover it).
@@ -121,35 +166,65 @@ export function EventForm({ event, initial = null, scope = null, hideRemove = fa
           onChange={(change) => set({ title: change.target.value })}
         />
       </FormField>
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <span className="font-body text-[14px] font-medium text-text" aria-hidden="true">Toute la journée</span>
-        <Switch checked={form.allDay} onChange={(allDay) => set({ allDay })} label="Toute la journée" disabled={busy} />
+      {/* When: a whole day or hours, its start and its end. */}
+      <div className={FORM_CARD}>
+        <CardRow icon="ph:sun-horizon" title="Toute la journée">
+          <Switch checked={form.allDay} onChange={(allDay) => set({ allDay })} label="Toute la journée" disabled={busy} />
+        </CardRow>
+        <span className="mx-3 h-px bg-border" aria-hidden="true" />
+        <WhenRow label="Début">
+          <input type="date" className={`${FIELD} flex-1`} value={form.startDay} aria-label={form.allDay ? 'Premier jour' : 'Jour de début'} required disabled={busy} onChange={(change) => moveStart({ startDay: change.target.value })} />
+          {form.allDay ? null : (
+            <input type="time" className={`${FIELD} w-[112px]`} value={form.startTime} aria-label="Heure de début" required disabled={busy} onChange={(change) => moveStart({ startTime: change.target.value })} />
+          )}
+        </WhenRow>
+        <WhenRow label="Fin">
+          <input type="date" className={`${FIELD} flex-1`} value={form.endDay} min={form.startDay} aria-label={form.allDay ? 'Dernier jour' : 'Jour de fin'} required disabled={busy} onChange={(change) => set({ endDay: change.target.value })} />
+          {form.allDay ? null : (
+            <input type="time" className={`${FIELD} w-[112px]`} value={form.endTime} aria-label="Heure de fin" required disabled={busy} onChange={(change) => set({ endTime: change.target.value })} />
+          )}
+        </WhenRow>
       </div>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-3">
-        <FormField label={form.allDay ? 'Premier jour' : 'Début'}>
-          <input type="date" className={`${FIELD} h-10`} value={form.startDay} required disabled={busy} onChange={(change) => moveStart({ startDay: change.target.value })} />
-        </FormField>
-        {form.allDay ? <span /> : (
-          <input type="time" className={`${FIELD} h-10 w-[128px]`} value={form.startTime} aria-label="Heure de début" required disabled={busy} onChange={(change) => moveStart({ startTime: change.target.value })} />
+      {/* Who sees it, as the kind picked says: an external one for the
+          BDE's students, or every student of its establishment (their
+          formations then said in its numbers); an internal one for its
+          managers only. */}
+      <div className={FORM_CARD}>
+        {form.internal ? (
+          <CardRow icon="ph:lock-simple" title="Responsables du BDE" detail="Dans leur planning seulement" />
+        ) : (
+          <CardRow
+            icon="ph:buildings"
+            title={scope ? 'Tout l’établissement' : 'Toute l’université'}
+            detail={scope ? `${scope}, toutes formations` : 'Tous les établissements'}
+          >
+            <Switch checked={Boolean(form.wide)} onChange={(wide) => set({ wide })} label={scope ? `Pour tout l’établissement, ${scope}` : 'Pour toute l’université'} disabled={busy} />
+          </CardRow>
         )}
-        <FormField label={form.allDay ? 'Dernier jour' : 'Fin'}>
-          <input type="date" className={`${FIELD} h-10`} value={form.endDay} min={form.startDay} required disabled={busy} onChange={(change) => set({ endDay: change.target.value })} />
-        </FormField>
-        {form.allDay ? <span /> : (
-          <input type="time" className={`${FIELD} h-10 w-[128px]`} value={form.endTime} aria-label="Heure de fin" required disabled={busy} onChange={(change) => set({ endTime: change.target.value })} />
-        )}
-      </div>
-      {/* For every student of the BDE's establishment, not only its own
-          (their formations then said in its numbers). */}
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <span className="grid min-w-0 gap-0.5" aria-hidden="true">
-          <span className="font-body text-[14px] font-medium text-text">{scope ? 'Pour tout l’établissement' : 'Pour toute l’université'}</span>
-          {scope ? <span className="truncate font-body text-[12.5px] text-text-muted">{scope}, toutes formations</span> : null}
-        </span>
-        <Switch checked={Boolean(form.wide)} onChange={(wide) => set({ wide })} label={scope ? `Pour tout l’établissement, ${scope}` : 'Pour toute l’université'} disabled={busy} />
       </div>
       <FormField label="Lieu">
-        <input className={`${FIELD} h-10`} value={form.place} maxLength={MAX_EVENT_PLACE} placeholder="Facultatif" disabled={busy} onChange={(change) => set({ place: change.target.value })} />
+        <span className="relative flex min-w-0">
+          <Icon icon="ph:map-pin-simple" className="pointer-events-none absolute top-1/2 left-3 size-[17px] -translate-y-1/2 text-text-muted" aria-hidden="true" />
+          <input className={`${FIELD} h-10 w-full pl-9`} value={form.place} maxLength={MAX_EVENT_PLACE} placeholder="Facultatif" disabled={busy} onChange={(change) => set({ place: change.target.value })} />
+        </span>
+      </FormField>
+      <FormField label="Billetterie">
+        <span className="relative flex min-w-0">
+          <Icon icon="ph:ticket" className="pointer-events-none absolute top-1/2 left-3 size-[17px] -translate-y-1/2 text-text-muted" aria-hidden="true" />
+          <input
+            className={`${FIELD} h-10 w-full pl-9`}
+            type="url"
+            inputMode="url"
+            value={form.ticketUrl ?? ''}
+            maxLength={MAX_TICKET_URL}
+            placeholder="Lien HelloAsso, Weezevent… (facultatif)"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            disabled={busy}
+            onChange={(change) => set({ ticketUrl: change.target.value })}
+          />
+        </span>
       </FormField>
       <FormField label="Description">
         <span className="relative flex min-w-0">
@@ -194,7 +269,7 @@ export function EventForm({ event, initial = null, scope = null, hideRemove = fa
           if (!(await onRemove())) setBusy(false)
         }}
       >
-        Il disparaît de la page et du planning des étudiants
+        {form.internal ? 'Il disparaît du planning des responsables' : 'Il disparaît de la page et du planning des étudiants'}
       </ConfirmDialog>
     </form>
   )

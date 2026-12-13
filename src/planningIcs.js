@@ -121,7 +121,8 @@ function dayAfter(dayKey) {
 
 // A BDE's event (src/bdeEvents.js's, with `bdeName`): its own UID (from its
 // id on tafac.fr, so importing again updates it), a whole day as DATEs,
-// its BDE then what it says of it in the DESCRIPTION, filed under « BDE ».
+// its BDE then what it says of it in the DESCRIPTION, its ticket link as
+// its URL, filed under « BDE ».
 function bdeEventLines(event, { stamp, sequence }) {
   const lines = [
     'BEGIN:VEVENT',
@@ -134,8 +135,10 @@ function bdeEventLines(event, { stamp, sequence }) {
     `SUMMARY:${escapeIcsText(event.title)}`,
   ]
   if (event.place) lines.push(`LOCATION:${escapeIcsText(event.place)}`)
-  const description = [event.bdeName, event.description].filter(Boolean).join('\n')
+  // Its ticket link: in the DESCRIPTION too, for the apps that show no URL.
+  const description = [event.bdeName, event.description, event.ticketUrl ? `Billetterie : ${event.ticketUrl}` : null].filter(Boolean).join('\n')
   if (description) lines.push(`DESCRIPTION:${escapeIcsText(description)}`)
+  if (event.ticketUrl) lines.push(`URL:${event.ticketUrl}`)
   lines.push('CATEGORIES:BDE', 'END:VEVENT')
   return lines
 }

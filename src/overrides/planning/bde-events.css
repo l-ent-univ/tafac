@@ -359,3 +359,71 @@
 .bde-next-event {
   transition: background-color 150ms ease;
 }
+
+/* ── Internal to its BDE ──
+   For its managers only (src/bdeEvents.js: `internal`): stripes across its
+   wash, as busy time is drawn, a lock by its name or its title
+   (PlanningBdeEvent.jsx: InternalMark), and « Interne » in a pill where
+   there is room (the list's card, its sheet). */
+
+.bde-event.is-internal .bde-event-wash {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--accent) 12%, transparent) 0 5px,
+    transparent 5px 11px
+  );
+}
+
+:where([data-theme="dark"]) .bde-event.is-internal .bde-event-wash {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--accent-dark) 17%, transparent) 0 5px,
+    transparent 5px 11px
+  );
+}
+
+.bde-event-lock {
+  color: var(--bde-ink, var(--color-text-secondary));
+}
+
+.bde-internal-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 7px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--bde-ink, var(--color-text-secondary));
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+:where([data-theme="dark"]) .bde-internal-pill {
+  background-color: color-mix(in srgb, var(--accent-dark) 20%, transparent);
+}
+
+/* Its card on « Vie étudiante » (its managers', the editor's): the same
+   stripes, over the card's own background. */
+.bde-internal-stripes {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--accent) 10%, transparent) 0 5px,
+    transparent 5px 11px
+  );
+  pointer-events: none;
+}
+
+:where([data-theme="dark"]) .bde-internal-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--accent-dark) 15%, transparent) 0 5px,
+    transparent 5px 11px
+  );
+}

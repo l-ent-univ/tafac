@@ -1,4 +1,4 @@
-// A BDE's events: read as an admin or a manager sends one, checked, and
+// A BDE's events: read as an admin, a manager or a secretary sends one, checked, and
 // given back as the page reads them. Its students see them on their « Vie
 // étudiante » page and in their planning, among their classes.
 //
@@ -13,7 +13,12 @@
 //
 // Answered with its `id`. `place` and `description`: null when none.
 // `wide`: for the BDE's whole establishment (every student of it sees it,
-// whatever BDE they have), false when not said.
+// whatever BDE they have), false when not said. `internal`: for the BDE's
+// team only (managers, secretaries, members: their planning; no « J'y
+// vais »), false when not said;
+// never both. `ticketUrl`: where its tickets are sold (« Billetterie »),
+// an https address of 300 characters at most, « https:// » added when
+// left out; null when none.
 
 use serde_json::{json, Map, Value};
 
@@ -22,6 +27,7 @@ use crate::store::Event;
 pub const MAX_TITLE_CHARS: usize = 80;
 pub const MAX_PLACE_CHARS: usize = 80;
 pub const MAX_DESCRIPTION_CHARS: usize = 500;
+pub const MAX_TICKET_URL_CHARS: usize = 300;
 // An event lasts this many days at most (a weekend away fits).
 pub const MAX_DAYS: i64 = 14;
 // It starts within this many days.
@@ -76,7 +82,38 @@ pub fn read(body: &Value, now: i64) -> Result<Event, Refusal> {
         Some(Value::Bool(wide)) => *wide,
         Some(_) => return Err(Refusal::Invalid),
     };
-    Ok(Event { id: 0, title, all_day, start_ms, end_ms, place, description, wide })
+    let internal = match fields.get("internal") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(internal)) => *internal,
+        Some(_) => return Err(Refusal::Invalid),
+    };
+    if wide && internal {
+        return Err(Refusal::Invalid);
+    }
+    let ticket_url = match fields.get("ticketUrl") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(given)) if given.trim().is_empty() => None,
+        Some(Value::String(given)) => Some(ticket_url(given).ok_or(Refusal::Invalid)?),
+        Some(_) => return Err(Refusal::Invalid),
+    };
+    Ok(Event { id: 0, title, all_day, start_ms, end_ms, place, description, wide, internal, ticket_url })
+}
+
+// A ticket link as typed: an https address of a named host (no address
+// of numbers, no login in it), « https:// » added when left out, as the
+// URL reads it again; MAX_TICKET_URL_CHARS at most. None for anything
+// else (http, javascript:, data:…): students open it as it is.
+pub(crate) fn ticket_url(given: &str) -> Option<String> {
+    let given = given.trim();
+    if given.chars().any(|character| character.is_whitespace() || character.is_control()) {
+        return None;
+    }
+    let with_scheme = if given.contains("://") { given.to_string() } else { format!("https://{given}") };
+    let url = url::Url::parse(&with_scheme).ok()?;
+    let named = matches!(url.host(), Some(url::Host::Domain(domain)) if domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.'));
+    let clean = url.scheme() == "https" && named && url.username().is_empty() && url.password().is_none();
+    let text = url.to_string();
+    (clean && text.chars().count() <= MAX_TICKET_URL_CHARS).then_some(text)
 }
 
 fn times_of(fields: &Map<String, Value>) -> Result<(i64, i64), Refusal> {
@@ -112,6 +149,8 @@ pub fn to_json(event: &Event) -> Value {
             "place": event.place,
             "description": event.description,
             "wide": event.wide,
+            "internal": event.internal,
+            "ticketUrl": event.ticket_url,
         })
     } else {
         json!({
@@ -123,6 +162,8 @@ pub fn to_json(event: &Event) -> Value {
             "place": event.place,
             "description": event.description,
             "wide": event.wide,
+            "internal": event.internal,
+            "ticketUrl": event.ticket_url,
         })
     }
 }

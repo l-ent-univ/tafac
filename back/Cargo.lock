@@ -1824,12 +1824,14 @@ name = "tafac-bde"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "getrandom 0.2.17",
  "hmac",
  "http",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "url",
 ]
 
 [[package]]

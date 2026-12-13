@@ -1,5 +1,6 @@
 import { Icon } from '@iconify/react'
 import { bdeLogoUrl } from '../../bdeApi'
+import { ROLE_ICONS } from './roleIcons'
 
 // What the admin panel's pages share (AdminPanel.jsx, BdePageEditor.jsx): the
 // controls' classes, a section, a refusal, a BDE's logo. Its touch of blue
@@ -37,6 +38,15 @@ export function Problem({ text }) {
 
 export function Hint({ children }) {
   return <p className="m-0 font-body text-[13px] text-text-muted">{children}</p>
+}
+
+// A BDE role's own picture (roleIcons.js), shown at `size`; an admin's,
+// Tafac's shield.
+
+export function RoleIcon({ role, size = 20 }) {
+  const src = ROLE_ICONS[role]
+  if (!src) return <Icon icon="ph:shield-check" className="admin-accent shrink-0" style={{ width: size, height: size }} aria-hidden="true" />
+  return <img src={src} alt="" width={size} height={size} className="shrink-0 object-contain" style={{ width: size, height: size }} draggable={false} />
 }
 
 export function Logo({ association, size = 40 }) {

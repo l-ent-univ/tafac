@@ -150,7 +150,7 @@ export function createDemoServer({
     // who has none, the rest as it answers what it doesn't know.
     if (path === '/bde' || path.startsWith('/bde/')) {
       if (method === 'GET' && path === '/bde/me') {
-        return json(200, { university: config.id ?? null, login: DEMO_ACCOUNT.preferred_username, admin: false, manages: [] })
+        return json(200, { university: config.id ?? null, login: DEMO_ACCOUNT.preferred_username, admin: false, manages: [], secretaryOf: [], memberOf: [] })
       }
       if (method === 'GET' && path === '/bde/association') return json(200, { association: null, posts: [], events: [] })
       return path === '/bde/admin' || path.startsWith('/bde/admin/') ? json(403, { error: 'forbidden' }) : json(404, { error: 'not_found' })

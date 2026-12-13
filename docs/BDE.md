@@ -21,8 +21,9 @@ asked nothing.
   `gateway/mod.rs`): a slow query holds up the BDEs' requests, not the
   students' others.
 - **The apps** (iOS, desktop) run their own gateway, without the database:
-  `/__ent_auth/bde/*` answers 404 there and the card keeps Tafac's own
-  title. Still to do: the apps asking tafac.fr for it.
+  nothing of the BDEs answers nor shows there (« The switch », as on a
+  server where they are closed). Still to do: the apps asking tafac.fr for
+  it.
 - **Page:** `src/bdeApi.js`; the « Bureau des étudiants » card on
   « Accueil » (`src/components/WidgetBde.jsx`: its next event, its latest
   posts, « Voir la page » to « Vie étudiante »); the admin panel at
@@ -33,12 +34,55 @@ asked nothing.
 - **The demo account** has no BDE and no role: the page answers it so
   itself (`src/demoServer.js`), as the server would.
 
+## The switch
+
+The BDEs are behind one setting of tafac.fr's server, `BDE_ENABLED`, so a
+release can carry them to every platform closed, and they open later
+without another release.
+
+- **Closed** (unset, or anything but `1`; open by default in front of the
+  development server only): the server doesn't open the database (none is
+  made), `/__ent_auth/bde/*` answers `404 { ok: false, disabled: true,
+  feature: 'bde' }` to anyone, signed in or not (`gateway/mod.rs`), and
+  its session check says nothing of them. The page then shows nothing of
+  them (`src/bdeEnabled.js`):
+  - no card on « Accueil », nor its switch in Réglages › Accueil
+    (`dashboardWidgets.js`, `HomeDraftPage.jsx`);
+  - no BDE for the student: no « Vie étudiante », none of their events in
+    the planning nor in the calendar file, nothing read from what was kept
+    while they were open (`useStudentBde.js`);
+  - no rights: no « Administration », no « Nouvel événement » in the
+    planning (`useCanAdminister.js`);
+  - `/bde/admin` and an invitation's link leave for Tafac's own page
+    (`leaveIfClosed`);
+  - the privacy policy is the one of before the BDEs, word for word, with
+    its date (`PrivacyPolicyPage.jsx`: every passage about them hangs on
+    the switch).
+- **Open** (`BDE_ENABLED=1`): the database is opened, the routes answer,
+  and `GET /__ent_auth/session` carries `bdeEnabled: true`, signed in or
+  not. The page keeps the last answer (`localStorage`, `l-ent:bde-enabled`)
+  and starts from it; a page already open follows at its next session
+  check (a reload).
+- **To open them on tafac.fr:** in lent-tom's console, add `BDE_ENABLED=1`
+  to `/root/.env`, then `docker compose up -d lent`. The server is back in
+  a few seconds and the sessions stay (they are in the students' cookies).
+  Its log says `[tafac] bde: open` (or `closed`). To close them again: take
+  the line out, the same command. What the database holds stays in the
+  volume, untouched while closed.
+- **The apps** never have them, whatever tafac.fr says: their own server
+  has no such data. Opening the BDEs on tafac.fr changes the website only,
+  until the apps ask tafac.fr for them.
+- **Before opening:** the server's steps of « Deploying » (the data
+  volume, `BDE_ATTENDANCE_SECRET` set before the first « J'y vais »,
+  `TAFAC_ADMINS`, the backups), and the privacy policy's wording approved:
+  opening shows it.
+
 ## The admin panel
 
 `/bde/admin` lists the BDEs (an admin: every one, a new one, the roles; a
-manager: theirs). `/bde/admin/<id>` is one BDE's page, changed in place
-(« The editor » below). A manager of one BDE only (not an admin) has no
-list: `/bde/admin` takes them straight to its page, and its way back goes
+responsable or a secretary: theirs). `/bde/admin/<id>` is one BDE's page,
+changed in place (« The editor » below). A responsable or secretary of one
+BDE only (not an admin) has no list: `/bde/admin` takes them straight to its page, and its way back goes
 to Tafac rather than to the list. The Instagram account is a username, « @name » or
 the profile's address, kept as the username (Instagram's rule: letters,
 digits, « . », « _ », 30 at most, no « . » first or last nor two in a
@@ -91,9 +135,12 @@ panel only, never with the app.
   sidebar, so the page lies as its students have it (its cover under the
   panel): the way back, where the BDE is, « Modifier » and « Aperçu »,
   and what isn't one spot of the page: « Apparence » (the theme colour,
-  the name's font), and for an admin « Responsables » and « Supprimer ce
-  BDE ». On a phone it is a bar over the page, the rest in
+  the name's font), « Équipe » (« Who is who » below), and for an admin
+  « Supprimer ce BDE ». On a phone it is a bar over the page, the rest in
   a sheet (« Réglages »).
+- A secretary has the events' controls only: the rest of the page is as
+  a student has it, and the panel holds no « Apparence » nor « Équipe »
+  (nor, on a phone, « Réglages »).
 
 A new part of a BDE's page is a new section: see « Its sections » below.
 
@@ -118,10 +165,59 @@ A person is their university's id and the login their Tafac session holds,
 lower case: `univ-rennes:jdoe`. The panel shows each person their own when
 they open `/bde/admin`.
 
-| Role | May |
-| --- | --- |
-| `admin` | everything: add, rename, move or remove a BDE; give and take away roles |
-| `bde_manager` | one BDE's page: its name, logo, cover, name's font, bio, Instagram account and events |
+| Role | Said | May |
+| --- | --- | --- |
+| `admin` | Admin | everything: add, rename, move or remove a BDE; give and take away roles |
+| `bde_manager` | Responsable | one BDE's page (its name, logo, cover, name's font, bio, Instagram account), its events, and its team: add and remove its secretaries and members |
+| `bde_secretary` | Secrétaire | one BDE's events (add, change, remove, their numbers); nothing else of its page |
+| `bde_member` | Membre | nothing in the panel: sees the BDE's internal events in their planning |
+
+Each role has its picture in the panel (`src/assets/bde-roles/`,
+`admin/roleIcons.js`): the responsable's coral trefoil, the secretary's
+green pair, the member's blue ball.
+
+The three of a BDE are its team; each sees its internal events (« Its
+events » below). One role per person and BDE (409 `duplicate`): to change
+one, take it away and give the other. A BDE's role is given to a person
+of its university.
+
+A BDE's team is given in its editor (« Équipe »,
+`/admin/associations/<id>/team`): its responsable adds and removes its
+secretaries and members, and changes one's role (a row's menu); only an
+admin adds, removes or names a responsable. **Two responsables at most**
+per BDE (`MAX_MANAGERS`, 409 `too_many_managers` by every way in: the
+team, « Rôles », a role changed, a link made or used; « Responsable »
+greyed out, « Complet », once there are two). An admin also gives every
+role from the list's « Rôles » (`/admin/roles`).
+
+### Invitation links
+
+No one knows a student's login, and no directory gives it: at Rennes the
+webmail's address list has the mail account's `uid` (`tom.heliere`), not
+the CAS login (`theliere`), and the portal's people search answers
+nothing to a student (tried 2026-12-10). So a BDE's team is joined by a
+link: « + » by « Équipe », a role, « Créer un lien », copied.
+
+- **The link:** `/bde/rejoindre/<token>` (`JoinTeamPage.jsx`, loaded alone
+  as the panel is; the gateway serves it as a page of the app,
+  `own/shell.rs`). The token is 24 random bytes, base64url; kept as it is
+  (step 13, table `invitations`) so its BDE can copy it again. One per BDE
+  and role: « Nouveau lien » makes another and the last stops working,
+  « Désactiver » closes it. Open 7 days (`INVITATION_DAYS`).
+- **Who:** a member's link is for anyone of the BDE's university (it
+  counts who joined); a secretary's or a responsable's for one person,
+  gone once used. A responsable makes the secretaries' and the members';
+  only an admin a responsable's. Another university's student: 403
+  `other_university`.
+- **Joining:** the page reads the link (`GET /invitations/<token>`: the
+  BDE, the role, the role the student already has there), then
+  « Rejoindre l'équipe » (`POST`): the role given as by whoever made the
+  link (`granted_by`). Already in the team: nothing changes. Who joins is
+  the session's login: no one types anyone's.
+- **Signed out:** « Se connecter » keeps the link's address for the tab
+  (`sessionStorage`, `src/bdeJoinReturn.js`, only a link's own address)
+  and the app opens it again once signed in.
+- **The apps:** not there (no database), as the panel.
 
 The first admins are set on the server, and the panel can't remove them:
 
@@ -153,8 +249,10 @@ PNG) and kept in the database, 64 kB at most; PNG, JPEG and WebP only.
   on tafac.fr, SameSite=Lax), made at a university sign-in. Nobody signed
   in: 401. A session signed in to read only (Tafac's MCP server): 403.
 - **What they may do:** asked of the database at each request
-  (`Bde::rights`), never of the page. A role taken away stops at the next
-  request. A manager can't move their BDE, make another, or give a role.
+  (`Bde::rights`, `Rights`), never of the page. A role taken away stops at
+  the next request. A responsable can't move their BDE, make another, or
+  give a role beyond its secretaries and members; a secretary touches its
+  events only; a member nothing.
 - **Changes:** only from Tafac's own page (Sec-Fetch-Site, as the mail's
   writes: 403 otherwise) and said to be JSON (415 otherwise), on top of
   SameSite=Lax. Reads go anywhere a session goes.
@@ -204,8 +302,8 @@ In the sidebar after « Assiduité »; on a phone, not on the tab bar (full)
 but a tile first in « Accueil »'s « Applications », as any page the bar
 leaves out (`navItems.js`, `getTabBarLeftOut`).
 
-Top right of its header, for an admin of the panel or a manager of a BDE
-(`/bde/me`, `src/useCanAdminister.js`; the website only): « Administration »,
+Top right of its header, for an admin of the panel or a BDE's responsable
+or secretary (`/bde/me`, `src/useCanAdminister.js`; the website only): « Administration »,
 the way into the panel (`/bde/admin`). It used to be on « Accueil »; an
 admin whose own formation has no BDE has no « Vie étudiante », and goes
 to `/bde/admin` by its address.
@@ -229,7 +327,8 @@ fills it. To add one (the BDE's events, its links…):
 
 ### Its events
 
-A BDE's events, made in the editor by its admins and managers, shown to
+A BDE's events, made in the editor by its admins, responsables and
+secretaries, shown to
 its students on « Vie étudiante » (« Événements à venir », the first
 section: those not over, as cards, 6 then « Afficher tout ») and in their
 planning, among their classes. Pressed, an event opens its sheet
@@ -246,10 +345,26 @@ establishment: the whole university. Only such an event's numbers say the
 formations its participants come from (the others' are their BDE's own
 students): the server keeps the formation for them only.
 
+**Internal to the BDE** (« Interne » at the top of its form, `internal`; step
+11 of the database): a meeting of the bureau, say. Only the BDE's team
+(its responsables, secretaries and members) see it, in their planning
+(and its `.ics`), wherever their own formation is: `GET /association`
+adds the internal events of every BDE they are of (with `from` when it
+isn't the BDE they resolve to). Never its students, nor admins who aren't
+of it;
+on « Vie étudiante » for them too (their own BDE's page, striped and
+marked « Interne »), never on « Accueil »'s card nor in the editor's
+preview (the page as a student has it, `asStudent`); no « J'y vais » (`going` left out, the
+route answers 404) and so no numbers. Never `wide` too (400 `invalid`).
+
 - **What an event is** (`tafac-bde/src/events.rs`, table `events`, step 6
   of `store.rs`): a title (80 characters), a start and an end, or whole
   days (its first and its last), a place (80, optional), a description
-  (500, a few lines, optional). Its end after its start, 14 days long at
+  (500, a few lines, optional), a ticket link (« Billetterie », step 14,
+  `ticketUrl`, optional: an https address of a named host, no login in
+  it, 300 characters at most, « https:// » added when left out; anything
+  else refused, 400 `invalid`, and the page keeps only an https one
+  whatever it is answered). Its end after its start, 14 days long at
   most, not over when it's sent, starting within a year. A BDE holds 30
   events not over yet at most (409 `too_many_events`). Who made it is
   kept (`created_by`), never sent. Removed with its BDE.
@@ -262,7 +377,8 @@ students): the server keeps the formation for them only.
   the planning's past weeks, 60 at most), the very answer of « Accueil »'s
   card and « Vie étudiante » (`src/useStudentBde.js`): the three always
   agree. No route gives a BDE's events by its number outside the panel's
-  (`/admin/associations/<id>/events`, its admins and managers). Asked
+  (`/admin/associations/<id>/events`, its admins, responsables and
+secretaries). Asked
   again when the page comes back after 15 minutes (the iOS app stays
   open).
 - **In the planning** (`PlanningPage.jsx`, `src/bdeEvents.js`): each event
@@ -279,16 +395,21 @@ students): the server keeps the formation for them only.
   the planning's states either (`src/planningStates.js`): a week whose
   timetable failed or is still loading says so, with its « Réessayer »,
   even with a BDE's event on it.
+- **Its ticket link:** a « Billetterie » row on its sheet, with the
+  site's name (« helloasso.com »), opened in a new tab (`noopener
+  noreferrer`: the ticket site learns nothing of the page). Tafac only
+  holds the link; the sale is the site's.
 - **In the `.ics` export** (`usePlanningExport.js`, `planningIcs.js`), on
   the student's own planning only: the BDE's events over the exported
   days with the classes, each its own UID (from its id, so importing
   again updates it), a whole day as DATEs, the BDE's name and the
-  description in DESCRIPTION, `CATEGORIES:BDE`.
+  description in DESCRIPTION (and its ticket link, also as `URL`),
+  `CATEGORIES:BDE`.
 - **Every university the same:** Tafac's own data, nothing asked of the
   timetable's source (ADE, TEMPO, ScoDoc's groups); the BDE is the one
   the student's establishment and formation resolve to, as for the card.
 - **Added from the planning:** for an admin of the panel or the BDE's
-  manager, a right click (a long press on a touch screen) on the empty
+  responsable or secretary, a right click (a long press on a touch screen) on the empty
   hours of their own planning (the day and week views, not a room's or a
   person's) offers « Nouvel événement du BDE »: the editor's form
   (`admin/BdeEventForm.jsx`, loaded only then:
@@ -335,7 +456,7 @@ Nothing for an event over.
 - **What leaves the server:** to a student, their own state only:
   `GET /association` gives each event `going` (asked in one query for all
   the events they see), and the `PUT` answers `{ going }`; never how many
-  go. To the BDE (its managers, and Tafac's admins), the editor's
+  go. To the BDE (its responsables and secretaries, and Tafac's admins), the editor's
   `GET /admin/associations/<id>/events` gives each event:
   - `goingCount`: how many go, **exact and as it stands now**, one or two
     included (the BDE plans with it: rooms, drinks, buses). Someone who
@@ -346,7 +467,7 @@ Nothing for an event over.
     else only said to be fewer); the sign-ups by day (a day under 3 added
     to the next; none under 3 in all). Under 3 in all, the total alone.
 
-  No route answers who goes, to anyone: not to the BDE's managers, not to
+  No route answers who goes, to anyone: not to the BDE's team, not to
   Tafac's admins. The privacy policy says all of this in the same words
   (`src/components/PrivacyPolicyPage.jsx`, « Les bureaux des étudiants »):
   change the two together.
@@ -544,7 +665,7 @@ events, who runs them) and of « J'y vais ». Three things keep it:
   service has from it). Without Docker, give it the database:
   `backup-tafac-db.sh /path/to/data/tafac.db`.
 - **A copy elsewhere:** a backup on the server's own disk is lost with it.
-  The copies hold what the database holds (the managers' logins, the
+  The copies hold what the database holds (the teams' logins, the
   fingerprints of « J'y vais »): wherever they go, the privacy policy
   must say (its « Hébergement » line, and « Sauvegardes »: 14 days, the
   script's `BACKUP_KEEP` run once a day. Change the two together).
@@ -557,10 +678,11 @@ one taken back since is back.
 
 ## Deploying
 
-The steps for the first release with the BDEs, in order. Merging to `main`
-publishes a release and Watchtower puts it on tafac.fr within five
-minutes, so everything on the server (steps 2 to 5) is done **before** the
-merge. Nothing here reaches the server: the owner runs the commands in
+The steps for the first release with the BDEs, in order. The BDEs ship
+closed (« The switch »): the release itself changes nothing a student
+sees, and steps 2 to 5 may be done any time before `BDE_ENABLED=1` is set
+(step 8), not before the merge. Merging to `main` publishes a release and
+Watchtower puts it on tafac.fr within five minutes. Nothing here reaches the server: the owner runs the commands in
 lent-tom's console (Proxmox), in `/root` where its compose file is.
 
 1. **The branch.** `bde-1` was cut from `css-rewrite` (PR #87): it goes to
@@ -599,7 +721,13 @@ lent-tom's console (Proxmox), in `/root` where its compose file is.
      then `docker compose logs --since 10m instagram`.
 6. **The merge,** once CI is green. Watchtower updates `lent` within five
    minutes.
-7. **Checks on tafac.fr:**
+7. **Checks on tafac.fr, closed:** no « Bureau des étudiants » card on
+   « Accueil » nor in Réglages › Accueil, `/bde/admin` leaves for Tafac's
+   own page, the privacy policy has no « Les bureaux des étudiants », and
+   `docker compose logs --since 10m lent` says `[tafac] bde: closed`.
+8. **Opening them:** steps 2 to 4 done, `BDE_ENABLED=1` in `/root/.env`,
+   `docker compose up -d lent` (« The switch »).
+9. **Checks on tafac.fr, open:**
    - `/bde/admin` opens for the owner; a student has no « Administration »
      button on « Vie étudiante »;
    - a BDE made there shows on « Accueil » and « Vie étudiante » for a

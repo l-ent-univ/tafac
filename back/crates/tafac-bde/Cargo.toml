@@ -21,3 +21,7 @@ base64 = "0.23"
 # are, never their login (store.rs, step 8).
 hmac = "0.12"
 sha2 = "0.10"
+# An invitation link's secret part: the system's random bytes.
+getrandom = "0.2"
+# An event's ticket link (events.rs, ticket_url): read as a URL is.
+url = "2"

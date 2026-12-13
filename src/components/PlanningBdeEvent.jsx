@@ -1,3 +1,4 @@
+import { Icon } from '@iconify/react'
 import bdeIcon from '../assets/home-icons/bde.png'
 import { bdeAssetUrl } from '../bdeApi'
 import { bdeEventSchedule } from '../bdeEvents'
@@ -34,7 +35,17 @@ export function BdeLogo({ association, size, className = '' }) {
 // What a screen reader says of it.
 function spokenLabel(entry) {
   const { time, days } = bdeEventSchedule(entry.event)
-  return [`Événement du ${entry.association.name}`, entry.title, days, time, entry.location].filter(Boolean).join(', ')
+  const kind = entry.event.internal ? 'Événement interne' : 'Événement'
+  return [`${kind} du ${entry.association.name}`, entry.title, days, time, entry.location].filter(Boolean).join(', ')
+}
+
+// An internal event (its BDE's team's only) says so at a glance: a
+// lock (InternalMark) and stripes over its wash (.is-internal,
+// overrides/planning/bde-events.css), as busy time is drawn.
+const internalClass = (entry) => (entry.event.internal ? 'is-internal' : '')
+
+export function InternalMark({ size = 13, className = '' }) {
+  return <Icon icon="ph:lock-simple-fill" className={`bde-event-lock shrink-0 ${className}`} style={{ width: size, height: size }} aria-hidden="true" />
 }
 
 // Its hours on the grid: the event's own (an evening's end past midnight
@@ -74,7 +85,7 @@ export function BdeEventBlock({ entry, variant = 'compact', width, height, style
   return (
     <button
       type="button"
-      className={`planning-block bde-event widget-card widget-card-visible isolate border text-text ${lines.from ? '' : 'is-short'} ${lines.wide ? 'is-wide' : ''}`}
+      className={`planning-block bde-event widget-card widget-card-visible isolate border text-text ${lines.from ? '' : 'is-short'} ${lines.wide ? 'is-wide' : ''} ${internalClass(entry)}`}
       style={{ width, height, borderRadius: width < 120 || height < 56 ? 12 : 16, ...theme, ...style }}
       onClick={() => onOpen(entry)}
       {...menuProps?.(entry.id)}
@@ -87,10 +98,12 @@ export function BdeEventBlock({ entry, variant = 'compact', width, height, style
           <span className="bde-event-from">
             <BdeLogo association={entry.association} size={lines.wide ? 17 : 15} />
             <span className="bde-event-from-name">{entry.association.name}</span>
+            {entry.event.internal ? <InternalMark size={lines.wide ? 13 : 12} className="ml-auto" /> : null}
           </span>
         ) : null}
         <span className="bde-event-title" style={{ WebkitLineClamp: lines.titleLines }}>
           {lines.from ? null : <BdeLogo association={entry.association} size={14} className="mr-1 inline-block align-[-2px]" />}
+          {!lines.from && entry.event.internal ? <InternalMark size={12} className="mr-1 inline-block align-[-1px]" /> : null}
           {entry.title}
         </span>
         {meta.map((text) => <span key={text} className="bde-event-meta">{text}</span>)}
@@ -105,7 +118,7 @@ export function BdeAllDayChip({ entry, width, style, onOpen, menuProps = null })
   return (
     <button
       type="button"
-      className="planning-block bde-event bde-event-chip widget-card widget-card-visible isolate border text-text"
+      className={`planning-block bde-event bde-event-chip widget-card widget-card-visible isolate border text-text ${internalClass(entry)}`}
       style={{ width, ...theme, ...style }}
       onClick={() => onOpen(entry)}
       {...menuProps?.(entry.id)}
@@ -114,6 +127,7 @@ export function BdeAllDayChip({ entry, width, style, onOpen, menuProps = null })
       <span className="latest-grade-wash planning-accent-fill" aria-hidden="true" />
       <span className="bde-event-wash" aria-hidden="true" />
       <BdeLogo association={entry.association} size={16} />
+      {entry.event.internal ? <InternalMark size={12} /> : null}
       <span className="bde-event-chip-title">{entry.title}</span>
     </button>
   )
@@ -126,7 +140,7 @@ export function BdeListCard({ entry, onOpen, menuProps = null }) {
   return (
     <button
       type="button"
-      className="planning-list-card bde-event widget-card widget-card-visible isolate relative flex w-full min-w-0 items-stretch gap-3 overflow-hidden card-corners-sm border p-[13px] text-left text-text cursor-pointer 4xl:gap-4 4xl:px-4"
+      className={`planning-list-card bde-event widget-card widget-card-visible isolate relative flex w-full min-w-0 items-stretch gap-3 overflow-hidden card-corners-sm border p-[13px] text-left text-text cursor-pointer 4xl:gap-4 4xl:px-4 ${internalClass(entry)}`}
       style={theme}
       onClick={() => onOpen(entry)}
       {...menuProps?.(entry.id)}
@@ -146,6 +160,12 @@ export function BdeListCard({ entry, onOpen, menuProps = null }) {
               <span className="truncate">{entry.association.name}</span>
             </span>
             {entry.location ? <span className="truncate">{entry.location}</span> : null}
+            {entry.event.internal ? (
+              <span className="bde-internal-pill">
+                <InternalMark size={11} />
+                Interne
+              </span>
+            ) : null}
           </span>
         </span>
       </span>

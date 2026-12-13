@@ -161,7 +161,7 @@ function useFontsReady() {
 // étudiante »), shown among the classes of the student's own planning
 // (not a room's or a person's), the same for every university: they're
 // Tafac's, not the timetable's. `onOpenBde`: « Vie étudiante », from an
-// event's sheet. For an admin of Tafac's panel or that BDE's manager, a
+// event's sheet. For an admin of Tafac's panel or that BDE's responsable or secretary, a
 // right click (a long press) on the grid of their own planning offers
 // « Nouvel événement du BDE », at that day and hour (PlanningEventCreator).
 function PlanningPage({ selection = null, user = null, showWeekend = false, onOpenAccount = null, initialDay = null, onInitialDayHandled = () => {}, arrivalSource = 'other', onComposeMail = null, onSidePanelOpenChange = null, onOpenPlanningSettings = null, bde = null, bdeEvents = null, onOpenBde = null }) {

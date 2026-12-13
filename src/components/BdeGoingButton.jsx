@@ -53,7 +53,8 @@ export default function BdeGoingButton({ event, now = null, large = false, count
   // The tick's wrapper: its turn played from the script, the icon itself
   // never mounted anew (an icon mounted draws nothing for a moment).
   const tickRef = useRef(null)
-  if (event.end <= Math.max(now ?? 0, clock)) return null
+  // Over, or internal to its BDE (its team's, no « J'y vais »): none.
+  if (event.internal || event.end <= Math.max(now ?? 0, clock)) return null
   const pressed = Boolean(going?.going)
   const toggle = going ? async () => {
     setProblem('')

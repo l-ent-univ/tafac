@@ -252,10 +252,12 @@ export default function BdeEventDetail({ event, events = [], association, onSave
           <span className="truncate font-body text-[14px] font-semibold text-text-secondary">{association.name}</span>
         </span>
         <div className="pointer-events-auto button-group">
-          <button type="button" className={TOOLBAR_BUTTON_CLASSES} aria-label="Imprimer le rapport" onClick={printReport}>
-            <Icon icon="ph:printer" className="size-[18px] shrink-0" aria-hidden="true" />
-            <Tooltip title="Imprimer" side="bottom" className="max-4xl:hidden" />
-          </button>
+          {event.internal ? null : (
+            <button type="button" className={TOOLBAR_BUTTON_CLASSES} aria-label="Imprimer le rapport" onClick={printReport}>
+              <Icon icon="ph:printer" className="size-[18px] shrink-0" aria-hidden="true" />
+              <Tooltip title="Imprimer" side="bottom" className="max-4xl:hidden" />
+            </button>
+          )}
           <button type="button" className={TOOLBAR_BUTTON_CLASSES} aria-label="Supprimer l’événement" onClick={() => setAsking(true)}>
             <Icon icon="ph:trash" className="size-[18px] shrink-0" aria-hidden="true" />
             <Tooltip title="Supprimer" side="bottom" className="max-4xl:hidden" />
@@ -292,32 +294,43 @@ export default function BdeEventDetail({ event, events = [], association, onSave
                     Tout l’établissement
                   </span>
                 ) : null}
+                {event.internal ? (
+                  <span className="glass-solid inline-flex items-center gap-1 rounded-full px-[9px] py-[5px] text-[12px] font-semibold leading-none text-text-secondary">
+                    <Icon icon="ph:lock-simple-fill" className="size-[13px]" aria-hidden="true" />
+                    Interne
+                  </span>
+                ) : null}
               </div>
             </div>
           </div>
 
-          <Hero stats={stats} />
-
-          {stats.detailed ? (
+          {/* Internal (its managers' only): no « J'y vais », nothing to count. */}
+          {event.internal ? null : (
             <>
-              {stats.curve.length > 1 ? <SignUps stats={stats} titleId={signUpsId} /> : null}
-              {/* For its own students only, one formation: nothing to break down. */}
-              {event.wide && (stats.formations.length || stats.othersFew) ? <Formations stats={stats} titleId={formationsId} /> : null}
-            </>
-          ) : (
-            <section className={`${CARD} justify-items-start`} style={{ '--d': '120ms' }}>
-              <SectionTitle icon="ph:chart-line-up">Inscriptions</SectionTitle>
-              <p className="m-0 font-body text-[14px] font-medium leading-[1.4] text-text-secondary">
-                {stats.total ? `Le détail s’affiche à partir de ${FEWEST_SHOWN} participants` : 'Personne pour l’instant'}
-              </p>
-            </section>
-          )}
-          {stats.ranked.length > 1 ? <Compared stats={stats} titleId={comparedId} /> : null}
+              <Hero stats={stats} />
 
-          <p className="gd-rise m-0 flex items-start gap-2 font-body text-[12.5px] font-medium leading-[1.4] text-text-muted" style={{ '--d': '240ms' }}>
-            <Icon icon="ph:shield-check" className="admin-accent mt-px size-4 shrink-0" aria-hidden="true" />
-            Tafac n’affiche jamais qui y va. Un groupe de moins de {FEWEST_SHOWN} n’est jamais détaillé
-          </p>
+              {stats.detailed ? (
+                <>
+                  {stats.curve.length > 1 ? <SignUps stats={stats} titleId={signUpsId} /> : null}
+                  {/* For its own students only, one formation: nothing to break down. */}
+                  {event.wide && (stats.formations.length || stats.othersFew) ? <Formations stats={stats} titleId={formationsId} /> : null}
+                </>
+              ) : (
+                <section className={`${CARD} justify-items-start`} style={{ '--d': '120ms' }}>
+                  <SectionTitle icon="ph:chart-line-up">Inscriptions</SectionTitle>
+                  <p className="m-0 font-body text-[14px] font-medium leading-[1.4] text-text-secondary">
+                    {stats.total ? `Le détail s’affiche à partir de ${FEWEST_SHOWN} participants` : 'Personne pour l’instant'}
+                  </p>
+                </section>
+              )}
+              {stats.ranked.length > 1 ? <Compared stats={stats} titleId={comparedId} /> : null}
+
+              <p className="gd-rise m-0 flex items-start gap-2 font-body text-[12.5px] font-medium leading-[1.4] text-text-muted" style={{ '--d': '240ms' }}>
+                <Icon icon="ph:shield-check" className="admin-accent mt-px size-4 shrink-0" aria-hidden="true" />
+                Tafac n’affiche jamais qui y va. Un groupe de moins de {FEWEST_SHOWN} n’est jamais détaillé
+              </p>
+            </>
+          )}
           {/* On paper only: what the form says on screen, and when it was
               printed. */}
           {event.description ? (
@@ -345,7 +358,7 @@ export default function BdeEventDetail({ event, events = [], association, onSave
           await onRemove()
         }}
       >
-        Il disparaît de la page et du planning des étudiants
+        {event.internal ? 'Il disparaît du planning des responsables' : 'Il disparaît de la page et du planning des étudiants'}
       </ConfirmDialog>
     </div>,
     document.body,

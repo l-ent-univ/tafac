@@ -20,7 +20,7 @@ function GradeSettings() {
       </SettingsGroup>
 
       <SettingsGroup
-        title="La promo"
+        title="Promotion"
         footer={prefs.compare ? null : r('Tes notes et tes moyennes restent affichées, sans celles des autres', 'Vos notes et vos moyennes restent affichées, sans celles des autres')}
       >
         <SwitchRow
