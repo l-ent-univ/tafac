@@ -67,6 +67,8 @@ src-tauri/gen/apple/assets/
 src-tauri/gen/apple/Pods/
 src-tauri/gen/apple/Podfile.lock
 src-tauri/binaries/
+# PostHog's project key for a release build of the apps (src-tauri/build.rs).
+src-tauri/posthog-project-key
 src-tauri/dmg/background.tiff
 desktop-build/
 

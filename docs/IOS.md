@@ -904,6 +904,23 @@ there gets it once Apple has processed it (some minutes), with no review.
   `APPLE_API_PRIVATE_KEY`). It signs (Xcode asks Apple for the distribution
   certificate and profile itself: none is kept in the secrets) and uploads,
   so its role must be Admin, or App Manager with access to certificates.
+- **The statistics' key** (`POSTHOG_PROJECT_KEY`, PostHog's public project
+  key, as tafac.fr's) is built into the app. With it the app sends the
+  anonymous statistics and the page shows Réglages › Confidentialité;
+  without it, neither. It reaches the build by a file, not by the
+  environment: the app's Rust is compiled inside Xcode (`tauri ios
+  xcode-script`), and the Tauri CLI hands that build only the variables it
+  knows (`TAURI*`, `WRY*`, `CARGO_*`, `RUST_*`). Every build until 0.35.0
+  was given the key in `TAFAC_POSTHOG_PROJECT_KEY` and left without it. So
+  the workflow writes `src-tauri/posthog-project-key` before the build,
+  `src-tauri/build.rs` reads it (release builds only), and a step checks
+  the key is in the `.ipa` before anything is uploaded: a build without it
+  fails. The build says which it is (`Tafac: anonymous statistics built
+  in`, or `NO anonymous statistics in this build`).
+- **A build made on a Mac** for the App Store needs the file too, written
+  once (git ignores it): `printf '%s' '<the key>' >
+  src-tauri/posthog-project-key`. A development build (`npm run ios:dev`)
+  leaves it out, as the development server sends no statistics.
 - **The version** is the tag's; **the build number** is the time of the
   build (`YYYYMMDDHHMM`), so a version built again always passes.
 - **The runner** needs an Xcode with the iOS 26 SDK (the glass controls);
