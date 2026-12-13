@@ -286,7 +286,7 @@ function LogoSetting({ shown, onShownChange, establishmentLabel, source, onSourc
       <SwitchRow
         icon="ph:buildings"
         label="Logo de l’université"
-        description={r('Afficher le logo de ton établissement dans la barre latérale', 'Afficher le logo de votre établissement dans la barre latérale')}
+        description="À côté de celui de Tafac"
         checked={shown}
         onChange={onShownChange}
       />
@@ -387,7 +387,7 @@ function ProfileCard({ photoSrc, displayInfo, hasCustom, onChange, onReset }) {
           </>
         ) : null}
       </div>
-      <div className="flex min-w-0 flex-col gap-[4px]">
+      <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
         <p className="m-0 truncate font-body text-[19px] font-semibold leading-[1.2] tracking-[-0.3125px]">
           {fullName || '—'}
         </p>
@@ -717,13 +717,6 @@ function usePhoneSettings() {
   return useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false)
 }
 
-// The list's sections, in groups (ids of `sections`).
-const PHONE_GROUPS = [
-  ['planning', 'mail', 'notifications'],
-  ['dashboard', 'appearance'],
-  ['privacy', 'mcp', 'about'],
-]
-
 // The list's first row: the student, opening « Compte ».
 function ProfileRow({ photoSrc, displayInfo, onOpen }) {
   const fullName = [displayInfo.firstName, displayInfo.lastName].filter(Boolean).join(' ')
@@ -943,16 +936,20 @@ function AccountModal({
   const sections = [
     // `iconActive`: the section shown, filled (named whole: the icon bundle
     // only finds names written out).
-    { id: 'account', label: 'Compte', icon: 'ph:user-circle', iconActive: 'ph:user-circle-fill' },
-    { id: 'planning', label: 'Planning', icon: 'ph:calendar-blank', iconActive: 'ph:calendar-blank-fill' },
-    mailSignature ? { id: 'mail', label: 'Messagerie', icon: 'ph:envelope-simple', iconActive: 'ph:envelope-simple-fill' } : null,
-    hasGrades ? { id: 'grades', label: 'Notes', icon: 'ph:exam', iconActive: 'ph:exam-fill' } : null,
-    notifications ? { id: 'notifications', label: 'Notifications', icon: 'ph:bell', iconActive: 'ph:bell-fill' } : null,
-    canToggleWidgets ? { id: 'dashboard', label: 'Accueil', icon: 'ph:layout', iconActive: 'ph:layout-fill' } : null,
-    hasAppearance ? { id: 'appearance', label: 'Apparence', icon: 'ph:image', iconActive: 'ph:image-fill' } : null,
-    hasPrivacy ? { id: 'privacy', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
-    mcp && advancedSettings ? { id: 'mcp', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' } : null,
-    { id: 'about', label: 'À propos', icon: 'ph:info', iconActive: 'ph:info-fill' },
+    // `group`: the sections listed together (the phone's list in cards, a
+    // gap between them in the column): the account, the app's pages in
+    // the sidebar's order and with its icons, the app as a whole, then
+    // privacy and what's about Tafac.
+    { id: 'account', group: 'account', label: 'Compte', icon: 'ph:user-circle', iconActive: 'ph:user-circle-fill' },
+    canToggleWidgets ? { id: 'dashboard', group: 'pages', label: 'Accueil', icon: 'ph:house', iconActive: 'ph:house-fill' } : null,
+    hasGrades ? { id: 'grades', group: 'pages', label: 'Notes', icon: 'ph:chart-pie-slice', iconActive: 'ph:chart-pie-slice-fill' } : null,
+    { id: 'planning', group: 'pages', label: 'Planning', icon: 'ph:calendar-blank', iconActive: 'ph:calendar-blank-fill' },
+    mailSignature ? { id: 'mail', group: 'pages', label: 'Messagerie', icon: 'ph:envelope-simple', iconActive: 'ph:envelope-simple-fill' } : null,
+    notifications ? { id: 'notifications', group: 'app', label: 'Notifications', icon: 'ph:bell', iconActive: 'ph:bell-fill' } : null,
+    hasAppearance ? { id: 'appearance', group: 'app', label: 'Apparence', icon: 'ph:palette', iconActive: 'ph:palette-fill' } : null,
+    hasPrivacy ? { id: 'privacy', group: 'about', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
+    mcp && advancedSettings ? { id: 'mcp', group: 'about', label: 'Agents IA', icon: 'ph:robot', iconActive: 'ph:robot-fill' } : null,
+    { id: 'about', group: 'about', label: 'À propos', icon: 'ph:info', iconActive: 'ph:info-fill' },
     // Opened from À propos, not listed on its own.
     { id: 'licenses', label: 'Licences open source', parent: 'about' },
   ].filter(Boolean)
@@ -1027,16 +1024,6 @@ function AccountModal({
 
             <SchoolCertificateGroup />
 
-            {/* iOS app: the first launch again (its story, then what is
-                left of its steps: docs/IOS-ONBOARDING.md). */}
-            {typeof onReplayOnboarding === 'function' ? (
-              <SettingsGroup>
-                <button type="button" className={PRESSABLE_ROW_CLASSES} onClick={onReplayOnboarding}>
-                  <RowText icon="ph:play-circle" label="Revoir la présentation" />
-                </button>
-              </SettingsGroup>
-            ) : null}
-
             {/* Signing out: only here, on every screen (as in the iOS app). */}
             {typeof onLogout === 'function' ? (
               <SettingsGroup>
@@ -1054,7 +1041,7 @@ function AccountModal({
             {HAS_GROUP_CHOICE ? (
               <SettingsGroup
                 title="Mon groupe"
-                footer={r('Sert à trouver tes cours. Le changement s’applique quand tu fermes les réglages.', 'Sert à trouver vos cours. Le changement s’applique quand vous fermez les réglages.')}
+                footer={r('Sert à trouver tes cours. Le changement s’applique quand tu fermes les réglages', 'Sert à trouver vos cours. Le changement s’applique quand vous fermez les réglages')}
               >
                 {shouldShowPlanningLoader ? (
                   <div className="flex h-[162px] w-full items-center justify-center">
@@ -1190,7 +1177,7 @@ function AccountModal({
             {/* The sidebar only shows on large screens (4xl), the setting too. */}
             {typeof onSidebarCompactChange === 'function' ? (
               <div className="hidden 4xl:block">
-                <SettingsGroup title="Barre latérale" footer="La barre latérale peut également se replier en maintenant le curseur et en glissant vers la gauche">
+                <SettingsGroup title="Barre latérale" footer="Elle se replie aussi en la faisant glisser vers la gauche">
                   <SwitchRow
                     icon="ph:sidebar-simple"
                     label="Barre latérale compacte"
@@ -1233,12 +1220,25 @@ function AccountModal({
         return (
           <AboutPage
             updates={<DesktopUpdateSettings />}
-            leading={<ChangelogRow />}
+            leading={(
+              <>
+                <ChangelogRow />
+                {/* iOS app: the first launch again (its story, then what is
+                    left of its steps: docs/IOS-ONBOARDING.md). */}
+                {typeof onReplayOnboarding === 'function' ? (
+                  <button type="button" className={PRESSABLE_ROW_CLASSES} onClick={onReplayOnboarding}>
+                    <RowText icon="ph:play-circle" label="Revoir la présentation" description="Celle du premier lancement" />
+                    <Icon icon="ph:caret-right" className="h-4 w-4 shrink-0 text-text-60" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </>
+            )}
             advanced={mcp ? (
               <SettingsGroup>
                 <SwitchRow
                   icon="ph:wrench"
                   label="Paramètres avancés"
+                  description="L’onglet Agents IA et le build en bas de page"
                   checked={advancedSettings}
                   onChange={(on) => {
                     setAdvancedSettings(on)
@@ -1287,9 +1287,16 @@ function AccountModal({
     const valueOf = (sectionId) => (sectionId === 'appearance' && typeof onThemeChange === 'function'
       ? THEME_CHOICES.find((choice) => choice.id === theme)?.label ?? null
       : null)
-    const groups = PHONE_GROUPS
-      .map((ids) => ids.map((id) => sections.find((section) => section.id === id)).filter(Boolean))
-      .filter((group) => group.length > 0)
+    // The account has its own row on top; the other sections in their
+    // groups, one card each.
+    const groups = navSections
+      .filter((section) => section.group !== 'account')
+      .reduce((cards, section) => {
+        const last = cards[cards.length - 1]
+        if (last?.[0].group === section.group) last.push(section)
+        else cards.push([section])
+        return cards
+      }, [])
 
     return (
       // The whole screen, as iOS's full-screen views: from the screen's top
@@ -1395,8 +1402,9 @@ function AccountModal({
             aria-orientation="vertical"
             aria-label="Sections des réglages"
           >
-            {navSections.map((section) => {
+            {navSections.map((section, index) => {
               const isActive = section.id === (activeSection.parent ?? activeSection.id)
+              const startsGroup = index > 0 && navSections[index - 1].group !== section.group
               return (
                 <button
                   key={section.id}
@@ -1409,7 +1417,7 @@ function AccountModal({
                   tabIndex={isActive ? 0 : -1}
                   onClick={() => selectSection(section.id)}
                   onKeyDown={handleTabKeyDown}
-                  className={`settings-tab inline-flex h-10 w-full shrink-0 items-center gap-2 rounded-full border px-3 text-left font-body text-[15px] leading-6 whitespace-nowrap text-text cursor-pointer max-sm:w-auto max-sm:h-9 max-sm:text-[14px] ${
+                  className={`settings-tab inline-flex h-10 w-full shrink-0 items-center gap-2 rounded-full border px-3 text-left font-body text-[15px] leading-6 whitespace-nowrap text-text cursor-pointer max-sm:w-auto max-sm:h-9 max-sm:text-[14px] ${startsGroup ? 'mt-3 max-sm:mt-0' : ''} ${
                     isActive ? 'glass-solid' : 'border-transparent bg-transparent'
                   }`}
                 >
