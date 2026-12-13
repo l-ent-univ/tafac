@@ -85,6 +85,7 @@ import KeptPage from './components/KeptPage'
 import LoadingDots from './components/LoadingDots'
 import PageLoading from './components/PageLoading'
 import { listWallpaperFolderImages, resolveHeroImage } from './heroImage'
+import { homeListsEveryApp } from './homeLayout'
 import { WALLPAPER_FOLDERS, effectiveWallpaperChoice, wallpaperChoiceAnalyticsValue } from './wallpaperChoice'
 import { useWallpaperTint } from './useWallpaperTint'
 import { getStoredPalette, getStoredTheme, persistPalette, persistTheme, watchTheme } from './theme'
@@ -2099,6 +2100,10 @@ function App() {
     () => getMobileTabItems(establishment, navOptions).some((item) => item.page === 'moodle'),
     [establishment, navOptions],
   )
+  // « Accueil » with every application listed under its cards, where Tafac
+  // has three services of its own or fewer for the student
+  // (src/homeLayout.js).
+  const homeListsApps = useMemo(() => homeListsEveryApp(getMobileTabItems(establishment, navOptions)), [establishment, navOptions])
   const hasMobileTabBar =useMemo(() => getMobileTabItems(establishment, navOptions).length > 0, [establishment, navOptions])
   // « Nouveautés » about « Mes notes » only reach students who have it: a
   // school with the page and a relevé confirmed BUT (not while unknown, so
@@ -3343,7 +3348,8 @@ function App() {
             {/* The app list alone (the dashboard, WidgetContainer, isn't
                 shown any more), never shown itself, kept mounted: the
                 favourites it portals into the sidebar, « Accueil »'s
-                « Applications » row and « Toutes les applications » drawer. */}
+                « Applications » row and « Toutes les applications » drawer,
+                or its whole list under « Accueil »'s cards (`homeListsApps`). */}
             <div hidden>
               <AvailableApplications
                 establishment={establishment}
@@ -3351,6 +3357,7 @@ function App() {
                 favoritesPortalTarget={isSidebarViewport ? favoritesSlotEl : null}
                 homeAppsPortalTarget={isHomePage || keptPages.home ? homeAppsSlotEl : null}
                 homeAppsShown={isHomePage}
+                homeListsAll={homeListsApps}
                 homeDrawerRequest={allAppsRequest}
                 showDescriptions={showAppDescriptions}
                 onOpenGradesPage={hasGradesPage ? handleOpenGradesPage : null}
@@ -3395,6 +3402,7 @@ function App() {
                   onOpenPlanningPage={hasPlanningPage ? handleOpenPlanningPage : null}
                   onOpenMailPage={hasMailPage ? handleOpenMailPage : null}
                   appsSlotRef={setHomeAppsSlotEl}
+                  appsBelow={homeListsApps}
                 />
               </KeptPage>
             ) : null}
@@ -3491,6 +3499,7 @@ function App() {
         planningState={accountModalPlanningState}
         planningFieldLabels={universityConfig.planning?.selectionLabels}
         widgetToggles={widgetToggles}
+        homeListsApps={homeListsApps}
         onWidgetVisibilityChange={handleWidgetVisibilityChange}
         backgroundPreviewSrc={heroImage.src}
         backgroundPreviewPosition={heroImage.position}

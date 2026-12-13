@@ -214,6 +214,9 @@ function BlurInText({ text }) {
 // (WidgetRecentGrades), the dashboard's « Échéances » and « Mails récents ». Above
 // them, « Applications » (the favourites). With every card hidden, the way
 // back to them: Réglages › Accueil (`onOpenCardsSettings`).
+// `appsBelow` (src/homeLayout.js, three services or fewer): the cards
+// first, and under them every application, listed (AvailableApplications
+// fills the same slot with its whole list).
 
 function HomeDraftPage({
   userName = '',
@@ -248,6 +251,7 @@ function HomeDraftPage({
   // the student has a BDE.
   onOpenStudentLife = null,
   appsSlotRef = null,
+  appsBelow = false,
   // The header on a phone (HomePhoneHeader): the logos as the student set
   // them, their photo and Mon compte, and what its icons open besides the
   // pages above (« Toutes les applications », Moodle).
@@ -313,6 +317,16 @@ function HomeDraftPage({
     moodle: onOpenMoodle,
     mail: onOpenMailPage ? () => onOpenMailPage('home_icon') : null,
   }).map((action) => ({ ...GREETING_ICONS.find((icon) => icon.id === action.id), ...action }))
+  // « Applications »: the favourites as tiles over the cards, portalled
+  // here by the app list (AvailableApplications), which launches them; or,
+  // under the cards, its whole list (`appsBelow`), brought into view from
+  // the header's icon: clear of the iOS status bar then.
+  const appsSlot = (
+    <div
+      ref={appsSlotRef}
+      className={`min-w-0 pt-6 empty:hidden max-md:pt-4 ${appsBelow ? 'scroll-mt-[var(--status-bar,0px)]' : ''} ${CONTENT_MAX_CLASSES}`}
+    />
+  )
 
   return (
     <section className="home-draft-page w-full grid pt-4 px-6 pb-6 4xl:pt-5 max-md:px-3 max-md:pt-3 max-md:pb-5" aria-labelledby="home-draft-title">
@@ -338,9 +352,7 @@ function HomeDraftPage({
         <PlanningLaunchCard onOpen={onOpenPlanningPage} />
         <GradesLaunchCard onOpen={onOpenGradesPage} />
       </div>
-      {/* « Applications »: the favourites as tiles, portalled here by the
-          dashboard's app list (AvailableApplications), which launches them. */}
-      <div ref={appsSlotRef} className={`min-w-0 pt-6 empty:hidden max-md:pt-4 ${CONTENT_MAX_CLASSES}`} />
+      {appsBelow ? null : appsSlot}
       {anyCard ? (
         // On the page's width (a container query: the sidebar can be
         // resized): one column on a phone; from 600px, two, the cards
@@ -467,6 +479,7 @@ function HomeDraftPage({
           </div>
         </div>
       )}
+      {appsBelow ? appsSlot : null}
     </section>
   )
 }

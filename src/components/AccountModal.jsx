@@ -773,6 +773,8 @@ function AccountModal({
   planningState,
   planningFieldLabels = null,
   widgetToggles = [],
+  // « Accueil » lists every application under its cards (src/homeLayout.js).
+  homeListsApps = false,
   onWidgetVisibilityChange,
   backgroundPreviewSrc = null,
   showWallpaper = true,
@@ -1124,6 +1126,7 @@ function AccountModal({
             onChange={onWidgetVisibilityChange}
             wallpaperSrc={showWallpaper ? backgroundPreviewSrc : null}
             firstName={displayInfo.firstName}
+            appsBelow={homeListsApps}
           />
         )
 

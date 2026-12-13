@@ -86,7 +86,10 @@ function CardTile({ widget, onToggle, refusing = null, className = '' }) {
 // cours » down the left beside « Moyenne » over « Mails », then
 // « Dernières notes » beside « Échéances ». Each card is a switch; only the
 // cards this student can get are drawn, the others close up.
-function HomeLayoutSetting({ widgets, onChange, wallpaperSrc = null, firstName = '' }) {
+// `appsBelow`: the page lists every application under its cards
+// (src/homeLayout.js); the miniature has the list's cards there, and no
+// favourites' row.
+function HomeLayoutSetting({ widgets, onChange, wallpaperSrc = null, firstName = '', appsBelow = false }) {
   const byId = Object.fromEntries(widgets.map((widget) => [widget.id, widget]))
   const place = layoutHomeCards(widgets.map((widget) => widget.id))
   const shownCount = widgets.filter((widget) => widget.visible).length
@@ -155,18 +158,33 @@ function HomeLayoutSetting({ widgets, onChange, wallpaperSrc = null, firstName =
         </div>
 
         <div className="flex flex-col gap-[10px] p-3">
-          {/* « Applications »: the favourites' tiles. */}
-          <div className="flex items-center gap-[6px]" aria-hidden="true">
-            {[0, 1, 2, 3, 4].map((index) => (
-              <span key={index} className="size-[22px] shrink-0 corners-[7px] bg-text-30 opacity-40" />
-            ))}
-          </div>
+          {appsBelow ? null : (
+            // « Applications »: the favourites' tiles.
+            <div className="flex items-center gap-[6px]" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((index) => (
+                <span key={index} className="size-[22px] shrink-0 corners-[7px] bg-text-30 opacity-40" />
+              ))}
+            </div>
+          )}
 
           <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] auto-rows-[minmax(72px,auto)] gap-2">
             {HOME_CARD_ORDER.filter((id) => byId[id]).map((id) => (
               <CardTile key={id} {...tileProps(id)} className={PLACE_CLASSES[place[id]]} />
             ))}
           </div>
+
+          {appsBelow ? (
+            // « Toutes les applications »: the list's cards, an icon and a
+            // name each.
+            <div className="grid grid-cols-2 gap-[6px]" aria-hidden="true">
+              {[0, 1, 2, 3].map((index) => (
+                <span key={index} className="flex min-w-0 items-center gap-[6px]">
+                  <span className="size-[22px] shrink-0 corners-[7px] bg-text-30 opacity-40" />
+                  <span className="h-[6px] w-[52%] rounded-full bg-text-30 opacity-40" />
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 
