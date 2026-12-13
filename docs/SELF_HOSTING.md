@@ -68,6 +68,7 @@ Pour figer une version, remplacer `latest` par un numéro (`ghcr.io/l-ent-univ/l
 | `TAFAC_GATEWAY_DIST` | Le build de la page (`dist/`) | `/app/dist` dans l'image |
 | `SESSION_SECRET_PREVIOUS` | Anciens secrets, séparés par des virgules, encore lus pendant un changement de `SESSION_SECRET` (les sessions restent ouvertes) | aucun |
 | `DATA_DIR` | Dossier des icônes automatiques des applications et de `tafac.db`, la base des bureaux des étudiants ([BDE.md](BDE.md)) | `/app/data` dans l'image, `./data` sinon |
+| `BDE_ENABLED` | `1` : les bureaux des étudiants sont ouverts ([BDE.md](BDE.md), « The switch »). Sinon rien d'eux ne répond ni ne s'affiche, et leur base n'est pas créée. Lu au démarrage du serveur | fermés |
 | `TAFAC_ADMINS` | Premiers admins du panneau des BDE (`/bde/admin`) : `université:identifiant`, séparés par des virgules | aucun |
 | `BDE_ATTENDANCE_SECRET` | Secret des « J'y vais » des événements de BDE (au moins 32 octets). À fixer une fois : le changer rend orphelins les « J'y vais » déjà gardés | `SESSION_SECRET` |
 | `TRUST_PROXY` | Proxys dont l'en-tête `X-Forwarded-For` donne l'IP de l'étudiant (`true` : tous, `false` : aucun, un nombre : autant de proxys devant le serveur ; une liste d'adresses, qu'Express acceptait, n'est pas lue : le serveur le dit au démarrage et s'en tient aux réseaux privés) | adresses locales et privées (Caddy, réseau Docker) |

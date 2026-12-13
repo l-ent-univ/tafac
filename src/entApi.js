@@ -11,6 +11,7 @@ import { buildUploadDisposition, normalizeAttachmentType, readAttachmentLimits, 
 import { isValidAddress, sanitizeDisplayName } from './mailCompose'
 import { readMailSignatures } from './mailSignatureChoice'
 import { r } from './register.js'
+import { setBdeEnabled } from './bdeEnabled.js'
 import { clearKeptBde } from './bdeKept.js'
 import { createSessionSignal, logoutHeaders } from './sessionSignal'
 import { isNativeApp } from './desktopApp'
@@ -231,6 +232,11 @@ export async function getAuthSession() {
   sessionSignal.mark(Boolean(payload?.authenticated))
   showsDemo = payload?.sessionMode === DEMO_SESSION_MODE
   if (!showsDemo) serverMeasuresAudience = payload?.analyticsEnabled === true
+  // Whether the bureaux des étudiants are open on this server
+  // (src/bdeEnabled.js): the server's word, signed in or not. The demo's
+  // check is the page's own and says nothing of it: the server's last
+  // word stands.
+  if (!showsDemo) setBdeEnabled(payload?.bdeEnabled === true)
 
   if (!payload?.authenticated) {
     clearRecentLoginMarker()

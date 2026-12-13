@@ -3,6 +3,7 @@ import universityConfig from '@university'
 import { getStudentBde, setEventGoing } from './bdeApi'
 import { readBdeEvents } from './bdeEvents'
 import { changeKeptBdeEvent, keepBde, readKeptBde } from './bdeKept.js'
+import { useBdeEnabled } from './useBdeEnabled'
 
 // The student's BDE (/bde/association, src/bdeApi.js): their formation's,
 // else their establishment's, else their university's, with its latest
@@ -161,11 +162,14 @@ function ask(who) {
 // `formation`: the slug of the student's formation (src/formationSlug.js);
 // null when none is picked. `user`: the signed-in student's login, whose
 // answer it is (none, or `enabled: false`: signed out, nothing asked nor
-// read).
+// read). Nothing asked nor read either where the server has the bureaux
+// des étudiants closed (src/bdeEnabled.js): no BDE, whatever was kept from
+// when they were open.
 export function useStudentBde(establishment = null, formation = null, { enabled = true, user = null } = {}) {
+  const open = useBdeEnabled()
   const who = useMemo(
-    () => (enabled && user && universityConfig.id ? { university: universityConfig.id, user, establishment: establishment ?? null, formation: formation ?? null } : null),
-    [enabled, user, establishment, formation],
+    () => (enabled && open && user && universityConfig.id ? { university: universityConfig.id, user, establishment: establishment ?? null, formation: formation ?? null } : null),
+    [enabled, open, user, establishment, formation],
   )
   ownedBy(who)
   // What is known, with whose it is: another student's, or another

@@ -47,6 +47,14 @@
 //                         of the folder the server runs in, as Node's.
 //                         Tafac's own database is there too: tafac.db (the
 //                         bureaux des étudiants, the admin panel)
+//   BDE_ENABLED           « 1 »: the bureaux des étudiants are open (the
+//                         database is opened, their routes answer, the
+//                         session check says `bdeEnabled`, and the page
+//                         shows them). Anything else: closed, nothing of
+//                         them answers nor shows, the database isn't
+//                         touched. Unset: open in front of the development
+//                         server, closed elsewhere. Read as the server
+//                         starts: changed, then the server restarted
 //   TAFAC_ADMINS          the admin panel's first admins, whom it can't
 //                         remove: « univ-rennes:login », comma-separated
 //   BDE_ATTENDANCE_SECRET the secret « J'y vais » is kept under (tafac-bde:
@@ -143,11 +151,21 @@ async fn main() -> std::io::Result<()> {
         // with_attendance_secret). The Instagram posts are read from
         // <DATA_DIR>/instagram, where deploy/instagram/fetch.py leaves
         // them (in Docker, a volume of its own mounted there).
-        let gateway = match tafac_bde::Bde::open(&dir.join("tafac.db"), tafac_bde::read_admins(&setting("TAFAC_ADMINS", ""))) {
-            Ok(bde) => gateway.with_bde(bde.with_attendance_secret(attendance_secret.as_bytes())),
-            Err(error) => {
-                eprintln!("[tafac] bde: the database wasn't opened ({error}): /__ent_auth/bde answers 404");
-                gateway
+        // Only where they are switched on (BDE_ENABLED): closed, the
+        // database isn't opened, and nothing of them answers nor shows.
+        let gateway = if !Gateway::bde_switched_on(&setting("BDE_ENABLED", ""), development) {
+            println!("[tafac] bde: closed (BDE_ENABLED isn't 1): nothing of the bureaux des étudiants answers nor shows");
+            gateway
+        } else {
+            match tafac_bde::Bde::open(&dir.join("tafac.db"), tafac_bde::read_admins(&setting("TAFAC_ADMINS", ""))) {
+                Ok(bde) => {
+                    println!("[tafac] bde: open");
+                    gateway.with_bde(bde.with_attendance_secret(attendance_secret.as_bytes()))
+                }
+                Err(error) => {
+                    eprintln!("[tafac] bde: the database wasn't opened ({error}): /__ent_auth/bde answers 404");
+                    gateway
+                }
             }
         };
         gateway.with_icons_in(dir)

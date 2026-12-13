@@ -217,10 +217,61 @@ impl Gateway {
     }
 
     // The bureaux des étudiants answered here, from tafac.fr's database.
+    // Without it they are nowhere on this server: its routes say so
+    // (`disabled`), the session check says nothing of them, and the page
+    // shows nothing of them (src/bdeEnabled.js). tafac.fr's server gives it
+    // only when they are switched on (BDE_ENABLED, main.rs).
     #[cfg(feature = "server")]
     pub fn with_bde(mut self, bde: tafac_bde::Bde) -> Self {
         self.bde = Some(Arc::new(bde));
         self
+    }
+
+    // Whether the bureaux des étudiants are open on this server.
+    #[cfg(feature = "server")]
+    pub fn has_bde(&self) -> bool {
+        self.bde.is_some()
+    }
+
+    // The apps have no such data.
+    #[cfg(not(feature = "server"))]
+    pub fn has_bde(&self) -> bool {
+        false
+    }
+
+    // BDE_ENABLED, as tafac.fr's server reads it: « 1 » (or « true »,
+    // « on ») opens the bureaux des étudiants, anything else closes them.
+    // Unset: open in front of the development server, closed elsewhere,
+    // so a release carries them to tafac.fr closed until the setting says
+    // otherwise.
+    pub fn bde_switched_on(setting: &str, development: bool) -> bool {
+        match setting.trim().to_ascii_lowercase().as_str() {
+            "" => development,
+            "1" | "true" | "on" => true,
+            _ => false,
+        }
+    }
+
+    // GET /__ent_auth/session says whether the bureaux des étudiants are
+    // open here, to anyone, signed in or not: `bdeEnabled: true`, added to
+    // the answer. Only where they are: everywhere else the answer is as
+    // it was, to the byte.
+    fn says_bde_is_open(&self, asked: &Asked<'_>, response: &mut http::Response<Vec<u8>>) {
+        let session_check = routes::moved_route(asked.method, asked.path) == Some(Moved::Session);
+        if !self.has_bde() || !session_check || response.status() != http::StatusCode::OK {
+            return;
+        }
+        let body = response.body_mut();
+        // A JSON object with something in it, as every session check's is.
+        if body.len() < 3 || body.first() != Some(&b'{') || body.last() != Some(&b'}') {
+            return;
+        }
+        body.pop();
+        body.extend_from_slice(br#","bdeEnabled":true}"#);
+        let length = body.len();
+        if let Some(said) = response.headers_mut().get_mut(http::header::CONTENT_LENGTH) {
+            *said = length.into();
+        }
     }
 
     // What this server serves, as Node is set up (`Served::from_environment`):
@@ -347,6 +398,7 @@ impl Gateway {
         if let Some(Some(value)) = first.get() {
             self.reissue(value, response.headers_mut());
         }
+        self.says_bde_is_open(asked, &mut response);
         // HEAD: the GET's answer, its length said, without its body
         // (Express's res.send).
         if asked.method == Method::HEAD {
@@ -381,6 +433,12 @@ impl Gateway {
         let route = routes::moved_route(asked.method, asked.path)?;
         if let Some(refused) = self.read_only_refused(route, cookie) {
             return Some(refused);
+        }
+        // The bureaux des étudiants where this server hasn't them (closed
+        // on tafac.fr: BDE_ENABLED; the apps): a service it doesn't have,
+        // for anyone, signed in or not.
+        if route == Moved::Bde && !self.has_bde() {
+            return Some(nobody::disabled("bde"));
         }
         // A sign-in is the one route without a session to answer for.
         if route == Moved::Login {

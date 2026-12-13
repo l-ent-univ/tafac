@@ -36,6 +36,7 @@ import HomePhoneHeader from './HomePhoneHeader'
 import { homeIconActions } from '../homeIconActions'
 import { usePhoneViewport } from '../usePhoneViewport'
 import SmoothSurface from './SmoothSurface'
+import { useBdeEnabled } from '../useBdeEnabled'
 
 // The row above the greeting, in place of the card's wave: each icon
 // tilted its own way, on one line.
@@ -268,7 +269,11 @@ function HomeDraftPage({
     trackDashboardView()
   }, [])
   usePageReturn(trackDashboardReturn)
-  const isShown = (widgetId) => isWidgetAvailable(widgetId, establishment) && !hiddenWidgets.includes(widgetId)
+  // The BDE's card only where the server has the bureaux des étudiants
+  // open (src/bdeEnabled.js), followed here: the page draws again when
+  // its session check says so.
+  const bdeOpen = useBdeEnabled()
+  const isShown = (widgetId) => (widgetId !== 'bde' || bdeOpen) && isWidgetAvailable(widgetId, establishment) && !hiddenWidgets.includes(widgetId)
   // As the dashboard's greeting: classes from the shown card's loads, its own
   // load when the student hid the card, none without the widget.
   const classesSource = debugNextClass || !isWidgetAvailable('nextClass', establishment)

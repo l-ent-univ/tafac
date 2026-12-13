@@ -88,8 +88,10 @@ pub(crate) fn not_found() -> http::Response<Vec<u8>> {
     json(404, &json!({ "error": "Not found." }))
 }
 
-// Node's feature gate: the route of a service the university hasn't.
-fn disabled(feature: &str) -> http::Response<Vec<u8>> {
+// Node's feature gate: the route of a service the university hasn't. The
+// bureaux des étudiants say it the same where the server hasn't them
+// (gateway/mod.rs).
+pub(crate) fn disabled(feature: &str) -> http::Response<Vec<u8>> {
     json(404, &json!({ "ok": false, "disabled": true, "feature": feature }))
 }
 
