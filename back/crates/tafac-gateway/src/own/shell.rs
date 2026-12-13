@@ -412,7 +412,7 @@ mod tests {
         let sitemap = shells.sitemap("https://tafac.fr").unwrap();
         assert!(sitemap.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset") && sitemap.ends_with("</url>\n</urlset>"));
         let listed: Vec<&str> = sitemap.split("<loc>").skip(1).map(|rest| rest.split("</loc>").next().unwrap()).collect();
-        assert_eq!(listed, ["https://tafac.fr/", "https://tafac.fr/rennes", "https://tafac.fr/rennes2"]);
+        assert_eq!(listed, ["https://tafac.fr/", "https://tafac.fr/rennes", "https://tafac.fr/aix-marseille", "https://tafac.fr/montpellier3", "https://tafac.fr/rennes2"]);
         assert_eq!(shells.sitemap(""), None);
     }
 }

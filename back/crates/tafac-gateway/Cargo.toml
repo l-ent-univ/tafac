@@ -46,13 +46,13 @@ required-features = ["server"]
 # tonAPI's own code, at one commit of its repository, never a copy of it: it
 # signs in at the university, its providers ask the services, its settings
 # say where (build.rs puts them in the crate), its session holds the cookies.
-tonapi-providers = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
-tonapi-config = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
-tonapi-session = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
-tonapi-core = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
+tonapi-providers = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
+tonapi-config = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
+tonapi-session = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
+tonapi-core = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
 # tonAPI's own browser (a jar of cookies, one request at a time, the CAS's
 # pages read): the launch relay walks a service's sign-in with it.
-tonapi-http = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
+tonapi-http = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
 # The time a provider is asked at (tonAPI's Context).
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The university's own time: ScoDoc dates an evaluation at its midnight.

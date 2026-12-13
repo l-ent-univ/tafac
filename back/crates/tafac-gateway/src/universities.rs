@@ -151,6 +151,66 @@ mod tests {
         }
     }
 
+    // Aix-Marseille: ESUP-Portillon at the root of its host and a CAS under
+    // /cas, at the places the page's own settings name for it.
+    #[test]
+    fn aix_marseille_is_served_at_the_pages_own_places() {
+        let shared = include_str!("../../../../universities/univ-amu/shared.js");
+        // A value of those settings: « export const <name> = '<value>' ».
+        let said = |name: &str| -> String {
+            let declared = format!("export const {name} = '");
+            let rest = &shared[shared.find(&declared).unwrap_or_else(|| panic!("{name} is no longer in shared.js")) + declared.len()..];
+            rest[..rest.find('\'').unwrap()].to_string()
+        };
+        let host = |address: &str| Url::parse(address).unwrap().host_str().unwrap().to_string();
+
+        let served = served();
+        let university = served.get("univ-amu").expect("univ-amu is one of routes::UNIVERSITIES, and one the gateway can answer for");
+        assert_eq!(said("id"), "univ-amu");
+        assert_eq!(university.portal, Portal::Portillon);
+        assert!(university.asked_over_https());
+        assert_eq!(university.portal_host, host(&said("entOrigin")));
+        assert_eq!(university.cas_host, host(&said("casOrigin")));
+        assert_eq!(university.cas_login_path, "/cas/login");
+        assert_eq!(university.moodle.as_ref().and_then(|moodle| moodle.host_str()), Some(host(&said("moodleOrigin")).as_str()));
+        // Moodle's own CAS login, and no component of its own.
+        assert!(matches!(university.settings.university.services.homework, Some(HomeworkService::MoodleAjax { entry: tonapi_config::MoodleEntry::Cas, .. })));
+        assert!(university.settings.establishments.is_empty());
+        // The student's own timetable, from ADE MyPlanning, and the school
+        // certificate from MonDossierWeb.
+        assert!(matches!(university.settings.university.services.timetable, Some(tonapi_config::TimetableService::AdeMyplanning { .. })));
+        assert!(matches!(university.settings.university.services.documents, Some(tonapi_config::DocumentsService::MonDossierWeb { .. })));
+    }
+
+    // Paul-Valéry Montpellier 3: a uPortal under /uPortal and a CAS under
+    // /cas, at the places the page's own settings name for it.
+    #[test]
+    fn montpellier_3_is_served_at_the_pages_own_places() {
+        let shared = include_str!("../../../../universities/univ-montp3/shared.js");
+        // A value of those settings: « export const <name> = '<value>' ».
+        let said = |name: &str| -> String {
+            let declared = format!("export const {name} = '");
+            let rest = &shared[shared.find(&declared).unwrap_or_else(|| panic!("{name} is no longer in shared.js")) + declared.len()..];
+            rest[..rest.find('\'').unwrap()].to_string()
+        };
+        let host = |address: &str| Url::parse(address).unwrap().host_str().unwrap().to_string();
+
+        let served = served();
+        let university = served.get("univ-montp3").expect("univ-montp3 is one of routes::UNIVERSITIES, and one the gateway can answer for");
+        assert_eq!(said("id"), "univ-montp3");
+        assert_eq!(university.portal, Portal::Uportal);
+        assert!(university.asked_over_https());
+        assert_eq!(university.portal_host, host(&said("entOrigin")));
+        assert_eq!(university.cas_host, host(&said("casOrigin")));
+        assert_eq!(university.cas_login_path, "/cas/login");
+        assert_eq!(university.moodle.as_ref().and_then(|moodle| moodle.host_str()), Some(host(&said("moodleOrigin")).as_str()));
+        // Moodle's own CAS login, and no component of its own.
+        assert!(matches!(university.settings.university.services.homework, Some(HomeworkService::MoodleAjax { entry: tonapi_config::MoodleEntry::Cas, .. })));
+        assert!(university.settings.establishments.is_empty());
+        // The student's own timetable, from ADE MyPlanning.
+        assert!(matches!(university.settings.university.services.timetable, Some(tonapi_config::TimetableService::AdeMyplanning { .. })));
+    }
+
     // The files in the crate are the ones tonAPI's own loader accepts, and
     // reading them here gives what it gives.
     #[test]

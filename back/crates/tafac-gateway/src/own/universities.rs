@@ -376,7 +376,7 @@ mod tests {
         // Nothing set: every university, Rennes first.
         let all = served(&[]);
         assert!(all.multi);
-        assert_eq!(all.ids(), ["univ-rennes", "univ-rennes-2", "univ-sorbonne-nouvelle"]);
+        assert_eq!(all.ids(), ["univ-rennes", "univ-amu", "univ-montp3", "univ-rennes-2", "univ-sorbonne-nouvelle"]);
         // UNIVERSITY alone: that one, and no other.
         let one = served(&[("UNIVERSITY", " univ-rennes-2 ")]);
         assert_eq!((one.multi, one.ids()), (false, vec!["univ-rennes-2"]));
@@ -407,14 +407,14 @@ mod tests {
         let all = served(&[]);
         let list = body(&all.list(&headers(&[("host", "UnivRennes2.tafac.fr:443")]), Some("univ-rennes"), None));
         assert_eq!((&list["mode"], &list["defaultUniversity"], &list["session"], &list["host"]), (&"multi".into(), &"univ-rennes".into(), &"univ-rennes".into(), &"univ-rennes-2".into()));
-        let rennes2 = &list["universities"][1];
+        let rennes2 = &list["universities"][3];
         // Every field of Node's publicEntry, and no other.
         assert_eq!(rennes2.as_object().unwrap().keys().collect::<Vec<_>>(), ["id", "listed", "logoShape", "logoUrl", "name", "shortName", "slug"]);
         assert_eq!((&rennes2["id"], &rennes2["shortName"], &rennes2["slug"], &rennes2["logoShape"], &rennes2["listed"]), (&"univ-rennes-2".into(), &"Rennes 2".into(), &"rennes2".into(), &"square".into(), &true.into()));
         assert!(rennes2["logoUrl"].as_str().unwrap().starts_with("/__ent_auth/universities/univ-rennes-2/logo?v="));
         // One for development servers is served, and not listed.
-        assert_eq!((&list["universities"][2]["id"], &list["universities"][2]["listed"]), (&"univ-sorbonne-nouvelle".into(), &false.into()));
-        assert_eq!(body(&Served::from_environment(variables(&[]), true).unwrap().list(&HeaderMap::new(), None, None))["universities"][2]["listed"], true);
+        assert_eq!((&list["universities"][4]["id"], &list["universities"][4]["listed"]), (&"univ-sorbonne-nouvelle".into(), &false.into()));
+        assert_eq!(body(&Served::from_environment(variables(&[]), true).unwrap().list(&HeaderMap::new(), None, None))["universities"][4]["listed"], true);
 
         // A session at a university that isn't served is nobody's here; one
         // university alone has no address of its own to tell apart.

@@ -42,6 +42,12 @@ pub(crate) struct Own {
 }
 
 const OWN: &[(&str, Own)] = &[
+    // Its Moodle (AMeTICE) signs in at the CAS itself, and its mail is
+    // Microsoft's, not one of Tafac's.
+    ("univ-amu", Own { launch: &["univ-amu.fr"], mail_sign_in: &[], moodle_sign_in: &[] }),
+    // umpv.fr: the university's newer name, on its webmail's host. No
+    // webmail of Tafac's there, and its Moodle signs in at the CAS itself.
+    ("univ-montp3", Own { launch: &["univ-montp3.fr", "umpv.fr"], mail_sign_in: &[], moodle_sign_in: &[] }),
     (
         "univ-rennes",
         Own {
@@ -103,6 +109,7 @@ impl Targets {
         }
         match &settings.university.portal {
             PortalConfig::Uportal4Prolongation { base_url } | PortalConfig::Uportal5 { base_url } | PortalConfig::TilesPortal { base_url, .. } => named.push(base_url.clone()),
+            PortalConfig::EsupPortillon { base_url, api_url } => named.extend([base_url.clone(), api_url.clone()]),
             _ => {}
         }
         named.extend(addresses(&settings.university.services));
@@ -243,6 +250,48 @@ mod tests {
             targets.domains().collect::<Vec<_>>(),
             ["ident-shib.univ-rennes1.fr", "iut-lannion.loxya.app", "partage.renater.fr", "univ-rennes.fr", "univ-rennes1.fr", "wayf.univ-rennes.fr"]
         );
+    }
+
+    // Aix-Marseille: its services' hosts, all under the university's name,
+    // and its mail's address at Microsoft, which tonAPI's settings name (a
+    // link); nothing else of Microsoft's.
+    #[test]
+    fn aix_marseille_own_services_pass() {
+        let targets = Targets::of(&universities::served()["univ-amu"].settings);
+        for address in [
+            "https://ent.univ-amu.fr/",
+            "https://ent.univ-amu.fr/mdw/",
+            "https://ident.univ-amu.fr/cas/login?service=x",
+            "https://ametice.univ-amu.fr/my/",
+            "https://agenda-web-consult.univ-amu.fr/direct/myplanning.jsp",
+            "https://certscol.univ-amu.fr/index.php",
+            "https://outlook.office.com/owa/?realm=etu.univ-amu.fr&path=/mail",
+        ] {
+            assert!(targets.allowed(address).is_some(), "{address}");
+        }
+        for address in ["https://login.microsoftonline.com/", "https://univ-amu.fr.evil.example/", "http://ametice.univ-amu.fr/"] {
+            assert!(targets.allowed(address).is_none(), "{address}");
+        }
+    }
+
+    // Paul-Valéry: its services' hosts, and its webmail under its newer name.
+    #[test]
+    fn montpellier_3_own_services_pass() {
+        let targets = Targets::of(&universities::served()["univ-montp3"].settings);
+        for address in [
+            "https://monupv.univ-montp3.fr/uPortal/",
+            "https://cas.univ-montp3.fr/cas/login?service=x",
+            "https://moodle.univ-montp3.fr/my/",
+            "https://mon-planning.univ-montp3.fr/direct/myplanning.jsp",
+            "https://scolarite.univ-montp3.fr/",
+            "https://app.univ-montp3.fr/ent/Certificat",
+            "https://mail.etu.umpv.fr/webapp/mail/",
+        ] {
+            assert!(targets.allowed(address).is_some(), "{address}");
+        }
+        for address in ["https://umontpellier.fr/", "https://univ-montp3.fr.evil.example/", "http://moodle.univ-montp3.fr/"] {
+            assert!(targets.allowed(address).is_none(), "{address}");
+        }
     }
 
     #[test]
