@@ -699,9 +699,12 @@ anonymous statistics as tafac.fr (`docs/ANALYTICS.md`), from the student's
 computer to PostHog, never through tafac.fr, and only while « Statistiques
 anonymes » is on. Its events carry `client: desktop` and `app_version` (a
 browser tab says `web`, the installed PWA `pwa`). The key is built in by CI
-(`TAFAC_POSTHOG_PROJECT_KEY`, read by `src-tauri/src/bridge.rs`): a local
-build sends nothing. The same key tells the page whether the statistics
-are on.
+(`TAFAC_POSTHOG_PROJECT_KEY`, taken by `src-tauri/build.rs` and read by
+`src-tauri/src/bridge.rs`): a local build sends nothing, unless the key is
+in `src-tauri/posthog-project-key` and the build is a release (the iPhone
+app's only way to it: docs/IOS.md, « Releases »). The same key tells the
+page whether the statistics are on, so whether Réglages › Confidentialité
+shows.
 
 ## The disk image
 

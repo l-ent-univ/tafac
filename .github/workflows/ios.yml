@@ -138,15 +138,39 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           # Anonymous statistics (src-tauri/src/bridge.rs): PostHog's public
-          # project key, as tafac.fr's. Unset, the app sends nothing.
+          # project key, as tafac.fr's. Unset, the app sends nothing, and
+          # Réglages › Confidentialité doesn't show.
           TAFAC_POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
           # The version « À propos » shows (vite.config.js), as the app's.
           TAFAC_APP_VERSION: ${{ env.VERSION }}
         run: |
+          # The app's Rust is compiled inside Xcode, and the Tauri CLI hands
+          # that build only its own variables: the key goes by a file, which
+          # src-tauri/build.rs reads.
+          if [ -n "$TAFAC_POSTHOG_PROJECT_KEY" ]; then
+            printf '%s' "$TAFAC_POSTHOG_PROJECT_KEY" > src-tauri/posthog-project-key
+          fi
           npm run ios:build -- \
             --export-method app-store-connect \
             --ci \
             --config "{\"version\":\"$VERSION\",\"bundle\":{\"iOS\":{\"bundleVersion\":\"$BUILD_NUMBER\"}}}"
+
+      # Before anything is uploaded: every build until 0.35.0 left without
+      # the key, and nothing said so.
+      - name: Check the statistics are built in
+        env:
+          KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::POSTHOG_PROJECT_KEY is not set: this build sends no statistics and has no « Confidentialité »"
+            exit 0
+          fi
+          unzip -q -o src-tauri/gen/apple/build/arm64/Tafac.ipa -d "$RUNNER_TEMP/ipa"
+          if ! grep -r -a -q -F -e "$KEY" "$RUNNER_TEMP/ipa/Payload"; then
+            echo "::error::the statistics key is not in the app: it would ship without statistics and without « Confidentialité » (src-tauri/build.rs)"
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/ipa"
 
       - name: Upload to TestFlight
         env:
