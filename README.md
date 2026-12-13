@@ -226,13 +226,18 @@ Hors Docker, construire la page (`npm ci` puis `npm run build`) et le serveur (`
 
 ## Ajouter une université
 
-Créer un nouveau dossier à partir d’une université existante, par exemple Rennes 2, avec un identifiant encore inutilisé :
+Une université s’ajoute en deux temps, dans cet ordre :
+
+1. **D’abord dans [tonAPI](https://github.com/l-ent-univ/tonAPI)** : ses réglages, dans `universities/<id>/university.toml` (portail, CAS, emploi du temps, notes, Moodle, messagerie). C’est tonAPI qui connecte l’étudiant et interroge l’université : tant qu’elle n’y est pas, Tafac ne peut rien lui demander.
+2. **Ensuite dans Tafac** : son dossier `universities/<id>/` pour la page, son identifiant dans la passerelle, et le commit de tonAPI qui contient ses réglages ([`docs/ADDING_A_UNIVERSITY.md`](docs/ADDING_A_UNIVERSITY.md), « Côté serveur »).
+
+Dans Tafac, créer le dossier à partir d’une université existante, par exemple Rennes 2, avec le même identifiant que dans tonAPI :
 
 ```sh
 cp -R universities/univ-rennes-2 universities/univ-mon-campus
 ```
 
-Adapter ses deux fichiers de configuration, puis ses réglages côté serveur (tonAPI et la passerelle : [`docs/ADDING_A_UNIVERSITY.md`](docs/ADDING_A_UNIVERSITY.md)) :
+Adapter ses deux fichiers de configuration :
 
 | Fichier | Contenu |
 | --- | --- |

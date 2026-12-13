@@ -4,6 +4,8 @@
 
 Tafac est conçu pour être forké : la configuration propre à une université vit dans `universities/<id>/` pour la page, et dans les réglages de [tonAPI](https://github.com/l-ent-univ/tonAPI) (`universities/<id>/university.toml`) pour le serveur. Le reste du code (la page React, la passerelle Rust de `back/`) est générique.
 
+L'ordre compte : l'université s'ajoute d'abord dans tonAPI, ensuite dans Tafac. C'est tonAPI qui connecte l'étudiant et interroge l'université, et la passerelle embarque ses réglages au commit de tonAPI qu'elle épingle (« Côté serveur » plus bas).
+
 Trois universités servent de modèle :
 
 - **`universities/univ-rennes/`** — l'implémentation de référence, complète (CAS + ADE + Planning GWT + Moodle + établissements + icônes de services).
