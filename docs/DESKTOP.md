@@ -220,70 +220,16 @@ in the window's own storage (`src/demoSession.js`). The page signs out of
 the server as the demo starts, which forgets a login kept (below).
 
 - **To move a route**: its line in `routes.rs`, its question in `tonapi/`,
-  a translator in `translate/`, three lines in `gateway/`, and the answer
-  compared with Node's on a real account.
+  a translator in `translate/` and three lines in `gateway/`.
 - `TAFAC_LOG_REQUESTS=1` logs the page's requests in a debug build of the
   app, with `tonapi` after the ones the gateway answered.
 
 The grades come from tonAPI's own report, written back in ScoDoc's shape
-for the page: on a real account every field the page reads is Node's, value
-for value, but five: the list of departments allowed to see absences (one
-switch says the same), the description of three evaluations of a past
-semester (why isn't known yet) and the date of a jury's decision (the day
-without the hour). `translate/grades/report.rs` lists them. In development
-the page shows who answered each route
-(`back/README.md`, « To see it work »).
-
-On a real Rennes account, before the apps went without Node, the gateway's
-server (a debug build, on a Mac) in front of the development server, each
-asked a few times:
-
-| | the gateway | Node |
-|---|---|---|
-| sign-in | 2.5 to 3.3 s | 1.8 to 1.9 s |
-| session check | 40 to 100 ms | 320 to 760 ms |
-| account | 1 to 4 ms | 40 ms |
-| deadlines, the first time | 4.3 to 5 s | 3.7 to 4.5 s |
-| grades, the first time | 1 s | 0.5 s |
-| sign-out | 0.1 s | 0.15 s |
-
-The sign-in takes a second more than Node's: tonAPI looks for the student's
-component there, which the first grades used to wait for (3 s, and still do
-for a session Node made). With the session the gateway made, Node's own
-routes answered as with its own (the portal's applications, the planning,
-ADE, the mail, the photo, the school certificate), and the answers of the
-moved routes were the ones of a session Node made, field for field, where
-they were before. A session over at the CAS was said so by the gateway; a
-portal session lost while the CAS still knew the ticket was not; and the
-gateway's sign-out ended the CAS's session. Not run on a real account: the
-sign-in's refusals and limits (a wrong password is not tried on a real
-account), and the page itself in a browser or in the apps (the requests
-were a script's). The errors the gateway words itself (a service down, a
-parameter refused, a service refusing while the CAS knows the session)
-were run on the made-up campus of the tests only.
-
-The second factor was run on a real account of Rennes on 26 November 2026,
-one whose only way to a code is the mail: the code left unasked, then asked
-for; the code typed signed in; and the session made answered the gateway's
-routes (session check, account, deadlines, grades) and Node's (the portal's
-layout, ADE's status, the mail's folders). A wrong code, an authenticator
-application, a code by SMS and the notification were not run through the
-gateway.
-
-The applications were run on the same account the same day: the gateway's
-list held the 31 applications and the 5 favourites the page read until
-then from the portal's layout, each with the address its tile's fragment
-gives; 2 to 3 s the first time (a portal session opened, 31 fragments
-read), 3 ms once kept.
-
-The launch relay, Moodle's view, the photo and the school certificate, as
-the gateway answers them, were run on the made-up campus only
-(`back/crates/tafac-gateway/src/testing/`): none on a real account yet.
-What a real account has to confirm: the service ticket the relay hands for
-a tile (the portal's pages, the planning, ScoDoc), Moodle's view opening
-signed in through the federation, the photo of a student of the IUT and of
-another component, and the certificate's status and file from the school
-records.
+for the page: every field the page reads is Node's, value for value, but
+five: the list of departments allowed to see absences (one switch says the
+same), the description of three evaluations of a past semester (why isn't
+known yet) and the date of a jury's decision (the day for a session Node
+made).
 
 ## Staying signed in
 
