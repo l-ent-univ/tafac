@@ -160,10 +160,16 @@ pub(crate) struct Shells {
 }
 
 // The page's own addresses besides a university's (src/universityRuntime.js,
-// src/privacyPolicy.js).
-const CLIENT_PATHS: [&str; 4] = ["/", "/login", "/universites", PRIVACY_PATH];
+// src/privacyPolicy.js, and the admin panel's: src/main.jsx).
+const CLIENT_PATHS: [&str; 5] = ["/", "/login", "/universites", PRIVACY_PATH, ADMIN_PATH];
 // The privacy policy: a page the App Store links to, canonical as itself.
 const PRIVACY_PATH: &str = "/confidentialite";
+// Tafac's admin panel (docs/BDE.md): its list, and one BDE's page under
+// it by its number (/bde/admin/12).
+const ADMIN_PATH: &str = "/bde/admin";
+// An invitation to a BDE's team: its link (/bde/rejoindre/<token>, the
+// token base64url, as tafac-bde makes them).
+const JOIN_PATH: &str = "/bde/rejoindre";
 
 impl Shells {
     // `template`: dist/index.html. `landings`: dist/.prerender/landing.json
@@ -234,6 +240,12 @@ impl Shells {
         let clean = Some(pathname.trim_end_matches('/')).filter(|clean| !clean.is_empty()).unwrap_or("/");
         if CLIENT_PATHS.contains(&clean) {
             return true;
+        }
+        if let Some(id) = clean.strip_prefix(ADMIN_PATH).and_then(|rest| rest.strip_prefix('/')) {
+            return !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit());
+        }
+        if let Some(token) = clean.strip_prefix(JOIN_PATH).and_then(|rest| rest.strip_prefix('/')) {
+            return (20..=64).contains(&token.len()) && token.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
         }
         let name = &clean[1..];
         !name.contains('/') && served.names(name)
@@ -365,6 +377,15 @@ mod tests {
         assert_eq!(status("/sorbonne-nouvelle"), 200);
         assert_eq!(header(&shells.page(&served, "/sorbonne-nouvelle", "", true, ""), "vary"), None);
         for path in ["/nowhere", "/rennes/notes", "/login/x", "/%E0%A4%A"] {
+            assert_eq!(status(path), 404, "{path}");
+        }
+        // The admin panel: its list, and one BDE's page by its number.
+        for path in ["/bde/admin", "/bde/admin/", "/bde/admin/12", "/bde/admin/12/"] {
+            assert_eq!(status(path), 200, "{path}");
+        }
+        // An invitation's link.
+        assert_eq!(status("/bde/rejoindre/AbCdEfGhIjKlMnOpQrStUvWxYz012345"), 200);
+        for path in ["/bde", "/bde/admin/x", "/bde/admin/12/events", "/bde/admin/-1", "/bde/administration", "/bde/rejoindre", "/bde/rejoindre/short", "/bde/rejoindre/AbCdEfGhIjKlMnOpQrSt/x"] {
             assert_eq!(status(path), 404, "{path}");
         }
         // The file itself: the bare app, out of search engines.

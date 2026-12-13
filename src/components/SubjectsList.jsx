@@ -9,6 +9,7 @@ import {
   sortEvaluations,
 } from '../gradesSubjects'
 import { useGradeDetail } from '../gradeDetailContext'
+import { useGradeView } from '../gradePrivacy'
 import { gradeCopyText } from '../contextMenuItems'
 import { copyToClipboard, useContextMenu } from '../useContextMenu'
 import CardInfoTip from './CardInfoTip'
@@ -81,7 +82,8 @@ function StatusPill({ grade }) {
 // Where the grade sits in the promo, on a 0–20 track: the promo's spread
 // (lowest to highest), a tick at its mean, a dot for the student. The
 // numbers are in the text beside it; this only shows the picture.
-function PromoRange({ place }) {
+// `showMean`: the tick at the promo's mean (Réglages › Notes).
+function PromoRange({ place, showMean = true }) {
   return (
     <span className="subject-promo-range relative hidden h-4 w-[92px] shrink-0 @md:block" aria-hidden="true">
       <span className="engraved absolute inset-x-0 top-1/2 h-[4px] -translate-y-1/2 rounded-full" />
@@ -89,7 +91,7 @@ function PromoRange({ place }) {
         className="absolute top-1/2 h-[4px] -translate-y-1/2 rounded-full bg-text-30"
         style={{ left: `${place.min}%`, width: `${Math.max(place.max - place.min, 2)}%` }}
       />
-      {place.moy != null ? (
+      {showMean && place.moy != null ? (
         <span className="absolute top-1/2 h-[10px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-text-muted" style={{ left: `${place.moy}%` }} />
       ) : null}
       <span className="subject-promo-dot absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-text" style={{ left: `${place.value}%` }} />
@@ -107,8 +109,10 @@ export function EvaluationRow({ evaluation, moduleCode = null, showPromoStats, w
   const gradeDetail = useGradeDetail()
   const day = formatDay(evaluation.date)
   const isNumber = evaluation.grade.kind === 'number'
-  const place = showPromoStats && !compact ? placeInPromo(evaluation) : null
-  const promoMean = showPromoStats && evaluation.promo.moy != null ? formatScore(evaluation.promo.moy) : null
+  // Réglages › Notes: the promo's spread and its mean, each if shown.
+  const view = useGradeView()
+  const place = showPromoStats && view.minMax && !compact ? placeInPromo(evaluation) : null
+  const promoMean = showPromoStats && view.promoAverage && evaluation.promo.moy != null ? formatScore(evaluation.promo.moy) : null
   const details = [
     day,
     evaluation.coef != null ? `coef ${formatScore(evaluation.coef)}` : null,
@@ -150,7 +154,7 @@ export function EvaluationRow({ evaluation, moduleCode = null, showPromoStats, w
           <span className="truncate font-body text-[13px] font-medium leading-[1.3] text-text-muted">{details.join(' · ')}</span>
         ) : null}
       </span>
-      {place ? <PromoRange place={place} /> : null}
+      {place ? <PromoRange place={place} showMean={view.promoAverage} /> : null}
       {isNumber
         ? <ScorePill value={evaluation.grade.value} size="sm" />
         : compact

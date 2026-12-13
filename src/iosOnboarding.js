@@ -10,7 +10,7 @@ import { describeIosNotifications } from './iosNotifications.js'
 
 // Where the first launch is: nothing while it hasn't started (the story is
 // still to see), `started` once the story is over, `done` for good;
-// `replay` when asked again from Mon compte (« Revoir la présentation »):
+// `replay` when asked again from Réglages › À propos (« Revoir la présentation »):
 // the story once more, then the steps a signed-in student has left.
 export const ONBOARDING_KEY = 'l-ent:ios-onboarding'
 export const ONBOARDING_STARTED = 'started'

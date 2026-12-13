@@ -52,9 +52,11 @@ use crate::{Asked, Gateway, NodeAnswer, NodeRequest};
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 type Body = UnsyncBoxBody<Bytes, BoxError>;
 
-// The largest body read here, a sign-in's or the icons' (express.json's own
-// limit: Node refuses a larger one, and gets it as it streams).
-const MAX_SIGN_IN_BYTES: u64 = 100 * 1024;
+// The largest body read for a sign-in or the icons (express.json's own
+// limit: Node refuses a larger one, and gets it as it streams); a BDE's is
+// larger (Gateway::body_limit).
+#[cfg(test)]
+const MAX_SIGN_IN_BYTES: u64 = Gateway::NODE_BODY_BYTES;
 
 // How long a request's head may take to come (Node's headersTimeout).
 const HEADER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
@@ -196,11 +198,12 @@ impl Proxy {
                     refused.headers_mut().insert(CONNECTION, http::HeaderValue::from_static("close"));
                     refused
                 };
-                if declared.is_some_and(|length| length > MAX_SIGN_IN_BYTES) {
+                let limit = Gateway::body_limit(&method, &path);
+                if declared.is_some_and(|length| length > limit) {
                     drained(request.into_body()).await;
                     return too_large();
                 }
-                match http_body_util::Limited::new(request.body_mut(), MAX_SIGN_IN_BYTES as usize).collect().await {
+                match http_body_util::Limited::new(request.body_mut(), limit as usize).collect().await {
                     Ok(body) => read = Some(body.to_bytes()),
                     Err(error) if error.is::<http_body_util::LengthLimitError>() => {
                         drained(request.into_body()).await;

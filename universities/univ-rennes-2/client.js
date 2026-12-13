@@ -68,6 +68,7 @@ export default {
   // Help link of the CAS login page ("Gérer mon compte Sésame UR2").
   links: {
     manageAccount: 'https://services.univ-rennes2.fr/sesame/index.php/aide',
+    manageAccountName: 'Sésame',
   },
 
   origins: {

@@ -134,6 +134,10 @@ pub struct Gateway {
     // The applications' icons, when the gateway has Node's data directory
     // (own/icons.rs); None: Node answers them, where there is one.
     icons: Option<crate::own::icons::Icons>,
+    // The bureaux des étudiants and the admin panel, in tafac.fr's database
+    // (the tafac-bde crate); None: 404, as in the apps.
+    #[cfg(feature = "server")]
+    bde: Option<Arc<tafac_bde::Bde>>,
     // The mail's sessions with the webmail, and its limits (gateway/mail/).
     pub(crate) mail_memory: mail::state::MailMemory,
     pub(crate) mail_limits: crate::mail::MailLimits,
@@ -144,6 +148,15 @@ pub struct Gateway {
 
 pub(crate) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as i64).unwrap_or(0)
+}
+
+// Tafac's database is asked off the async workers: SQLite blocks, and
+// every request of the BDEs waits its turn on its one connection
+// (tafac-bde's lock), which would hold up the students' other requests.
+// None: the work was lost (it panicked).
+#[cfg(feature = "server")]
+async fn off_the_workers<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    tokio::task::spawn_blocking(work).await.ok()
 }
 
 impl Gateway {
@@ -180,6 +193,8 @@ impl Gateway {
             #[cfg(feature = "app")]
             remote_settings: None,
             icons: None,
+            #[cfg(feature = "server")]
+            bde: None,
             mail_memory: mail::state::MailMemory::default(),
             mail_limits: crate::mail::MailLimits::default(),
             node_behind: true,
@@ -199,6 +214,64 @@ impl Gateway {
     pub fn with_icons_in(mut self, data_dir: impl Into<std::path::PathBuf>) -> Self {
         self.icons = Some(crate::own::icons::Icons::new(data_dir));
         self
+    }
+
+    // The bureaux des étudiants answered here, from tafac.fr's database.
+    // Without it they are nowhere on this server: its routes say so
+    // (`disabled`), the session check says nothing of them, and the page
+    // shows nothing of them (src/bdeEnabled.js). tafac.fr's server gives it
+    // only when they are switched on (BDE_ENABLED, main.rs).
+    #[cfg(feature = "server")]
+    pub fn with_bde(mut self, bde: tafac_bde::Bde) -> Self {
+        self.bde = Some(Arc::new(bde));
+        self
+    }
+
+    // Whether the bureaux des étudiants are open on this server.
+    #[cfg(feature = "server")]
+    pub fn has_bde(&self) -> bool {
+        self.bde.is_some()
+    }
+
+    // The apps have no such data.
+    #[cfg(not(feature = "server"))]
+    pub fn has_bde(&self) -> bool {
+        false
+    }
+
+    // BDE_ENABLED, as tafac.fr's server reads it: « 1 » (or « true »,
+    // « on ») opens the bureaux des étudiants, anything else closes them.
+    // Unset: open in front of the development server, closed elsewhere,
+    // so a release carries them to tafac.fr closed until the setting says
+    // otherwise.
+    pub fn bde_switched_on(setting: &str, development: bool) -> bool {
+        match setting.trim().to_ascii_lowercase().as_str() {
+            "" => development,
+            "1" | "true" | "on" => true,
+            _ => false,
+        }
+    }
+
+    // GET /__ent_auth/session says whether the bureaux des étudiants are
+    // open here, to anyone, signed in or not: `bdeEnabled: true`, added to
+    // the answer. Only where they are: everywhere else the answer is as
+    // it was, to the byte.
+    fn says_bde_is_open(&self, asked: &Asked<'_>, response: &mut http::Response<Vec<u8>>) {
+        let session_check = routes::moved_route(asked.method, asked.path) == Some(Moved::Session);
+        if !self.has_bde() || !session_check || response.status() != http::StatusCode::OK {
+            return;
+        }
+        let body = response.body_mut();
+        // A JSON object with something in it, as every session check's is.
+        if body.len() < 3 || body.first() != Some(&b'{') || body.last() != Some(&b'}') {
+            return;
+        }
+        body.pop();
+        body.extend_from_slice(br#","bdeEnabled":true}"#);
+        let length = body.len();
+        if let Some(said) = response.headers_mut().get_mut(http::header::CONTENT_LENGTH) {
+            *said = length.into();
+        }
     }
 
     // What this server serves, as Node is set up (`Served::from_environment`):
@@ -273,7 +346,19 @@ impl Gateway {
     // signs in, the statistics', and the applications' list their icons
     // are for. No other route reads one (the mail streams its own).
     pub fn reads_body(method: &Method, path: &str) -> bool {
-        matches!(routes::moved_route(method, path), Some(Moved::Login | Moved::Analytics | Moved::AppIcons))
+        matches!(routes::moved_route(method, path), Some(Moved::Login | Moved::Analytics | Moved::AppIcons | Moved::Bde))
+    }
+
+    // The longest body read for a request: a BDE's change may carry its
+    // page's wallpaper (tafac-bde's MAX_REQUEST_BYTES); every other one
+    // Node's limit (express.json's).
+    pub const NODE_BODY_BYTES: u64 = 100 * 1024;
+    pub const BDE_BODY_BYTES: u64 = 768 * 1024;
+    pub fn body_limit(method: &Method, path: &str) -> u64 {
+        match routes::moved_route(method, path) {
+            Some(Moved::Bde) => Self::BDE_BODY_BYTES,
+            _ => Self::NODE_BODY_BYTES,
+        }
     }
 
     // The answer to one of those whose body is longer than Node's limit
@@ -313,6 +398,7 @@ impl Gateway {
         if let Some(Some(value)) = first.get() {
             self.reissue(value, response.headers_mut());
         }
+        self.says_bde_is_open(asked, &mut response);
         // HEAD: the GET's answer, its length said, without its body
         // (Express's res.send).
         if asked.method == Method::HEAD {
@@ -348,6 +434,12 @@ impl Gateway {
         if let Some(refused) = self.read_only_refused(route, cookie) {
             return Some(refused);
         }
+        // The bureaux des étudiants where this server hasn't them (closed
+        // on tafac.fr: BDE_ENABLED; the apps): a service it doesn't have,
+        // for anyone, signed in or not.
+        if route == Moved::Bde && !self.has_bde() {
+            return Some(nobody::disabled("bde"));
+        }
         // A sign-in is the one route without a session to answer for.
         if route == Moved::Login {
             return self.sign_in(asked).await;
@@ -381,6 +473,81 @@ impl Gateway {
             let Some(held) = self.signed_in(Some(&value)) else { return self.unheld(route, asked, &value, &node).await };
             return self.icons.as_ref()?.answer(&held.session.university, asked);
         }
+        // Tafac's own data: the session says who asks, nothing is asked of
+        // the university.
+        if route == Moved::Bde {
+            let Some(held) = self.signed_in(Some(&value)) else { return self.unheld(route, asked, &value, &node).await };
+            #[cfg(feature = "server")]
+            if let Some(bde) = &self.bde {
+                // A change only from Tafac's own page (Sec-Fetch-Site, as
+                // the mail's writes), its body said to be JSON: a form of
+                // another site, which could send the cookie, can't say so.
+                if !matches!(*asked.method, Method::GET | Method::HEAD) {
+                    if crate::mail::request::from_another_site(asked.headers) {
+                        return Some(translate::json_response(403, br#"{"error":"forbidden"}"#.to_vec()));
+                    }
+                    let json = asked.headers.get(http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).is_some_and(|value| {
+                        value.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("application/json")
+                    });
+                    if *asked.method != Method::DELETE && !json {
+                        return Some(translate::json_response(415, br#"{"error":"invalid"}"#.to_vec()));
+                    }
+                }
+                let person = tafac_bde::Person::new(&held.session.university, &held.session.user);
+                let under = routes::under(route, asked.path).unwrap_or_default();
+                let storage = || translate::json_response(500, br#"{"error":"storage"}"#.to_vec());
+                // The panel's previews of fonts: who may, said there; the
+                // font asked of Google here (bde_fonts.rs, kept a while).
+                if *asked.method == Method::GET && under.trim_matches('/') == "admin/font-preview" {
+                    let (database, who) = (bde.clone(), person.clone());
+                    if !off_the_workers(move || database.may_preview_fonts(&who)).await.unwrap_or(false) {
+                        return Some(translate::json_response(403, br#"{"error":"forbidden"}"#.to_vec()));
+                    }
+                    let pairs: std::collections::HashMap<String, String> = url::form_urlencoded::parse(asked.query.unwrap_or_default().as_bytes()).into_owned().collect();
+                    let family = pairs.get("family").and_then(|family| tafac_bde::font_family(family));
+                    let letters = pairs.get("text").and_then(|text| crate::bde_fonts::preview_letters(text));
+                    let (Some(family), Some(letters)) = (family, letters) else {
+                        return Some(translate::json_response(400, br#"{"error":"invalid"}"#.to_vec()));
+                    };
+                    return Some(match crate::bde_fonts::preview(&family, &letters).await {
+                        Ok(font) => http::Response::builder()
+                            .header("content-type", "font/woff2")
+                            .header("cache-control", "private, max-age=86400")
+                            .header("x-content-type-options", "nosniff")
+                            .body(font)
+                            .unwrap_or_else(|_| translate::json_response(500, br#"{"error":"storage"}"#.to_vec())),
+                        Err(tafac_bde::FontRefusal::NotFound) => translate::json_response(404, br#"{"error":"font_not_found"}"#.to_vec()),
+                        Err(tafac_bde::FontRefusal::Unavailable) => translate::json_response(502, br#"{"error":"font_unavailable"}"#.to_vec()),
+                    });
+                }
+                // The database answers off the async workers
+                // (off_the_workers). A title font: checked there, fetched
+                // from Google here (bde_fonts.rs), kept there; anything
+                // else: its answer.
+                let database = bde.clone();
+                let (method, under, query, body) = (asked.method.clone(), under.to_string(), asked.query.unwrap_or_default().to_string(), asked.body.to_vec());
+                enum Said {
+                    Font(i64, String),
+                    Answer(http::Response<Vec<u8>>),
+                }
+                let first = off_the_workers(move || match database.title_font_asked(&person, &method, &under, &body) {
+                    Some(Ok((id, family))) => Said::Font(id, family),
+                    Some(Err(refusal)) => Said::Answer(refusal),
+                    None => Said::Answer(database.answer(&person, &method, &under, &query, &body)),
+                });
+                return Some(match first.await {
+                    None => storage(),
+                    Some(Said::Answer(answer)) => answer,
+                    Some(Said::Font(id, family)) => {
+                        let fetched = crate::bde_fonts::google_font(&family).await;
+                        let database = bde.clone();
+                        off_the_workers(move || database.title_font_fetched(id, &family, fetched)).await.unwrap_or_else(storage)
+                    }
+                });
+            }
+            let _ = held;
+            return Some(nobody::not_found());
+        }
         // The routes answered to their end here, failures included.
         if Self::settles(route) {
             return self.settled(route, asked, &value, cookie, &node).await;
@@ -403,7 +570,7 @@ impl Gateway {
             // A sign-in was answered above, and so were the routes of
             // settled.rs and Tafac's own.
             Moved::Login | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::StudentPicture | Moved::CertificateStatus | Moved::Certificate => return None,
-            Moved::Universities | Moved::UniversityLogo | Moved::Analytics | Moved::AppIcons | Moved::Mail | Moved::PortalProxy | Moved::NotFound => return None,
+            Moved::Universities | Moved::UniversityLogo | Moved::Analytics | Moved::AppIcons | Moved::Bde | Moved::Mail | Moved::PortalProxy | Moved::NotFound => return None,
             // The session ends: nothing to check of it after.
             Moved::Logout => return Some(self.sign_out(&held, &value, &node).await),
             Moved::Session => self.session_check(&held).await,

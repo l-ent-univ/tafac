@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon, iconLoaded, loadIcons } from '@iconify/react'
 import { track } from '../analytics'
 import { useChangelog } from '../changelogStore'
-import { getMobileTabItems, openNavItemLink } from '../navItems'
+import { getMobileTabItems, openNavItemLink, pickTabBarShortcuts } from '../navItems'
 import { hasNativeTabBar, useIosTabBar } from '../iosTabBar'
 import { useIosQuickActions } from '../iosQuickActions'
 import { pressTabAgain } from '../iosPageTop'
@@ -35,15 +35,6 @@ function getShownIcon(item) {
 // Full class strings, so Tailwind sees them.
 const WIDE_BAR_MIN_TABS = 4
 
-// « Assiduité » (the ScoDoc absences) on the bar only when the student
-// asked for it (Réglages › Apparence, `showAssiduity`), in Moodle's place:
-// six tabs don't fit a phone. Moodle stays otherwise.
-function pickShortcuts(shortcuts, showAssiduity) {
-  return showAssiduity
-    ? shortcuts.filter((item) => item.id !== 'moodle')
-    : shortcuts.filter((item) => item.id !== 'assiduity')
-}
-
 function getTabSizeClasses(count) {
   return count >= WIDE_BAR_MIN_TABS ? 'flex-1 basis-0 min-w-0 px-1' : 'min-w-[84px] px-3.5'
 }
@@ -55,7 +46,7 @@ function getTabSizeClasses(count) {
 // In the iOS app the bar is the system's (src/iosTabBar.js): same tabs, same
 // presses, and the page only keeps the bar's place and the bubble.
 function MobileTabBar({ establishment, gradesSupported = true, demoAccount = false, activePage = 'home', showAssiduity = false, onNavigatePage }) {
-  const shortcuts = pickShortcuts(getMobileTabItems(establishment, { gradesSupported, demo: demoAccount }), showAssiduity)
+  const shortcuts = pickTabBarShortcuts(getMobileTabItems(establishment, { gradesSupported, demo: demoAccount }), showAssiduity)
   const items = [HOME_TAB, ...shortcuts].map((item) => (
     item.page ? { ...item, selected: item.page === activePage } : item
   ))

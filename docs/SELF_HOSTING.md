@@ -10,7 +10,7 @@ ghcr.io/l-ent-univ/l-ent:0.4.1      # version précise
 ghcr.io/l-ent-univ/l-ent:0.4        # dernière 0.4.x
 ```
 
-L'image contient le serveur, la passerelle Rust de `back/` (un seul binaire), et la page, un seul build pour toutes les universités. Par défaut elle les sert toutes, comme tafac.fr (`MULTI_UNIVERSITY=1` : page neutre avec le choix de l'université, puis l'université de la session). Elle écoute sur le port 3000 et tourne avec un utilisateur non root (uid 1000, comme l'image Node d'avant : un volume `/app/data` qu'elle a créé reste accessible). Elle n'écrit sur le disque que dans `/app/data` (icônes automatiques des applications, voir plus bas), monté en volume par `docker-compose.yml`.
+L'image contient le serveur, la passerelle Rust de `back/` (un seul binaire), et la page, un seul build pour toutes les universités. Par défaut elle les sert toutes, comme tafac.fr (`MULTI_UNIVERSITY=1` : page neutre avec le choix de l'université, puis l'université de la session). Elle écoute sur le port 3000 et tourne avec un utilisateur non root (uid 1000, comme l'image Node d'avant : un volume `/app/data` qu'elle a créé reste accessible). Elle n'écrit sur le disque que dans `/app/data` (icônes automatiques des applications, voir plus bas ; et `tafac.db`, la base des bureaux des étudiants, à sauvegarder : [BDE.md](BDE.md#backups)), monté en volume par `docker-compose.yml`.
 
 ## Prérequis
 
@@ -67,7 +67,10 @@ Pour figer une version, remplacer `latest` par un numéro (`ghcr.io/l-ent-univ/l
 | `TAFAC_GATEWAY_LISTEN` | Adresse et port d'écoute | `0.0.0.0:3000` dans l'image, `127.0.0.1:3100` sinon |
 | `TAFAC_GATEWAY_DIST` | Le build de la page (`dist/`) | `/app/dist` dans l'image |
 | `SESSION_SECRET_PREVIOUS` | Anciens secrets, séparés par des virgules, encore lus pendant un changement de `SESSION_SECRET` (les sessions restent ouvertes) | aucun |
-| `DATA_DIR` | Dossier des icônes automatiques des applications | `/app/data` dans l'image, `./data` sinon |
+| `DATA_DIR` | Dossier des icônes automatiques des applications et de `tafac.db`, la base des bureaux des étudiants ([BDE.md](BDE.md)) | `/app/data` dans l'image, `./data` sinon |
+| `BDE_ENABLED` | `1` : les bureaux des étudiants sont ouverts ([BDE.md](BDE.md), « The switch »). Sinon rien d'eux ne répond ni ne s'affiche, et leur base n'est pas créée. Lu au démarrage du serveur | fermés |
+| `TAFAC_ADMINS` | Premiers admins du panneau des BDE (`/bde/admin`) : `université:identifiant`, séparés par des virgules | aucun |
+| `BDE_ATTENDANCE_SECRET` | Secret des « J'y vais » des événements de BDE (au moins 32 octets). À fixer une fois : le changer rend orphelins les « J'y vais » déjà gardés | `SESSION_SECRET` |
 | `TRUST_PROXY` | Proxys dont l'en-tête `X-Forwarded-For` donne l'IP de l'étudiant (`true` : tous, `false` : aucun, un nombre : autant de proxys devant le serveur ; une liste d'adresses, qu'Express acceptait, n'est pas lue : le serveur le dit au démarrage et s'en tient aux réseaux privés) | adresses locales et privées (Caddy, réseau Docker) |
 
 ## Icônes automatiques des applications

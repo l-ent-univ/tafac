@@ -1,5 +1,3 @@
-import { createElement } from 'react'
-
 // Dev only: which side answered each of the page's requests. The Rust
 // gateway (back/crates/tafac-gateway) says so on the answers it makes itself
 // (`x-tafac-answered-by: tonapi`); every other answer is the Node server's,
@@ -49,17 +47,4 @@ export function subscribeBackendAnswers(listener) {
 
 export function getBackendAnswers() {
   return snapshot
-}
-
-// A component whose content comes from these routes: in development it is
-// wrapped in an element without a box of its own (display: contents), its
-// routes on it (data-backend-routes). In a build it is the component itself.
-export function markBackend(Component, routes) {
-  if (!import.meta.env.DEV) return Component
-
-  function Marked(props) {
-    return createElement('span', { 'data-backend-routes': routes.join(','), style: { display: 'contents' } }, createElement(Component, props))
-  }
-  Marked.displayName = `Marked(${Component.displayName ?? Component.name ?? 'Component'})`
-  return Marked
 }

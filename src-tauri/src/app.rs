@@ -45,6 +45,16 @@ pub fn run() {
                 }
             }
         });
+    // The window brought to the front (the computer woken, the student
+    // back from another app): a sign-in that waited for the network is
+    // tried now (signin.rs).
+    let builder = builder.on_window_event(|window, event| {
+        if let tauri::WindowEvent::Focused(true) = event {
+            if let Some(bridge) = window.app_handle().try_state::<Arc<bridge::Bridge>>() {
+                bridge.signin.nudge();
+            }
+        }
+    });
     let app = builder
         .register_asynchronous_uri_scheme_protocol("tafac", |context, request, responder| {
             let app = context.app_handle().clone();
@@ -88,9 +98,23 @@ pub fn run() {
                 bridge::gateway(&secret, &data_dir, remote_settings),
                 bridge::site(&app.path().resource_dir()?),
                 jar::CookieJar::load_for(data_dir.join("cookies.json"), &app.package_info().version.to_string()),
-                signin::SignIn::for_this_build(),
-            ));
+                signin::SignIn::for_this_build().telling_the_page({
+                    let app = app.handle().clone();
+                    // The session was made again after the page was
+                    // answered « not now », or the login it waited on is
+                    // gone (signin.rs): the page asks again
+                    // (src/sessionChanged.js).
+                    move || {
+                        if let Some(page) = window::page(&app, "main") {
+                            let _ = page.view.eval(bridge::SESSION_CHANGED_SCRIPT);
+                        }
+                    }
+                }),
+            ).remembering_who(&data_dir));
             app.manage(bridge.clone());
+            // A session that couldn't be made again is, by itself, as soon
+            // as the university answers.
+            bridge::keep_signed_in(bridge.clone());
             // The page's first question, asked of the university now, while
             // the page starts.
             tauri::async_runtime::spawn(async move { bridge::start_ahead(&bridge).await });

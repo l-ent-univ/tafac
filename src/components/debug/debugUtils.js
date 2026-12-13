@@ -15,6 +15,7 @@ const LOCAL_STORAGE_SETTINGS_KEYS = [
 ]
 const LOCAL_STORAGE_CACHE_KEYS = [
   'l-ent:ade-timetable-cache',
+  'l-ent:bde-association',
 ]
 
 export function getErrorMessage(error) {

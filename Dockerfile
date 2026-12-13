@@ -42,9 +42,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 curl \
     && rm -rf /var/lib/apt/lists/*
 # uid 1000, as the Node image's `node` user: a data volume made by an older
-# image stays writable.
+# image stays writable. /app/data/instagram: where the BDEs' Instagram
+# posts' volume is mounted (deploy/docker-compose.yml, docs/BDE.md), made
+# here with that owner so a new volume mounted on it is the server's to
+# write.
 RUN useradd --system --uid 1000 --no-create-home --shell /usr/sbin/nologin tafac \
-    && mkdir -p /app/data && chown tafac:tafac /app/data
+    && mkdir -p /app/data/instagram && chown -R tafac:tafac /app/data
 COPY --from=server /out/tafac-gateway /usr/local/bin/tafac-gateway
 COPY --from=page /app/dist /app/dist
 WORKDIR /app

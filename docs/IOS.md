@@ -587,10 +587,26 @@ every university:
 
 ## Staying signed in
 
-As on the desktop (`signin.rs`): a release build keeps the login in the
-Keychain and signs in again when the university's session dies; a debug
-build keeps it in memory for the run. The session secret goes to the
-Keychain too (`secret.rs`).
+As on the desktop (`signin.rs`, docs/DESKTOP.md « Staying signed in »): a
+release build keeps the login in the Keychain and makes the session again
+whenever the university's dies; the login form comes back only when the
+student signs out or the university refuses the login. A debug build keeps
+the login in memory for the run. The session secret goes to the Keychain
+too (`secret.rs`).
+
+Both entries are readable while the iPhone is locked, once it has been
+unlocked since it started (`keychain.rs`:
+`kSecAttrAccessibleAfterFirstUnlock`). The app is also started in the
+background, the phone in a pocket (Notifications, below). An entry written
+without saying so (what the keyring crate did, until 0.35.0) is readable
+only with the phone unlocked: such a start read nothing, took it for no
+login kept for as long as it ran, and the student who opened the app later
+found the login form. An entry from then is changed the first time it is
+read, the phone unlocked. A Keychain that can't be read is asked again
+later, and never taken for an empty one.
+
+The app coming back on screen tries at once a sign-in that waited for the
+network (`ios_notifications.rs`, the plugin's « active »).
 
 What the page says about it is the iOS app's own (`src/iosSignInNote.js`),
 where the site and the desktop app say the password is never kept: under
@@ -677,6 +693,13 @@ Rust for the rest (`src-tauri/src/ios_notifications.rs`,
   system's permission is asked (its sheet, once); refused, the choice stays
   off. The app keeps the choices and says what it can do through
   `POST /__ios/notifications`; the page only shows it.
+- **The BDE's events** (« Événements du BDE »: a new event, a reminder
+  before one the student said « J'y vais » to): not in the app yet, which
+  has no BDE data (`docs/BDE.md`, « Notifications »: what's missing and
+  how). The page is ready: the row shows only once the app's answer
+  carries `bde` (`iosNotificationKinds.js`, `fromApp`), and what is said
+  and when is `src/bdeNotifications.js`. The app's answer doesn't carry it
+  today, so nothing shows.
 - **Checked in the background**, by the system's background refresh
   (`BGAppRefreshTask`, `fr.tafac.ios.check` in `Info.plist` with the
   `fetch` background mode). Its handler is registered as the plugin is
@@ -692,7 +715,8 @@ Rust for the rest (`src-tauri/src/ios_notifications.rs`,
   would, through the
   bridge, signed in again with the kept login when the CAS ended the
   session (`signin.rs`), and ends after 25 s whatever it got (iOS gives
-  about 30). What wasn't seen is posted. The timetable is the student's own
+  about 30). A Keychain that can't be read then checks nothing and keeps
+  the next wake-up. What wasn't seen is posted. The timetable is the student's own
   groups', as the page says them (`{ planningResources }`, from the group
   picked in Réglages › Planning); a class moved, in another room,
   cancelled, or added on a day already looked at is a change.

@@ -31,7 +31,8 @@
 .ue-dial,
 .ue-picked,
 .ue-reveal,
-.launch-card {
+.launch-card,
+.grade-slider {
   --dial-spring: linear(0.000, 0.034, 0.124, 0.249, 0.394, 0.544, 0.688, 0.817, 0.928, 1.016, 1.083, 1.128, 1.153, 1.163, 1.159, 1.146, 1.127, 1.103, 1.079, 1.055, 1.034, 1.015, 1.000, 0.988, 0.980, 0.976, 0.974, 0.974, 0.976, 0.979, 0.982, 0.986, 0.990, 0.994, 0.997, 1.000, 1.002, 1.003, 1.004, 1.004, 1);
   --fly-spring: linear(0.000, 0.027, 0.096, 0.189, 0.294, 0.401, 0.505, 0.600, 0.685, 0.759, 0.822, 0.873, 0.915, 0.947, 0.972, 0.990, 1.003, 1.011, 1.016, 1.019, 1.020, 1.019, 1.018, 1.016, 1.014, 1.012, 1.010, 1.008, 1.006, 1.005, 1.004, 1.003, 1.002, 1.001, 1.001, 1.000, 1.000, 1.000, 1.000, 1.000, 1);
 }
@@ -274,19 +275,203 @@
   }
 }
 
-/* The simulator's grade fields (.field: their focus its firmer stroke):
-   one holding a grade typed in, and its evaluation card, take the brand
-   tint, so what's made up stands apart from what's real. */
+/* The simulator's coefficient fields (.field: their focus its firmer
+   stroke), and an evaluation card holding a grade made up: the brand tint,
+   so what's made up stands apart from what's real. */
 .simulation-input {
   transition: border-color 150ms ease, background-color 150ms ease;
-}
-
-.simulation-input--set {
-  border-color: color-mix(in srgb, var(--color-brand) 32%, transparent);
-  background-color: color-mix(in srgb, var(--color-brand) 9%, var(--color-widget-bg));
 }
 
 .subject-evaluation--simulated {
   border-color: color-mix(in srgb, var(--color-brand) 22%, transparent);
   background-color: color-mix(in srgb, var(--color-brand) 4%, var(--color-widget-bg));
+}
+
+/* A grade's slider (GradeSimulatorUe): a track filled up to the grade
+   (muted for the real grade, the brand for one made up), a white knob
+   carrying the grade that swells under the finger, and the pass mark at 10, lit
+   past it and jumping when reached. The native thumb, invisible, is the
+   knob's size, so the knob sits where the input puts its thumb: its centre
+   half a knob in from each end (--grade-at, 0 to 1). --grade-at is a
+   typed property: let go, the knob springs onto the quarter point; under
+   the finger it follows without easing. */
+@property --grade-at {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.grade-slider {
+  --knob-w: 46px;
+  --knob-h: 30px;
+  --knob-x: calc(var(--knob-w) / 2 + (100% - var(--knob-w)) * var(--grade-at));
+  --fill: color-mix(in srgb, var(--color-text) 30%, transparent);
+  position: relative;
+  display: block;
+  height: 34px;
+  transition: --grade-at 420ms var(--dial-spring);
+}
+
+.grade-slider[data-held] {
+  transition: none;
+}
+
+.grade-slider[data-set] {
+  --fill: var(--color-brand);
+}
+
+.grade-slider::before,
+.grade-slider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 8px;
+  border-radius: 999px;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.grade-slider::before {
+  right: 0;
+  background: color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+
+.grade-slider::after {
+  width: var(--knob-x);
+  background: var(--fill);
+  transition: background-color 200ms ease;
+}
+
+.grade-slider[data-empty]::after {
+  display: none;
+}
+
+.grade-slider-pass {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--knob-w) / 2 + (100% - var(--knob-w)) * 0.5);
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  translate: -50% -50%;
+  background: color-mix(in srgb, var(--color-text) 22%, transparent);
+  pointer-events: none;
+  transition: background-color 200ms ease;
+}
+
+.grade-slider:not([data-empty])[data-pass="yes"] .grade-slider-pass {
+  background: var(--color-widget-bg);
+}
+
+.grade-slider-pass.is-bump {
+  animation: grade-slider-bump 560ms var(--dial-spring);
+}
+
+@keyframes grade-slider-bump {
+  0% { scale: 1 1; }
+  35% { scale: 1.4 1.7; }
+  100% { scale: 1 1; }
+}
+
+.grade-slider-knob {
+  position: absolute;
+  top: 50%;
+  left: var(--knob-x);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: var(--knob-w);
+  height: var(--knob-h);
+  border: 2px solid var(--fill);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 12px -3px var(--color-shadow);
+  color: var(--cocoa-900);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  translate: -50% -50%;
+  pointer-events: none;
+  transition:
+    scale 420ms var(--dial-spring),
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+
+.grade-slider[data-empty] .grade-slider-knob {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--color-text) 22%, transparent);
+  color: color-mix(in srgb, var(--cocoa-900) 45%, #fff);
+}
+
+.grade-slider[data-held] .grade-slider-knob {
+  scale: 1.14;
+  box-shadow: 0 8px 18px -4px var(--color-shadow);
+}
+
+.grade-slider:has(.grade-slider-input:focus-visible) .grade-slider-knob {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+.grade-slider-input {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  cursor: grab;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.grade-slider[data-held] .grade-slider-input {
+  cursor: grabbing;
+}
+
+.grade-slider-input:focus {
+  outline: none;
+}
+
+.grade-slider-input::-webkit-slider-runnable-track {
+  height: var(--knob-h);
+  background: transparent;
+}
+
+.grade-slider-input::-moz-range-track {
+  height: var(--knob-h);
+  background: transparent;
+}
+
+.grade-slider-input::-webkit-slider-thumb {
+  width: var(--knob-w);
+  height: var(--knob-h);
+  border: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.grade-slider-input::-moz-range-thumb {
+  width: var(--knob-w);
+  height: var(--knob-h);
+  border: 0;
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grade-slider,
+  .grade-slider-knob {
+    transition: none;
+  }
+
+  .grade-slider-pass.is-bump {
+    animation: none;
+  }
 }

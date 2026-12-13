@@ -87,7 +87,12 @@ pub fn start(app: &AppHandle, data_dir: &Path) {
         if let Err(error) = handle.state::<Plugin>().listen(move |message| heard(&listening, message)) {
             eprintln!("[tafac] notifications: not listening: {error}");
         }
-        schedule(&handle, chosen(&handle).any());
+        // A credential store that can't be read now (the app started in
+        // the background, the phone locked) says nothing of who is signed
+        // in: the wake-ups asked for stay as they are.
+        if bridge(&handle).signin.holds() != signin::Holds::Unknown {
+            schedule(&handle, chosen(&handle).any());
+        }
 
         // Development: TAFAC_NOTIFICATIONS_CHECK=1 checks a few seconds in,
         // as a wake-up would (the simulator has no background refresh), and
@@ -147,7 +152,14 @@ struct Message {
 fn heard(app: &AppHandle, message: serde_json::Value) {
     let Ok(message) = serde_json::from_value::<Message>(message) else { return };
     match message.kind.as_str() {
-        "active" => ACTIVE.store(message.active, Ordering::SeqCst),
+        "active" => {
+            ACTIVE.store(message.active, Ordering::SeqCst);
+            // On screen again: a sign-in that waited for the network is
+            // tried now (signin.rs).
+            if message.active {
+                bridge(app).signin.nudge();
+            }
+        }
         "check" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {

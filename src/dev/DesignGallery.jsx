@@ -881,7 +881,7 @@ function DataSection() {
           {UES.map(([code, color]) => <Variant key={code} label={color}><UeBadge code={code} color={color} /></Variant>)}
         </Demo>
         <Demo title="AverageSparkline" file="src/components/AverageSparkline.jsx" stageClassName="flex-col! items-stretch!">
-          <div className="h-[110px] text-ink"><AverageSparkline history={HISTORY} semesterEnd="2027-01-31" className="h-full w-full" /></div>
+          <div className="relative h-[110px] text-ink"><AverageSparkline history={HISTORY} semesterEnd="2027-01-31" className="h-full w-full" /></div>
         </Demo>
         <Demo title="GradeHistogram · données" file="src/components/GradeHistogram.jsx" stageClassName="flex-col! items-stretch!">
           <GradeHistogram state={{ status: 'ok', counts: COUNTS, total: COUNTS.reduce((sum, count) => sum + count, 0) }} studentBucket={14} />

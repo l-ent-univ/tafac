@@ -56,7 +56,7 @@ one:
   shown.
 - **The session lost during `notifications`**: back on `signin`, with the
   form's own note (« Session expirée… »).
-- **Seen again**: Mon compte › Compte › « Revoir la présentation » (in the
+- **Seen again**: Réglages › À propos › « Revoir la présentation » (in the
   app only, and in development's preview) stores `replay`: the story shows
   again, signed in; once it is over (`started`), the steps a signed-in
   student has left: the group if none is kept, the notifications (none for

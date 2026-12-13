@@ -4,14 +4,15 @@ import SettingsGroup, { RowText } from './SettingsGroup'
 import Switch from './Switch'
 import { PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { askIosNotifications, describeIosNotifications, isSimulatedNotifications, offersIosSettings, openIosSettings } from '../iosNotifications'
-import { NOTIFICATION_KINDS as KINDS } from '../iosNotificationKinds'
+import { shownNotificationKinds } from '../iosNotificationKinds'
 import appIcon from '../assets/ios-app-icon.webp'
 import lakeWallpaper from '../assets/wallpapers/tafac/lake.webp'
 
 // Réglages › Notifications, in the iOS app (src/iosNotifications.js; in
 // development, outside it, a simulation): « Nouvelles notes », « Absences
 // et retards », « Planning », « Travaux Moodle », « Nouveaux mails »,
-// each where the university has it (its prop).
+// each where the university has it (its prop), and « Événements du BDE »
+// for a student with a BDE once the app says it has them.
 // The app keeps the choices and says whether it can check in the
 // background: not for an account that signs in with a code, nor for the
 // demo account. Read again as the app comes back to the foreground: the
@@ -127,7 +128,7 @@ export default function NotificationsSettings({ demo = false, ...has }) {
     setAsking(false)
   }
 
-  const kinds = KINDS.filter((kind) => has[kind.id]).map((kind) => ({ ...kind, on: Boolean(state?.[kind.id]) && !disabled }))
+  const kinds = shownNotificationKinds(has, state).map((kind) => ({ ...kind, on: Boolean(state?.[kind.id]) && !disabled }))
 
   return (
     <>

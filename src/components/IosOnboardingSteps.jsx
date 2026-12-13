@@ -3,7 +3,7 @@ import { Icon } from '@iconify/react'
 import universityConfig from '@university'
 import { askIosNotifications, offersIosSettings } from '../iosNotifications'
 import { iosPasswordNote } from '../iosSignInNote'
-import { NOTIFICATION_KINDS } from '../iosNotificationKinds'
+import { shownNotificationKinds } from '../iosNotificationKinds'
 import { allNotificationsOn, describeOnboardingNotifications } from '../iosOnboarding'
 import { r } from '../register.js'
 import { ROW_CLASSES } from '../settingsStyles'
@@ -179,9 +179,11 @@ function GroupStep({ group }) {
 // makes iOS show its permission sheet. Read again as the app comes back to
 // the front: the system's settings may have changed meanwhile.
 function NotificationsStep({ has, onFinish }) {
-  const kinds = useMemo(() => NOTIFICATION_KINDS.filter((kind) => has?.[kind.id]), [has])
-  const kindIds = useMemo(() => kinds.map((kind) => kind.id), [kinds])
   const [state, setState] = useState(null)
+  // Those the app must know, once its answer says it does.
+  const knowsBde = typeof state?.bde === 'boolean'
+  const kinds = useMemo(() => shownNotificationKinds(has, { bde: knowsBde ? false : undefined }), [has, knowsBde])
+  const kindIds = useMemo(() => kinds.map((kind) => kind.id), [kinds])
   const [asked, setAsked] = useState(false)
   const [asking, setAsking] = useState(false)
   // The kind last switched on: the one the banner shows.

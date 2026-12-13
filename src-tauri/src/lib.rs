@@ -7,16 +7,21 @@
 // Rust): it signs in and asks the university through tonAPI, in the app's
 // process. No other program runs. Desktop (app.rs) and iOS (ios.rs) share
 // the rest: the tafac:// scheme and its bridge to the gateway and the
-// page's files (bridge.rs), the cookie jar (jar.rs), the kept login
-// (signin.rs), the remote settings (remote_settings.rs), where links go
-// (links.rs).
+// page's files (bridge.rs), the cookie jar (jar.rs), the kept login that
+// keeps the student signed in (signin.rs, signed_in_as.rs), the remote
+// settings (remote_settings.rs), where links go (links.rs).
 
 mod assets;
 mod bridge;
 mod head_start;
 mod jar;
+// The iOS Keychain, readable while the phone is locked (the kept login,
+// the session secret).
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
+mod keychain;
 mod links;
 mod secret;
+mod signed_in_as;
 mod signin;
 
 #[cfg(desktop)]

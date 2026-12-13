@@ -78,7 +78,7 @@ async function loadScreens() {
 //   Screens   the component that shows them (null until it is loaded)
 //   holding   a step is due and its screens aren't there yet
 //   preview   development's preview, outside the app
-//   canReplay whether Mon compte offers « Revoir la présentation » (the iOS
+//   canReplay whether Réglages › À propos offers « Revoir la présentation » (the iOS
 //             app, development's preview)
 //   leaveStory, finish, replay
 export function useIosOnboarding({ checked, authenticated, needsGroup = false, skipNotifications }) {

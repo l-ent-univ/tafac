@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // The sidebar's « Prochain cours » (SidebarNextClass): shown unless the
-// student turned it off, from its right-click menu or Réglages › Apparence ›
+// student turned it off, from its right-click menu or Réglages › Navigation ›
 // Barre latérale. Kept on this device; both places read it live.
 // Internal: the whole feature off for now (the card, its Réglages row),
 // to be rethought; true brings both back.

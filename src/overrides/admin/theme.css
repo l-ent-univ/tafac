@@ -1,0 +1,83 @@
+/* ── Administration ──
+   The admin panel (/bde/admin, src/components/admin/) and its way in on
+   « Accueil » (HomePhoneHeader): Tafac's own look with a touch of blue, a
+   faint tint and a fine grid of dots, so it's clear this is not a
+   student's page. Kept subtle: the dots brighten under the pointer. */
+:root {
+  --admin-blue: 59 130 246;
+}
+
+.admin-accent {
+  color: rgb(var(--admin-blue) / 0.85);
+}
+
+/* A control or a card with the dots, fading out to the left. Its content
+   stays above them (isolation). In ::after: .material's edge is its
+   ::before, drawn past the box (nothing clips here). */
+.admin-dotted {
+  position: relative;
+  isolation: isolate;
+}
+
+.admin-dotted::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgb(var(--admin-blue) / 0.28) 0.8px, transparent 1.2px),
+    linear-gradient(90deg, transparent, rgb(var(--admin-blue) / 0.09));
+  background-size: 5px 5px, 100% 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 15%, black 85%);
+  mask-image: linear-gradient(90deg, transparent 15%, black 85%);
+  opacity: 0.6;
+  transition: opacity 300ms ease-out;
+}
+
+.admin-dotted:is(:hover, :focus-visible)::after {
+  opacity: 1;
+}
+
+.admin-dotted:disabled::after {
+  opacity: 0.3;
+}
+
+/* A round one (icon only): the dots all around, not faded. */
+.admin-dotted.admin-dotted-round::after {
+  -webkit-mask-image: radial-gradient(circle, black 30%, transparent 75%);
+  mask-image: radial-gradient(circle, black 30%, transparent 75%);
+}
+
+/* The panel's page: the dots across its top, fading down into it. */
+.admin-page {
+  position: relative;
+  isolation: isolate;
+}
+
+.admin-page::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 340px;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgb(var(--admin-blue) / 0.2) 0.9px, transparent 1.3px),
+    linear-gradient(180deg, rgb(var(--admin-blue) / 0.06), transparent);
+  background-size: 8px 8px, 100% 100%;
+  -webkit-mask-image: linear-gradient(180deg, black 20%, transparent);
+  mask-image: linear-gradient(180deg, black 20%, transparent);
+}
+
+/* Fields: the focus stroke in the panel's blue. */
+.admin-page .field:is(:focus, :focus-within) {
+  --field-outer: rgb(var(--admin-blue) / 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-dotted::after {
+    transition: none;
+  }
+}
