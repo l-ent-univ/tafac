@@ -56,9 +56,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The same Rust as the image (Dockerfile) and tonAPI.
-      - run: rustup toolchain install 1.98.1 --profile minimal
-      - run: cargo +1.98.1 test --locked
+      # The same Rust as the image (Dockerfile): what is tested is what is
+      # shipped. tonAPI's own toolchain is 1.98.1 still.
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --locked
         working-directory: back
 
   docker-build:
