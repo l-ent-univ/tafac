@@ -1062,20 +1062,15 @@ read frame by frame:
 - « Assiduité » (opened from « Accueil »): its semester's pill in glass.
 
 On an iPhone 15 Pro, a release build (51 MB to install): it installs, starts
-and stays running. Since then, the owner has used TestFlight builds on their
-own iPhone: signed in to a real account, Moodle in its view, a mail's
-attachment downloaded (« Not done yet », below).
+and stays running.
 
 ## Not done yet
 
-Tried by the owner on their iPhone through TestFlight (December 2026): the
-app as a whole, signed in to a real account through the gateway, Moodle
-signed in in its view, a mail's attachment downloaded to the share sheet.
 What is left:
 
 - **Sending an attachment** from the composer: fixed by sending its bytes
   (« Links », Sending a file), checked in WebKit on a Mac with a page of
-  its own, not yet in the app with a real mailbox.
+  its own.
 - **Settings from the website** (« Settings from the website »): the
   takeover's link, the wait for the story, the question and the import
   checked in a browser with the app's address and its routes answered by

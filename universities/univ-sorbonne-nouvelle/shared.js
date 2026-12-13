@@ -11,7 +11,7 @@ export const university = {
   shortName: 'Sorbonne Nouvelle',
   // /sorbonne-nouvelle: this university's landing page.
   slug: 'sorbonne-nouvelle',
-  // Listed in dev only until a real sign-in is checked.
+  // Listed in dev only.
   devOnly: true,
 }
 

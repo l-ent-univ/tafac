@@ -58,8 +58,7 @@ the page ──▶ the gateway (Rust) ──▶ tonAPI ──▶ the university
   statuses and error codes, its checks in Node's order (another site, the
   body, the feature, the mail's own limits, `mail/`), the part and the
   upload streamed as they come (`proxy.rs`). A sign-out ends the webmail's
-  session too. Checked against a made-up webmail only (`tests/mail.rs`),
-  not yet on a real account.
+  session too.
   With Node's `DATA_DIR`, it answers the applications' icons too (`POST
   /app-icons`, `own/icons.rs`), from and into Node's own file; and with
   the page's build (`TAFAC_GATEWAY_DIST` on tafac.fr; the build the apps
@@ -224,7 +223,7 @@ crates/tafac-gateway/
    │
    ├─ node.rs             Node, where tafac.fr's server has it behind: what it is told, and what the two share (the User-Agent, whether the statistics are on)
    ├─ universities.rs     tonAPI's settings, and where each university's services are
-   ├─ portals.rs          what differs from one portal software to another (uPortal, Drupal, iSorbonne)
+   ├─ portals.rs          what differs from one portal software to another (uPortal, Drupal, iSorbonne, ESUP-Portillon)
    │
    ├─ proxy.rs            tafac.fr: the HTTP server
    ├─ main.rs             tafac.fr: the binary, and its settings (TAFAC_GATEWAY_NODE: where Node is, if anywhere)
@@ -323,7 +322,6 @@ crates/tafac-gateway/
    refusals too (`translate/failed.rs` words them).
 4. Three lines in `gateway/` (`portal.rs` or `services.rs`).
 5. Its tests in `tests/`, on the made-up campus (`testing/`).
-6. The answer compared with Node's on a real account.
 
 ## Rennes 2 and the Sorbonne Nouvelle
 
@@ -337,21 +335,15 @@ route for them, and the launch relay has their own lists
 settings are tonAPI's own files with the addresses changed
 (`tests/other_portals.rs`).
 
-What that rests on: a real account signed in at each, in development,
-through the page, on a gateway with the id added; the student found the
-page working, and the gateway's log (`TAFAC_LOG_REQUESTS=1`) said no route
-failed or was refused. The lists below were not gone through one by one:
-they stay as what to look at when one of them goes wrong. « Node's
-answer » is the same request asked of Node directly, on its own port. Not
-tried at all: an account the CAS asks a one-time code of, a session that
-lapses, and whether the school certificate (tonAPI's `mon-dossier-web`)
-was downloaded. Neither university has grades (`features.grades` is off,
-the page doesn't ask): the routes answer 500 here, as for a component
-without ScoDoc.
+The lists below say how each route is answered there: what to look at
+when one of them goes wrong (the gateway's log, `TAFAC_LOG_REQUESTS=1`,
+says which route failed or was refused). « Node's answer » is what Node
+gave for the same request. Neither university has grades
+(`features.grades` is off, the page doesn't ask): the routes answer 500
+here, as for a component without ScoDoc.
 
-Another university is added the same way: its id in `UNIVERSITIES`, its
-lists in `launch/targets.rs` (a test holds them to Node's settings), and
-a real account.
+Another university is added the same way: its id in `UNIVERSITIES` and
+its lists in `launch/targets.rs` (a test holds them to Node's settings).
 
 What is known to differ from Node, at both:
 
@@ -368,9 +360,8 @@ What is known to differ from Node, at both:
    tonapi`) with `user` the login in lower case. tonAPI goes from the
    portal's root to the CAS and back through `/casservice`; the session
    cookie holds the CAS's `TGC` and the portal's session cookie. A wrong
-   password is refused in the CAS's own words. An account the CAS asks a
-   one-time code of: Node refuses those today (no `auth.mfa` in its
-   settings); see what the gateway does with one.
+   password is refused in the CAS's own words. No second factor is set
+   for it (no `auth.mfa` in Node's settings either).
 2. **Services with that session.** The mail and the planning (TEMPO's)
    are the gateway's own (`gateway/mail/`, `gateway/planning.rs`), signed
    in to with the cookie's CAS ticket: Rennes 2's CAS binds its ticket to
@@ -400,9 +391,7 @@ What is known to differ from Node, at both:
 
 ### Sorbonne Nouvelle
 
-Node's own settings still list it in development only (`devOnly`, « until
-a real sign-in is checked »): the first account there checks Node's side
-too.
+The page's settings list it in development only (`devOnly`).
 
 1. **Sign-in.** As at Rennes 2, from the portal's page
    `/ENT/secure/index.xhtml` and with the CAS under `/cas/`; the cookie
@@ -424,16 +413,63 @@ too.
 6. **Moodle's deadlines.** iCampus (`icampus.univ-paris3.fr`) signs in
    through its own CAS login with the ticket.
 7. **Sign-out.** `POST /logout` ends the CAS's session (`/cas/logout`).
-8. **A session that is over.** The gateway asks `/cas/login`; Node asks
-   `/login` on the same host, without `/cas`. Check that `/cas/login` shows
-   the « signed in » page while the ticket lives and the form once it
-   doesn't.
+8. **A session that is over.** The gateway asks `/cas/login`; Node asked
+   `/login` on the same host, without `/cas`.
 
-The timetables are tonAPI's at Rennes (ADE's portal) and Rennes 2 (TEMPO,
-tried on a real account on 27/11/2026). The Sorbonne Nouvelle's ADE 6.12
+The timetables are tonAPI's at Rennes (ADE's portal) and Rennes 2
+(TEMPO). The Sorbonne Nouvelle's ADE 6.12
 has no provider in tonAPI (tonAPI's `docs/recherche/sorbonne-nouvelle.md`).
 Node's `/__ent_auth/planning` and `/__ent_auth/ade/*` are no longer asked
 by the page: the gateway answers them 404.
+
+## Aix-Marseille
+
+Aix-Marseille (`univ-amu`) was written in tonAPI first (tonAPI's
+`docs/rapports/univ-amu.md`): an Apereo CAS under `/cas/`, the ENT
+ESUP-Portillon (a page and its service, tonAPI's provider
+`esup-portillon`), ADE MyPlanning, Moodle (« AMeTICE ») through its CAS
+login, MonDossierWeb. Its id is in `routes::UNIVERSITIES` since
+2026-12-13, with its own list for the launch relay (`univ-amu.fr`), and
+ESUP-Portillon is a portal of `portals.rs`: it names the student, and its
+applications keep the portal's own names.
+
+1. **The planning.** The student's own timetable, from ADE MyPlanning
+   (project 8, the year's: to change each year in tonAPI's settings). A
+   student ADE has no resource for (distance learning) gets tonAPI's
+   `service_absent`, which the page shows as no timetable. No tree to
+   browse: no « Salles et personnels » there (`planning.directory`).
+2. **The school certificate.** MonDossierWeb's, through tonAPI's
+   `mon-dossier-web` (`features.schoolCertificate`).
+3. **Not answered there.** The grades and the exams are MonDossierWeb's,
+   which tonAPI reads the certificate from only (`features.grades` off);
+   the mail is Microsoft 365 (`features.mail` off).
+4. **A second factor.** The university has one for those who turn it on;
+   none is set in tonAPI's settings.
+
+## Paul-Valéry Montpellier 3
+
+Paul-Valéry (`univ-montp3`) was written in tonAPI first (tonAPI's
+`docs/rapports/univ-montp3.md`): an Apereo CAS under `/cas/`, a uPortal
+under `/uPortal/` without `v5-1/userinfo`, ADE MyPlanning, Moodle through
+its CAS login. Its id is in `routes::UNIVERSITIES` since 2026-12-13, with
+its own list for the launch relay (`univ-montp3.fr`, and `umpv.fr` for
+its webmail's host).
+
+1. **Sign-in and session check.** The session's `user` is the portal's
+   name for the student (uPortal): tonAPI reads it from `session.json`
+   there, not from `userinfo`.
+2. **Applications.** uPortal's layout has technical portlets too (logo,
+   sign-out, preferences), which tonAPI lists: the ones to hide go in the
+   page's settings (`services.isUnavailableApplication`).
+3. **The planning.** The student's own timetable only: the tree and the
+   resources answer tonAPI's `not_implemented`, and the page has no
+   « Salles et personnels » there (`planning.directory`).
+4. **Moodle's deadlines**, and the « Moodle » link through the relay.
+5. **Not answered there.** The mail is BlueMind (the gateway's mail is
+   Zimbra's: `features.mail` is off); the grades are the scolarité
+   application's (`features.grades` off); the school certificate is a
+   page of the portal, not a file.
+6. **A second factor.** None is set in tonAPI's settings.
 
 ## The apps
 

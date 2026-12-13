@@ -25,12 +25,11 @@
 use http::Method;
 
 // The universities the gateway signs in at and answers for: named alike in
-// tonAPI's settings and in Tafac's (universities/<id>), and checked there on
-// a real account (back/README.md, « The universities answered here »). Any
-// other university is refused at the sign-in, and a session of one is
-// nobody's (gateway/signin.rs, gateway/nobody.rs). One added here brings
-// the relay's own lists (launch/targets.rs).
-pub const UNIVERSITIES: &[&str] = &["univ-rennes", "univ-rennes-2", "univ-sorbonne-nouvelle"];
+// tonAPI's settings and in Tafac's (universities/<id>). Any other
+// university is refused at the sign-in, and a session of one is nobody's
+// (gateway/signin.rs, gateway/nobody.rs). One added here brings the relay's
+// own lists (launch/targets.rs).
+pub const UNIVERSITIES: &[&str] = &["univ-amu", "univ-montp3", "univ-rennes", "univ-rennes-2", "univ-sorbonne-nouvelle"];
 
 // A route tonAPI answers, by its translator (translate/<name>.rs), or with
 // tonAPI's own answer (the planning's).

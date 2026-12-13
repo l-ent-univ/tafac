@@ -37,13 +37,15 @@ Les moyennes recalculées et les simulations sont indicatives : les résultats p
 
 ## Universités et compatibilité
 
-Le dépôt fournit trois configurations :
+Le dépôt fournit cinq configurations :
 
 | Dossier | Usage |
 | --- | --- |
 | `universities/univ-rennes/` | Intégration finie : ENT uPortal, CAS, planning ADE, ScoDoc de l’IUT de Lannion, Moodle/FOAD, messagerie Partage et MonDossierWeb. |
 | `universities/univ-rennes-2/` | Portail Drupal, CAS, planning TEMPO, Moodle Cursus, messagerie Zimbra et MonDossierWeb. Pas encore de notes. |
 | `universities/univ-sorbonne-nouvelle/` | Portail iSorbonne, CAS, planning ADE, Moodle iCampus et MonDossierWeb. Masquée dans la liste en production, mais accessible par `/sorbonne-nouvelle` si elle est servie. |
+| `universities/univ-montp3/` | Université Paul-Valéry Montpellier 3 : ENT uPortal, CAS, planning ADE MyPlanning et Moodle. Pas de notes ni de messagerie. |
+| `universities/univ-amu/` | Aix-Marseille Université : ENT ESUP-Portillon, CAS, Moodle (AMeTICE), certificat de scolarité (MonDossierWeb) et planning ADE MyPlanning. Pas de notes ni de messagerie. |
 
 La disponibilité dépend de l’université, de l’établissement, du compte et des services en amont. Dans la configuration Rennes actuelle, les widgets de notes et de prochain cours sont activés pour l’IUT de Lannion. La présence d’un établissement dans les règles de détection ne signifie pas que toutes les intégrations y sont disponibles.
 
@@ -91,7 +93,7 @@ Pour sélectionner explicitement plusieurs configurations :
 MULTI_UNIVERSITY=1 UNIVERSITIES=univ-rennes,univ-rennes-2 npm run dev
 ```
 
-Les liens `/rennes`, `/rennes2` et `/sorbonne-nouvelle` ouvrent la page d’accueil de l’université correspondante, si celle-ci est servie, d’où son bouton mène à sa connexion. Ces pages sont pré-rendues pour les moteurs de recherche et listées dans le sitemap (sauf les universités `devOnly`).
+Les liens `/rennes`, `/rennes2`, `/sorbonne-nouvelle`, `/montpellier3` et `/aix-marseille` ouvrent la page d’accueil de l’université correspondante, si celle-ci est servie, d’où son bouton mène à sa connexion. Ces pages sont pré-rendues pour les moteurs de recherche et listées dans le sitemap (sauf les universités `devOnly`).
 
 **Un seul build frontend contient les configurations clientes de toutes les universités.** Le navigateur télécharge celle qui lui est attribuée au démarrage. Il n’est pas nécessaire de construire un `dist/` par université ; `build:all` est actuellement un alias de `build`.
 
