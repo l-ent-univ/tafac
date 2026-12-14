@@ -2952,6 +2952,150 @@
   ],
   "iconify": [
     {
+      "university": "univ-amu",
+      "stored": "mail",
+      "name": "ph:envelope-simple-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-amu",
+      "stored": "library",
+      "name": "ph:book-open-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-amu",
+      "stored": "moodle",
+      "name": "devicon-plain:moodle",
+      "pinned": false
+    },
+    {
+      "university": "univ-amu",
+      "stored": "generic",
+      "name": "ph:app-window-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-amu",
+      "stored": "carbon:book",
+      "name": "ph:book-open-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-amu",
+      "stored": "ph:book-open-duotone",
+      "name": "ph:book-open-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-amu",
+      "stored": "devicon-plain:moodle",
+      "name": "devicon-plain:moodle",
+      "pinned": false
+    },
+    {
+      "university": "univ-amu",
+      "stored": "mdi:soccer",
+      "name": "mdi:soccer",
+      "pinned": true
+    },
+    {
+      "university": "univ-amu",
+      "stored": "???",
+      "name": "ph:app-window-duotone",
+      "pinned": true
+    },
+    {
+      "university": "univ-amu",
+      "stored": "nope",
+      "name": "ph:app-window-duotone",
+      "pinned": true
+    },
+    {
+      "university": "univ-amu",
+      "stored": "Mail",
+      "name": "ph:app-window-duotone",
+      "pinned": true
+    },
+    {
+      "university": "univ-amu",
+      "stored": "tabler:x",
+      "name": "tabler:x",
+      "pinned": true
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "mail",
+      "name": "ph:envelope-simple-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "library",
+      "name": "ph:book-open-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "moodle",
+      "name": "devicon-plain:moodle",
+      "pinned": false
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "generic",
+      "name": "ph:app-window-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "carbon:book",
+      "name": "ph:book-open-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "ph:book-open-duotone",
+      "name": "ph:book-open-duotone",
+      "pinned": false
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "devicon-plain:moodle",
+      "name": "devicon-plain:moodle",
+      "pinned": false
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "mdi:soccer",
+      "name": "mdi:soccer",
+      "pinned": true
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "???",
+      "name": "ph:app-window-duotone",
+      "pinned": true
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "nope",
+      "name": "ph:app-window-duotone",
+      "pinned": true
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "Mail",
+      "name": "ph:app-window-duotone",
+      "pinned": true
+    },
+    {
+      "university": "univ-montp3",
+      "stored": "tabler:x",
+      "name": "tabler:x",
+      "pinned": true
+    },
+    {
       "university": "univ-rennes",
       "stored": "mail",
       "name": "ph:envelope-simple-duotone",

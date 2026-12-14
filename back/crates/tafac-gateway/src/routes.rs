@@ -25,12 +25,11 @@
 use http::Method;
 
 // The universities the gateway signs in at and answers for: named alike in
-// tonAPI's settings and in Tafac's (universities/<id>), and checked there on
-// a real account (back/README.md, « The universities answered here »). Any
-// other university is refused at the sign-in, and a session of one is
-// nobody's (gateway/signin.rs, gateway/nobody.rs). One added here brings
-// the relay's own lists (launch/targets.rs).
-pub const UNIVERSITIES: &[&str] = &["univ-rennes", "univ-rennes-2", "univ-sorbonne-nouvelle"];
+// tonAPI's settings and in Tafac's (universities/<id>). Any other
+// university is refused at the sign-in, and a session of one is nobody's
+// (gateway/signin.rs, gateway/nobody.rs). One added here brings the relay's
+// own lists (launch/targets.rs).
+pub const UNIVERSITIES: &[&str] = &["univ-amu", "univ-montp3", "univ-rennes", "univ-rennes-2", "univ-sorbonne-nouvelle"];
 
 // A route tonAPI answers, by its translator (translate/<name>.rs), or with
 // tonAPI's own answer (the planning's).
@@ -67,6 +66,9 @@ pub enum Moved {
     UniversityLogo,
     Analytics,
     AppIcons,
+    // Tafac's own data, kept on tafac.fr: the bureaux des étudiants and the
+    // admin panel (the tafac-bde crate). The apps have no such data: 404.
+    Bde,
     // /__ent_proxy/*: the portal's pages Node relayed. An old link to one
     // goes to the launch relay; nothing else is relayed any more
     // (gateway/portal_proxy.rs).
@@ -148,6 +150,7 @@ pub const ROUTES: &[Route] = &[
     // launch relay; anything else refused (gateway/portal_proxy.rs).
     moved("*", "/__ent_proxy/*", Moved::PortalProxy),
     moved("POST", "/__ent_auth/app-icons", Moved::AppIcons),
+    moved("*", "/__ent_auth/bde/*", Moved::Bde),
     // Tafac's own relay: a service opened signed in (launch/).
     moved("GET", "/__ent_auth/launch", Moved::Launch),
     moved("GET", "/__ent_auth/launch-preview", Moved::LaunchPreview),
@@ -265,7 +268,7 @@ pub fn read_only_may_ask(route: Moved) -> bool {
         | Moved::Logout => true,
         // Answered whoever asks, with a session or without: as for anyone.
         Moved::Login | Moved::Universities | Moved::UniversityLogo | Moved::Analytics => true,
-        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::AppIcons | Moved::PortalProxy | Moved::NotFound => false,
+        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::AppIcons | Moved::Bde | Moved::PortalProxy | Moved::NotFound => false,
     }
 }
 

@@ -8,7 +8,7 @@
 # Dependabot (.github/dependabot.yml) proposes the next ones.
 
 # --- The page: install everything, build it ---
-FROM node:26.13.1-alpine AS page
+FROM node:26.14.0-alpine AS page
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -20,8 +20,9 @@ ARG TAFAC_APP_VERSION
 RUN npm run build
 
 # --- The server: the gateway, built with tonAPI at the commit back/ pins ---
-# The same Rust as tonAPI's own image and toolchain.
-FROM rust:1.98.1-bookworm AS server
+# The same Rust as the CI's server tests (.github/workflows/ci.yml).
+# tonAPI's own image and toolchain are 1.98.1 still.
+FROM rust:1.100.0-bookworm AS server
 WORKDIR /src
 # What the gateway reads of the repository as it builds (include_str!):
 # the page's template, the universities' list and their mail logos.
@@ -41,9 +42,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 curl \
     && rm -rf /var/lib/apt/lists/*
 # uid 1000, as the Node image's `node` user: a data volume made by an older
-# image stays writable.
+# image stays writable. /app/data/instagram: where the BDEs' Instagram
+# posts' volume is mounted (deploy/docker-compose.yml, docs/BDE.md), made
+# here with that owner so a new volume mounted on it is the server's to
+# write.
 RUN useradd --system --uid 1000 --no-create-home --shell /usr/sbin/nologin tafac \
-    && mkdir -p /app/data && chown tafac:tafac /app/data
+    && mkdir -p /app/data/instagram && chown -R tafac:tafac /app/data
 COPY --from=server /out/tafac-gateway /usr/local/bin/tafac-gateway
 COPY --from=page /app/dist /app/dist
 WORKDIR /app

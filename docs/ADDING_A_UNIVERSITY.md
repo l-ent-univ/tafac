@@ -4,11 +4,15 @@
 
 Tafac est conçu pour être forké : la configuration propre à une université vit dans `universities/<id>/` pour la page, et dans les réglages de [tonAPI](https://github.com/l-ent-univ/tonAPI) (`universities/<id>/university.toml`) pour le serveur. Le reste du code (la page React, la passerelle Rust de `back/`) est générique.
 
-Trois universités servent de modèle :
+L'ordre compte : l'université s'ajoute d'abord dans tonAPI, ensuite dans Tafac. C'est tonAPI qui connecte l'étudiant et interroge l'université, et la passerelle embarque ses réglages au commit de tonAPI qu'elle épingle (« Côté serveur » plus bas).
+
+Cinq universités servent de modèle :
 
 - **`universities/univ-rennes/`** — l'implémentation de référence, complète (CAS + ADE + Planning GWT + Moodle + établissements + icônes de services).
 - **`universities/univ-rennes-2/`** — portail Drupal, planning TEMPO, Moodle par le CAS, messagerie Zimbra, un seul établissement, sans icônes faites main. Bon point de départ : copiez-le, renommez-le, remplacez ses valeurs par les vôtres.
 - **`universities/univ-sorbonne-nouvelle/`** — portail iSorbonne, Planning GWT avec l'emploi du temps personnel, listée en dev seulement (`devOnly`).
+- **`universities/univ-montp3/`** — la plus courte : uPortal, ADE MyPlanning (emploi du temps personnel, sans panneau « Salles et personnels »), Moodle par le CAS, ni notes ni messagerie.
+- **`universities/univ-amu/`** — un portail qui n’est pas uPortal (ESUP-Portillon, lu par son service), ADE MyPlanning, Moodle par le CAS et le certificat de scolarité de MonDossierWeb, ni notes ni messagerie.
 
 Le compte démo (`demo@tafac.fr` / `tafac-demo`) marche pour toute université qui a `features.demo`.
 
@@ -65,7 +69,7 @@ Côté serveur, il n'y a plus de fichier dans `universities/` : voir « Côté s
 - `origins.cas` (serveur + client) — origine du SSO CAS. Le flux de connexion implémenté est **CAS 2.0 avec formulaire** (scraping des champs `execution`/`_eventId`), le standard Jasig/Apereo utilisé par la plupart des universités françaises.
 - `origins.moodle` (optionnel, `client.js`) — origine Moodle, pour le lien « Moodle » de la sidebar et de la barre d'onglets mobile (`/my/`, via `/__ent_auth/launch`). Requiert `features.moodle`. Le lien « Messagerie » n'a besoin que de `features.mail`.
 - `auth.portalEntryPath` — page d'atterrissage uPortal (souvent `/f/services/normal/render.uP`). Sert de point d'entrée de connexion, de `Referer` par défaut et de preuve d'authentification. Le serveur rejoue cette entrée avec le seul cookie CAS `TGC` (conservé chiffré dans le cookie de session) pour rétablir la session ENT en silence quand elle a expiré.
-- Le logiciel du portail (uPortal, Drupal, iSorbonne) est un fournisseur de tonAPI, choisi dans son `university.toml` ; la passerelle le reconnaît (`back/crates/tafac-gateway/src/portals.rs`). Avant, c'était `auth.portal` : Avec Drupal, la session est vérifiée sur `portalEntryPath` (classe `user-logged-in` du `<body>`). Drupal n'a ni API layout ni userinfo : la grille d'applications reste vide et le compte n'a pas de prénom. Exemple : `universities/univ-rennes-2/`. Avec `'isorbonne'` (portail JSF maison de la Sorbonne Nouvelle), la session est vérifiée sur `portalEntryPath` (lien `/ENT/logout.xhtml` et formulaire `portalForm`), le nom vient de ce lien et la grille des tuiles de la page (`catalog.path`). Exemple : `universities/univ-sorbonne-nouvelle/`.
+- Le logiciel du portail (uPortal, Drupal, iSorbonne, ESUP-Portillon) est un fournisseur de tonAPI, choisi dans son `university.toml` ; la passerelle le reconnaît (`back/crates/tafac-gateway/src/portals.rs`). Avant, c'était `auth.portal` : Avec Drupal, la session est vérifiée sur `portalEntryPath` (classe `user-logged-in` du `<body>`). Drupal n'a ni API layout ni userinfo : la grille d'applications reste vide et le compte n'a pas de prénom. Exemple : `universities/univ-rennes-2/`. Avec `'isorbonne'` (portail JSF maison de la Sorbonne Nouvelle), la session est vérifiée sur `portalEntryPath` (lien `/ENT/logout.xhtml` et formulaire `portalForm`), le nom vient de ce lien et la grille des tuiles de la page (`catalog.path`). Exemple : `universities/univ-sorbonne-nouvelle/`.
 - La grille d'applications lit `GET /__ent_auth/apps` : une seule liste, `{ id, title, description, url, iconUrl, category, favorite }`, quel que soit le portail (`src/portalApps.js`). La passerelle la donne par tonAPI, quel que soit le portail. Les favoris restent dans le navigateur ; ils partent une fois de ceux que le portail marque `favorite`.
 - `auth.casLogoutPath` (optionnel, défaut `/logout`) — chemin de déconnexion du CAS Apereo, appelé à la déconnexion pour clore la session SSO côté université.
 - Le second facteur du CAS est réglé dans tonAPI (`university.toml`). Avec `'esup-otp'` (Esup OTP), un CAS qui répond à un mot de passe juste par sa page de code fait passer le formulaire de connexion à l'étape du code (`401` avec `code: 'mfa_required'`, puis `'mfa_invalid'` si le code est refusé). Le serveur lit sur cette page l'adresse de l'API Esup OTP, l'uid et le hash de l'étudiant, demande à l'API ses méthodes et l'envoi d'un code (tonAPI) : à la demande de l'étudiant (`sendCode: 'sms' | 'mail'`), ou d'office quand c'est sa seule méthode (pas d'application, un seul de SMS et mail), comme le fait la page de l'université. L'API doit être sur un hôte autorisé (`origins`, `launch.allowedDomains`), sinon seul le code d'une application d'authentification est proposé. Notification push, WebAuthn et carte NFC ne sont pas pris en charge. Sans cette clé, un CAS qui demande un code reste un échec de connexion. Exemple : `universities/univ-rennes/`.
@@ -94,9 +98,11 @@ export const features = {
 
 Un feature à `false` : le serveur répond `{ disabled: true }` sur les endpoints concernés et le frontend masque les widgets/liens.
 
+Le nombre de services décide aussi de la mise en page d'« Accueil » (`src/homeLayout.js`) : avec les quatre services (« Mes notes », « Planning », « Messagerie » et « Moodle »), la page montre les favoris en ligne au-dessus des cartes et range toutes les applications dans un tiroir ; avec trois ou moins, les cartes passent en premier et toutes les applications sont listées dessous, avec leur recherche. Rien à régler : la règle lit les entrées de navigation de l'étudiant.
+
 ### Optionnels
 
-- `links` — `forgotPassword`, `activateAccount`, `manageAccount`. Absent → lien masqué.
+- `links` — `forgotPassword`, `activateAccount`, `manageAccount`. Absent → lien masqué. `manageAccountName` (optionnel) : le nom du service de compte, dans « Gérer mon compte sur Sésame » ; sans lui, « Gérer mon compte ».
 - `establishments` — détection de la composante (IUT, UFR…) depuis l'arbre ADE et gating par composante :
   ```js
   establishments: {

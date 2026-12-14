@@ -532,7 +532,7 @@ mod tests {
         let list = block_on(gateway.answer(&asked, || None, |_| async { None })).unwrap();
         let list: Value = serde_json::from_slice(list.body()).unwrap();
         assert_eq!(list["settings"], json!({ "univ-rennes": { "features": { "planning": false } }, "univ-rennes-2": { "features": { "mail": false } } }));
-        assert_eq!(list["universities"].as_array().unwrap().len(), 3);
+        assert_eq!(list["universities"].as_array().unwrap().len(), 5);
     }
 
     #[test]

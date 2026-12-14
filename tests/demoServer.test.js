@@ -57,6 +57,29 @@ test('the session, the account and the applications', async () => {
   assert.equal((await ask(server, 'https://tafac.fr/base/__ent_auth/apps?x=1')).body.apps.length, 8)
 })
 
+test('the bureaux des étudiants: the demo has no BDE and no role, as the server would say', async () => {
+  // Whatever the university: Tafac's own data, behind no feature.
+  for (const config of [{ id: 'univ-rennes', features: FEATURES }, { id: 'univ-rennes-2', features: {} }]) {
+    const server = createDemoServer({ config })
+    assert.deepEqual(await ask(server, '/__ent_auth/bde/me').then(({ status, body }) => ({ status, body })), {
+      status: 200,
+      body: { university: config.id, login: 'demo@tafac.fr', admin: false, manages: [], secretaryOf: [], memberOf: [] },
+    })
+    // « Accueil »'s card and « Vie étudiante » (src/useStudentBde.js): none.
+    for (const url of ['/__ent_auth/bde/association', '/__ent_auth/bde/association?establishment=iutlan&formation=but-mmi']) {
+      assert.deepEqual(await ask(server, url).then(({ status, body }) => ({ status, body })), { status: 200, body: { association: null, posts: [], events: [] } })
+    }
+    // No event to go to, no logo; the panel is no one's here.
+    const going = await ask(server, '/__ent_auth/bde/association/events/1/going', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"going":true}' })
+    assert.deepEqual([going.status, going.body], [404, { error: 'not_found' }])
+    assert.equal((await ask(server, '/__ent_auth/bde/associations/1/logo')).status, 404)
+    for (const url of ['/__ent_auth/bde/admin/associations', '/__ent_auth/bde/admin/roles']) {
+      const refused = await ask(server, url)
+      assert.deepEqual([refused.status, refused.body], [403, { error: 'forbidden' }], url)
+    }
+  }
+})
+
 test('a service the university doesn\'t have says so, as the server\'s', async () => {
   const server = createDemoServer({ config: { id: 'univ-sorbonne-nouvelle', features: { demo: true } } })
   for (const [url, feature] of [

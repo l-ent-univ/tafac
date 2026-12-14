@@ -26,6 +26,31 @@ export function pageStatus(statuses) {
   return 'loaded'
 }
 
+// A page's entries may hold the student's BDE's events among the classes
+// (`kind: 'bde'`, src/bdeEvents.js). Its states count the classes only: a
+// planning that failed, or is still on its way, says so (and offers
+// "Réessayer") even the week of a BDE's event.
+export const isClass = (entry) => entry?.kind !== 'bde'
+
+// The one note of a page without any class (PlanningDayPage, and a week of
+// the list: PlanningListView), from its days' entries (`perDay`) and their
+// states: null with a class on it; else its state (pageStatus), but
+// « Aucun cours » ('loaded') only for a page with nothing at all: where a
+// BDE's event stands, the days say it themselves (dayNoteKind).
+export function pageNoteKind(perDay, statuses) {
+  if (perDay.some((entries) => entries.some(isClass))) return null
+  const status = pageStatus(statuses)
+  return status === 'loaded' && perDay.some((entries) => entries.length > 0) ? null : status
+}
+
+// A day's own note, on a page that has no note of its own: its state when
+// it has no class, but « Aucun cours » ('loaded') only for a day with
+// nothing at all (a BDE's event stands there otherwise). Null: no note.
+export function dayNoteKind(entries, status) {
+  if (entries.some(isClass)) return null
+  return status === 'loaded' && entries.length > 0 ? null : status
+}
+
 // The Mondays of a page's failed weeks, in order (one each), for its
 // "Réessayer".
 export function failedWeeks(days, statusOn) {

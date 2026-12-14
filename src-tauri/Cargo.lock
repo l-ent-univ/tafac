@@ -4547,6 +4547,8 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "cookie",
+ "core-foundation 0.10.1",
+ "core-foundation-sys",
  "dirs 6.0.0",
  "http",
  "keyring",
@@ -4558,6 +4560,7 @@ dependencies = [
  "objc2-web-kit",
  "rand",
  "rfd",
+ "security-framework-sys",
  "semver",
  "serde",
  "serde_json",
@@ -5375,7 +5378,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 [[package]]
 name = "tonapi-config"
 version = "0.1.0"
-source = "git+https://github.com/l-ent-univ/tonAPI?rev=1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2#1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2"
+source = "git+https://github.com/l-ent-univ/tonAPI?rev=bf295cd012688006d11861dc74eaa82416f84baa#bf295cd012688006d11861dc74eaa82416f84baa"
 dependencies = [
  "schemars 1.2.3",
  "serde",
@@ -5389,7 +5392,7 @@ dependencies = [
 [[package]]
 name = "tonapi-core"
 version = "0.1.0"
-source = "git+https://github.com/l-ent-univ/tonAPI?rev=1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2#1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2"
+source = "git+https://github.com/l-ent-univ/tonAPI?rev=bf295cd012688006d11861dc74eaa82416f84baa#bf295cd012688006d11861dc74eaa82416f84baa"
 dependencies = [
  "chrono",
  "serde",
@@ -5399,7 +5402,7 @@ dependencies = [
 [[package]]
 name = "tonapi-http"
 version = "0.1.0"
-source = "git+https://github.com/l-ent-univ/tonAPI?rev=1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2#1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2"
+source = "git+https://github.com/l-ent-univ/tonAPI?rev=bf295cd012688006d11861dc74eaa82416f84baa#bf295cd012688006d11861dc74eaa82416f84baa"
 dependencies = [
  "bytes",
  "chrono",
@@ -5419,12 +5422,12 @@ dependencies = [
 [[package]]
 name = "tonapi-metrics"
 version = "0.1.0"
-source = "git+https://github.com/l-ent-univ/tonAPI?rev=1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2#1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2"
+source = "git+https://github.com/l-ent-univ/tonAPI?rev=bf295cd012688006d11861dc74eaa82416f84baa#bf295cd012688006d11861dc74eaa82416f84baa"
 
 [[package]]
 name = "tonapi-providers"
 version = "0.1.0"
-source = "git+https://github.com/l-ent-univ/tonAPI?rev=1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2#1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2"
+source = "git+https://github.com/l-ent-univ/tonAPI?rev=bf295cd012688006d11861dc74eaa82416f84baa#bf295cd012688006d11861dc74eaa82416f84baa"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -5447,7 +5450,7 @@ dependencies = [
 [[package]]
 name = "tonapi-session"
 version = "0.1.0"
-source = "git+https://github.com/l-ent-univ/tonAPI?rev=1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2#1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2"
+source = "git+https://github.com/l-ent-univ/tonAPI?rev=bf295cd012688006d11861dc74eaa82416f84baa#bf295cd012688006d11861dc74eaa82416f84baa"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",

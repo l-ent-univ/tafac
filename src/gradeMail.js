@@ -11,6 +11,7 @@
 // one: an address is never guessed. Who teaches the module in the planning
 // is offered under À by the composer, never put there (src/moduleTeachers.js).
 
+import { withShownPromo } from './gradePrivacy.js'
 import { isValidAddress } from './mailCompose.js'
 import { formatScore } from './gradesSubjects.js'
 import { buildAboutMailHtml, makeInlineImageItem, shortenMailText as shorten } from './mailAboutBlocks.js'
@@ -128,7 +129,9 @@ export async function prepareGradeImage({ report, module, evaluation }) {
 // 1024 px (a phone's composer is already); its module's code, for the
 // composer to offer who teaches it (src/moduleTeachers.js, never in À).
 // `report`: buildGradesReport's; `absences`: the relevé payload's.
-export async function prepareGradeMail({ report, module, evaluation, absences = null }) {
+export async function prepareGradeMail({ report, module, evaluation: graded, absences = null }) {
+  // Réglages › Notes: only the promo figures the student keeps.
+  const evaluation = withShownPromo(graded)
   const rows = buildGradeSummaryRows(module, evaluation, { showPromoStats: Boolean(report?.showPromoStats) })
   const image = await prepareGradeImage({ report, module, evaluation })
   const { html, focusBlock } = buildGradeMailHtml(module, evaluation, rows, image)

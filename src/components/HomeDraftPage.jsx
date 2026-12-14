@@ -13,6 +13,7 @@ import { getGrades, onGradesRefreshed, peekGrades } from '../entApi'
 import { listGradesSemesters } from '../gradesReport'
 import { buildGreeting } from '../greeting'
 import { layoutHomeCards } from '../homeCardsLayout'
+import { toFormationSlug } from '../formationSlug'
 import { isInHiddenPage } from '../keptPages'
 import { usePageReturn, usePageVisit } from '../pageVisit'
 import { NEXT_CLASS_LOOKAHEAD_DAYS, buildNextClassCacheEntryKey, buildResourceIdsFromSelection } from '../upcomingClasses'
@@ -23,6 +24,7 @@ import PlanningLaunchCard from './PlanningLaunchCard'
 import ServiceNotice from './ServiceNotice'
 import WidgetAssiduity from './WidgetAssiduity'
 import WidgetAverageGrade, { AverageGradeValues } from './WidgetAverageGrade'
+import WidgetBde from './WidgetBde'
 import WidgetDeadlines from './WidgetDeadlines'
 import WidgetNextClasses from './WidgetNextClasses'
 import WidgetRecentGrades from './WidgetRecentGrades'
@@ -34,6 +36,7 @@ import HomePhoneHeader from './HomePhoneHeader'
 import { homeIconActions } from '../homeIconActions'
 import { usePhoneViewport } from '../usePhoneViewport'
 import SmoothSurface from './SmoothSurface'
+import { useBdeEnabled } from '../useBdeEnabled'
 
 // The row above the greeting, in place of the card's wave: each icon
 // tilted its own way, on one line.
@@ -211,6 +214,10 @@ function BlurInText({ text }) {
 // (WidgetRecentGrades), the dashboard's « Échéances » and « Mails récents ». Above
 // them, « Applications » (the favourites). With every card hidden, the way
 // back to them: Réglages › Accueil (`onOpenCardsSettings`).
+// `appsBelow` (src/homeLayout.js, three services or fewer): the cards
+// first, and under them every application, listed (AvailableApplications
+// fills the same slot with its whole list).
+
 function HomeDraftPage({
   userName = '',
   sessionUser = null,
@@ -218,6 +225,10 @@ function HomeDraftPage({
   selection = null,
   lookaheadDays = NEXT_CLASS_LOOKAHEAD_DAYS,
   hiddenWidgets = [],
+  // The mail page's composer on a prefilled mail (App's handleComposeMail),
+  // where there's one; a card hidden (Réglages' « Accueil » brings it back).
+  onComposeMail = null,
+  onHideWidget = null,
   debugNextClass = false,
   wallpaper = null,
   onOpenPlanningDay = null,
@@ -236,7 +247,11 @@ function HomeDraftPage({
   // « Justifier » from the card's marks: where the page can (the Messagerie
   // writes the mail).
   assiduityJustifies = false,
+  // « Bureau des étudiants »'s « Voir la page »: « Vie étudiante », where
+  // the student has a BDE.
+  onOpenStudentLife = null,
   appsSlotRef = null,
+  appsBelow = false,
   // The header on a phone (HomePhoneHeader): the logos as the student set
   // them, their photo and Mon compte, and what its icons open besides the
   // pages above (« Toutes les applications », Moodle).
@@ -258,7 +273,11 @@ function HomeDraftPage({
     trackDashboardView()
   }, [])
   usePageReturn(trackDashboardReturn)
-  const isShown = (widgetId) => isWidgetAvailable(widgetId, establishment) && !hiddenWidgets.includes(widgetId)
+  // The BDE's card only where the server has the bureaux des étudiants
+  // open (src/bdeEnabled.js), followed here: the page draws again when
+  // its session check says so.
+  const bdeOpen = useBdeEnabled()
+  const isShown = (widgetId) => (widgetId !== 'bde' || bdeOpen) && isWidgetAvailable(widgetId, establishment) && !hiddenWidgets.includes(widgetId)
   // As the dashboard's greeting: classes from the shown card's loads, its own
   // load when the student hid the card, none without the widget.
   const classesSource = debugNextClass || !isWidgetAvailable('nextClass', establishment)
@@ -282,7 +301,7 @@ function HomeDraftPage({
   const showRecentGrades = showAverage && !hiddenWidgets.includes('latestGrade')
   const showAssiduityCard = showAssiduity && !hiddenWidgets.includes('assiduity')
   const [grades, retryGrades] = useNewestGrades(showAverageCard || showRecentGrades || showAssiduityCard)
-  const anyCard = isShown('nextClass') || showAverageCard || showRecentGrades || isShown('deadlines') || isShown('mail') || showAssiduityCard
+  const anyCard = isShown('nextClass') || showAverageCard || showRecentGrades || isShown('deadlines') || isShown('mail') || showAssiduityCard || isShown('bde')
   const gridRef = useRef(null)
   const [gridBoxRef, twoColumns] = useMinWidth(600, anyCard)
   const place = layoutHomeCards(useDrawnCards(gridRef))
@@ -298,6 +317,16 @@ function HomeDraftPage({
     moodle: onOpenMoodle,
     mail: onOpenMailPage ? () => onOpenMailPage('home_icon') : null,
   }).map((action) => ({ ...GREETING_ICONS.find((icon) => icon.id === action.id), ...action }))
+  // « Applications »: the favourites as tiles over the cards, portalled
+  // here by the app list (AvailableApplications), which launches them; or,
+  // under the cards, its whole list (`appsBelow`), brought into view from
+  // the header's icon: clear of the iOS status bar then.
+  const appsSlot = (
+    <div
+      ref={appsSlotRef}
+      className={`min-w-0 pt-6 empty:hidden max-md:pt-4 ${appsBelow ? 'scroll-mt-[var(--status-bar,0px)]' : ''} ${CONTENT_MAX_CLASSES}`}
+    />
+  )
 
   return (
     <section className="home-draft-page w-full grid pt-4 px-6 pb-6 4xl:pt-5 max-md:px-3 max-md:pt-3 max-md:pb-5" aria-labelledby="home-draft-title">
@@ -323,15 +352,14 @@ function HomeDraftPage({
         <PlanningLaunchCard onOpen={onOpenPlanningPage} />
         <GradesLaunchCard onOpen={onOpenGradesPage} />
       </div>
-      {/* « Applications »: the favourites as tiles, portalled here by the
-          dashboard's app list (AvailableApplications), which launches them. */}
-      <div ref={appsSlotRef} className={`min-w-0 pt-6 empty:hidden max-md:pt-4 ${CONTENT_MAX_CLASSES}`} />
+      {appsBelow ? null : appsSlot}
       {anyCard ? (
         // On the page's width (a container query: the sidebar can be
         // resized): one column on a phone; from 600px, two, the cards
         // placed by layoutHomeCards over the cards drawn: « Prochains
         // cours » down the left beside « Moyenne » over « Mails », then
-        // « Dernières notes » beside « Échéances »; without some, the others
+        // « Dernières notes » beside « Échéances », « Assiduité » beside
+        // « Bureau des étudiants »; without some, the others
         // two by two, a card left alone across its row. A card fills its
         // cell, so the cards of a row end level. « Prochains cours » down
         // the left shows the classes that fit the height the cards beside
@@ -420,6 +448,11 @@ function HomeDraftPage({
                 />
               </div>
             ) : null}
+            {isShown('bde') ? (
+              <div data-card="bde" className={cellClasses('bde')}>
+                <WidgetBde user={sessionUser} establishment={establishment} formation={toFormationSlug(selection?.programLabel) || null} formationLabel={selection?.programLabel || null} onComposeMail={onComposeMail} onHide={onHideWidget ? () => onHideWidget('bde') : null} onOpenPage={onOpenStudentLife} />
+              </div>
+            ) : null}
           </div>
         </div>
       ) : (
@@ -446,6 +479,7 @@ function HomeDraftPage({
           </div>
         </div>
       )}
+      {appsBelow ? appsSlot : null}
     </section>
   )
 }

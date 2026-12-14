@@ -1300,9 +1300,9 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
       onComposeRequestHandled()
       return
     }
-    // About a class or a week (the Planning), an absence (« Assiduité »)
-    // or a grade (« Mes notes »).
-    trackMailAction('compose_opened', { kind: ['course', 'timetable', 'absence'].includes(composeRequest.kind) ? composeRequest.kind : 'grade' })
+    // About a class or a week (the Planning), an absence (« Assiduité »),
+    // a BDE to bring on Tafac (« Accueil »'s card) or a grade (« Mes notes »).
+    trackMailAction('compose_opened', { kind: ['course', 'timetable', 'absence', 'bde'].includes(composeRequest.kind) ? composeRequest.kind : 'grade' })
     showComposer({ key: Date.now(), kind: 'new', message: null, saver: newDraftSaver(), restore: composeRequest })
     onComposeRequestHandled()
   // eslint-disable-next-line react-hooks/exhaustive-deps

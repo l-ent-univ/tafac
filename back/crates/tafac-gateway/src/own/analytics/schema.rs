@@ -29,7 +29,7 @@ const ERROR_KINDS: &[&str] = &["http_4xx", "http_5xx", "network", "timeout", "ot
 const GRADES_PAGE_SOURCES: &[&str] = &["nav", "tabbar", "tile", "dashboard_card", "sidebar_card", "launch_card", "home_icon", "history", "other"];
 const PLANNING_PAGE_SOURCES: &[&str] = &["nav", "tabbar", "tile", "dashboard_card", "launch_card", "home_icon", "history", "other"];
 const MAIL_PAGE_SOURCES: &[&str] = &["nav", "tabbar", "tile", "dashboard_card", "launch_card", "home_icon", "grades", "planning", "assiduity", "history", "other"];
-const ASSIDUITY_PAGE_SOURCES: &[&str] = &["nav", "tabbar", "dashboard_card", "history", "other"];
+const ASSIDUITY_PAGE_SOURCES: &[&str] = &["nav", "tabbar", "tile", "dashboard_card", "history", "other"];
 const PAGE_SOURCES: &[(&str, &[&str])] =
     &[("grades", GRADES_PAGE_SOURCES), ("planning", PLANNING_PAGE_SOURCES), ("mail", MAIL_PAGE_SOURCES), ("assiduity", ASSIDUITY_PAGE_SOURCES)];
 const GRADES_ACTIONS: &[&str] = &["semester_changed", "ue_view_opened", "grade_detail_opened", "pdf_downloaded", "explainer_opened", "department_message_expanded"];
@@ -375,7 +375,7 @@ const EVENTS: &[Event] = &[
             ("from", OneOf(&["list", "widget", "history"])),
             ("folder_kind", OneOf(MAIL_FOLDER_KINDS)),
             ("scope", OneOf(&["local", "server"])),
-            ("kind", OneOf(&["new", "reply", "reply_all", "forward", "draft", "grade", "course", "absence"])),
+            ("kind", OneOf(&["new", "reply", "reply_all", "forward", "draft", "grade", "course", "absence", "bde"])),
             ("result", OneOf(&["ok", "partial", "error", "undone"])),
             ("attachments", OneOf(&["0", "1", "2-3", "4+"])),
             ("inline_images", Boolean),
@@ -795,6 +795,8 @@ mod tests {
         assert_eq!(keep(with(json!({ "action": "course_attached" }), &[&leaks, &course])), Some(json!({ "action": "course_attached" })));
         // An absence's mail: never its day, hours, subject or teacher.
         assert_eq!(keep(with(json!({ "action": "compose_opened", "kind": "absence" }), &[&leaks, &course])), Some(json!({ "action": "compose_opened", "kind": "absence" })));
+        // Asking for one's BDE on Tafac: never the formation's name.
+        assert_eq!(keep(with(json!({ "action": "compose_opened", "kind": "bde", "formation": "BUT MMI" }), &[&leaks])), Some(json!({ "action": "compose_opened", "kind": "bde" })));
         assert_eq!(
             keep(with(json!({ "action": "sent", "result": "partial", "attachments": "2-3", "inline_images": true }), &[&leaks])),
             Some(json!({ "action": "sent", "result": "partial", "attachments": "2-3", "inline_images": true })),
@@ -868,7 +870,8 @@ mod tests {
             Value::Object(all)
         };
         assert_eq!(kept("page_viewed", with(json!({ "page": "assiduity", "source": "dashboard_card" }))), Some(json!({ "page": "assiduity", "source": "dashboard_card" })));
-        assert_eq!(kept("page_viewed", json!({ "page": "assiduity", "source": "tile" })), None);
+        // Its tile on « Accueil » (phones, when the tab bar hasn't it).
+        assert_eq!(kept("page_viewed", json!({ "page": "assiduity", "source": "tile" })), Some(json!({ "page": "assiduity", "source": "tile" })));
         assert_eq!(kept("page_viewed", json!({ "page": "assiduity", "source": "grades" })), None);
         assert_eq!(kept("assiduity_loaded", with(json!({ "status": "hidden", "duration_bucket": "<1s", "error_kind": "timeout" }))), Some(json!({ "status": "hidden", "duration_bucket": "<1s" })));
         assert_eq!(

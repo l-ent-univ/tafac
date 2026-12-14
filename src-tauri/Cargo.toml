@@ -110,7 +110,19 @@ tauri-plugin-notifications = { path = "plugins/notifications" }
 # (plugins/widget).
 tauri-plugin-widget = { path = "plugins/widget" }
 
-# iOS: the Keychain, as on macOS.
+# iOS: the kept login in the Keychain, readable while the phone is locked
+# (src/keychain.rs): the system's own calls, which the keyring crate below
+# makes without saying so.
+[target.'cfg(target_os = "ios")'.dependencies.security-framework-sys]
+version = "2"
+
+[target.'cfg(target_os = "ios")'.dependencies.core-foundation]
+version = "0.10"
+
+[target.'cfg(target_os = "ios")'.dependencies.core-foundation-sys]
+version = "0.8"
+
+# iOS: the Keychain, as on macOS (the session secret).
 [target.'cfg(target_os = "ios")'.dependencies.keyring]
 version = "3"
 default-features = false
@@ -140,6 +152,12 @@ features = ["sync-secret-service"]
 # The gateway's made-up campus, for the bridge's tests.
 [dev-dependencies]
 tafac-gateway = { path = "../back/crates/tafac-gateway", default-features = false, features = ["testing"] }
+
+# The Mac's tests of the iOS Keychain's calls (src/keychain.rs).
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+security-framework-sys = "2"
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
 
 [profile.release]
 codegen-units = 1

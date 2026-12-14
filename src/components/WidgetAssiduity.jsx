@@ -1,4 +1,3 @@
-import { markBackend } from '../dev/backendTrace.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '@iconify/react'
@@ -419,7 +418,7 @@ function WidgetAssiduity({ payload, releve, config, status, onOpen = null, justi
       <Header onOpen={onOpenPage} />
       {/* The figures, then the line beside them on a wide card, under them
           on a narrow one. */}
-      <div className="mt-auto flex flex-col gap-3 @min-[460px]/assiduity:flex-row @min-[460px]/assiduity:items-end @min-[460px]/assiduity:gap-6">
+      <div className="mt-auto flex flex-col gap-3 @min-[420px]/assiduity:flex-row @min-[420px]/assiduity:items-end @min-[420px]/assiduity:gap-5">
         <div className="flex min-w-0 shrink-0 flex-col gap-[5px]">
           <div className="flex items-end gap-[6px] leading-[1.06]">
             <span className={`font-display text-[37px] font-bold leading-none whitespace-nowrap max-md:text-[clamp(28px,8vw,34px)] ${hasUnjustified ? 'text-error' : 'text-text'}`}>{unjustified}</span>
@@ -439,5 +438,4 @@ function WidgetAssiduity({ payload, releve, config, status, onOpen = null, justi
   )
 }
 
-// Development: outlined by who answered its route (src/dev/backendTrace.js).
-export default markBackend(WidgetAssiduity, ['/__ent_auth/grades', '/__ent_auth/grades/semester/:id'])
+export default WidgetAssiduity

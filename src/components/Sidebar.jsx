@@ -326,6 +326,8 @@ function Sidebar({
   logoSource = 'establishment',
   gradesSupported = true,
   demoAccount = false,
+  // « Vie étudiante »: the student's formation has a BDE (App.jsx).
+  studentLife = false,
   activePage = 'home',
   onNavigatePage,
   onOpenLatestGrade = null,
@@ -388,7 +390,7 @@ function Sidebar({
     if (peekPendingRef.current !== true) schedulePeek(true, SIDEBAR_PEEK_DELAY_MS)
   }
 
-  const navItems = buildNavItems(establishment, { gradesSupported, demo: demoAccount })
+  const navItems = buildNavItems(establishment, { gradesSupported, demo: demoAccount, studentLife })
   const { unseenIds } = useChangelog()
 
   const handleNavigate = useCallback((item) => {

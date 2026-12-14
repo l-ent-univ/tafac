@@ -5,8 +5,12 @@
 // in, and says what it can do; the page only shows it and passes a choice on,
 // through the app's own route:
 //
-//   POST /__ios/notifications  {} or { grades?, absences?, mail?, moodle?, planning? }
-//   → { available, secondFactor, permission, refresh, grades, absences, mail, moodle, planning }
+//   POST /__ios/notifications  {} or { grades?, absences?, mail?, moodle?, planning?, bde? }
+//   → { available, secondFactor, permission, refresh, grades, absences, mail, moodle, planning, bde? }
+//
+// `bde` (the BDE's events: a new one, a reminder before one the student
+// goes to): only from an app that has them, which the answer says by
+// carrying it; none yet (docs/BDE.md, « Notifications »).
 //
 // And the student's groups, which the timetable is looked at for, as the
 // planning asks for them: { planningResources: [id] }. And { openSettings:
@@ -24,7 +28,7 @@ const HEADERS = { 'X-Tafac-Ios': '1', 'Content-Type': 'application/json' }
 // its switches. Another state from the console, merged over it, e.g.
 // localStorage['l-ent:debug-notifications'] = '{"secondFactor":true,"available":false}'.
 const SIMULATED_KEY = 'l-ent:debug-notifications'
-let simulatedChoice = { grades: true, absences: false, mail: false, moodle: false, planning: false }
+let simulatedChoice = { grades: true, absences: false, mail: false, moodle: false, planning: false, bde: false }
 
 export function isSimulatedNotifications() {
   return import.meta.env?.DEV === true && !isIosApp()
@@ -50,7 +54,7 @@ export async function askIosNotifications(choice = {}) {
   if (isSimulatedNotifications()) {
     const state = simulatedState()
     if (state.available && state.permission !== 'denied') {
-      for (const kind of ['grades', 'absences', 'mail', 'moodle', 'planning']) {
+      for (const kind of ['grades', 'absences', 'mail', 'moodle', 'planning', 'bde']) {
         if (typeof choice[kind] === 'boolean') simulatedChoice = { ...simulatedChoice, [kind]: choice[kind] }
       }
     }

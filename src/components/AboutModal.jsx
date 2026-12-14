@@ -275,7 +275,8 @@ function DemoButton({ label, onClick, className = '' }) {
 }
 
 // À propos, in Réglages and in its own modal (login page, footer). `leading`:
-// rows on top of the links' card (Réglages' « Nouveautés »).
+// rows on top of the links' card (Réglages' « Nouveautés » and, in the iOS
+// app, « Revoir la présentation »).
 // `onPrivacyClick`: Réglages jumps to its Confidentialité section instead
 // of opening the privacy modal on top.
 // `updates`: the desktop app's « Mises à jour » (DesktopUpdateSettings),

@@ -44,7 +44,25 @@
 //                         folder for both: a relative one is each one's own
 //                         folder's). Unset, they are Node's (its default,
 //                         ./data, is its own folder's); without Node, ./data
-//                         of the folder the server runs in, as Node's
+//                         of the folder the server runs in, as Node's.
+//                         Tafac's own database is there too: tafac.db (the
+//                         bureaux des étudiants, the admin panel)
+//   BDE_ENABLED           « 1 »: the bureaux des étudiants are open (the
+//                         database is opened, their routes answer, the
+//                         session check says `bdeEnabled`, and the page
+//                         shows them). Anything else: closed, nothing of
+//                         them answers nor shows, the database isn't
+//                         touched. Unset: open in front of the development
+//                         server, closed elsewhere. Read as the server
+//                         starts: changed, then the server restarted
+//   TAFAC_ADMINS          the admin panel's first admins, whom it can't
+//                         remove: « univ-rennes:login », comma-separated
+//   BDE_ATTENDANCE_SECRET the secret « J'y vais » is kept under (tafac-bde:
+//                         who goes to a BDE's event is a fingerprint made
+//                         with it, never a login). Unset, SESSION_SECRET's;
+//                         set, 32 bytes at least, and never changed while
+//                         events are to come: the marks kept would be no
+//                         one's
 //   TAFAC_GATEWAY_DIST    the page's build (Node's dist/): the page, its
 //                         files, the sitemap, robots.txt and Apple's file
 //                         are answered here, as Node answers them. Unset,
@@ -106,6 +124,9 @@ async fn main() -> std::io::Result<()> {
         tafac_gateway::session::cookie::production_secret(&secret).map_err(|why| std::io::Error::new(std::io::ErrorKind::InvalidInput, why))?;
     }
     let previous = std::env::var("SESSION_SECRET_PREVIOUS").unwrap_or_default();
+    // « J'y vais »'s own secret, else the sessions' (as before it had its
+    // own): one too short is refused, as SESSION_SECRET's.
+    let attendance_secret = tafac_bde::attendance_secret(&setting("BDE_ATTENDANCE_SECRET", ""), &secret).map_err(|why| std::io::Error::new(std::io::ErrorKind::InvalidInput, why))?.to_string();
     // The universities served, from the environment Node behind reads too
     // (UNIVERSITY, UNIVERSITIES, MULTI_UNIVERSITY): where Node wouldn't
     // start, neither does this.
@@ -121,10 +142,33 @@ async fn main() -> std::io::Result<()> {
         if node.is_none() {
             gateway = gateway.without_node();
         }
-        match &data_dir {
-            Some(dir) => gateway.with_icons_in(std::path::absolute(dir).unwrap_or_else(|_| dir.into())),
-            None => gateway,
-        }
+        let Some(dir) = &data_dir else { return gateway };
+        let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.into());
+        // Tafac's own data (the bureaux des étudiants, the admin panel):
+        // <DATA_DIR>/tafac.db, its first admins in TAFAC_ADMINS. « J'y
+        // vais » is kept under a key made from BDE_ATTENDANCE_SECRET (else
+        // SESSION_SECRET), never in the database (tafac-bde's
+        // with_attendance_secret). The Instagram posts are read from
+        // <DATA_DIR>/instagram, where deploy/instagram/fetch.py leaves
+        // them (in Docker, a volume of its own mounted there).
+        // Only where they are switched on (BDE_ENABLED): closed, the
+        // database isn't opened, and nothing of them answers nor shows.
+        let gateway = if !Gateway::bde_switched_on(&setting("BDE_ENABLED", ""), development) {
+            println!("[tafac] bde: closed (BDE_ENABLED isn't 1): nothing of the bureaux des étudiants answers nor shows");
+            gateway
+        } else {
+            match tafac_bde::Bde::open(&dir.join("tafac.db"), tafac_bde::read_admins(&setting("TAFAC_ADMINS", ""))) {
+                Ok(bde) => {
+                    println!("[tafac] bde: open");
+                    gateway.with_bde(bde.with_attendance_secret(attendance_secret.as_bytes()))
+                }
+                Err(error) => {
+                    eprintln!("[tafac] bde: the database wasn't opened ({error}): /__ent_auth/bde answers 404");
+                    gateway
+                }
+            }
+        };
+        gateway.with_icons_in(dir)
     });
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     let behind = node.as_deref().map_or_else(|| "no Node behind".to_string(), |node| format!("Node at {node}"));

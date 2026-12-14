@@ -23,6 +23,8 @@ import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
 import WelcomeFromLent from './components/WelcomeFromLent'
 import { settingsTransfer } from './settingsTransferBoot'
+import { watchSessionChanged } from './sessionChanged'
+import { runRefreshers } from './pullRefresh'
 import { appendPreviewToken, findProfilePhotoCandidate } from './profilePhoto'
 import { DEMO_CREDENTIALS, DEMO_SESSION_MODE, DEMO_SIGNATURE_LOGIN } from './demoAccount'
 import { onDemoSessionChange, readDemoSession } from './demoSession'
@@ -70,16 +72,25 @@ import GradesPage from './components/GradesPage'
 import PlanningPage from './components/PlanningPage'
 import MailPage from './components/MailPage'
 import AssiduityPage from './components/AssiduityPage'
+import StudentLifePage from './components/StudentLifePage'
+import { forgetBdeRights, useCanAdminister } from './useCanAdminister'
+import { takeJoinLink } from './bdeJoinReturn'
+import { forgetStudentBde, useStudentBde } from './useStudentBde'
+import { useBdeEnabled } from './useBdeEnabled'
+import { clearKeptBde } from './bdeKept.js'
+import { bdeAssetUrl } from './bdeApi'
+import { toFormationSlug } from './formationSlug'
 import HomeDraftPage from './components/HomeDraftPage'
 import KeptPage from './components/KeptPage'
 import LoadingDots from './components/LoadingDots'
 import PageLoading from './components/PageLoading'
 import { listWallpaperFolderImages, resolveHeroImage } from './heroImage'
+import { homeListsEveryApp } from './homeLayout'
 import { WALLPAPER_FOLDERS, effectiveWallpaperChoice, wallpaperChoiceAnalyticsValue } from './wallpaperChoice'
 import { useWallpaperTint } from './useWallpaperTint'
 import { getStoredPalette, getStoredTheme, persistPalette, persistTheme, watchTheme } from './theme'
 import MobileTabBar from './components/MobileTabBar'
-import { buildNavItems, getMobileTabItems, openNavItemLink } from './navItems'
+import { buildNavItems, getMobileTabItems, getTabBarLeftOut, openNavItemLink } from './navItems'
 import { toDayKey } from './planningDates'
 import { useKeptPages } from './useKeptPages'
 import { usePageScroller } from './usePageTop'
@@ -158,18 +169,23 @@ function clearLegacySensitiveClientCaches() {
 function clearSignedOutClientCaches({ ownSignOut = false } = {}) {
   clearLegacySensitiveClientCaches()
   clearNextClassCache({ widget: ownSignOut })
+  // Their BDE as last answered, with their « J'y vais » (src/bdeKept.js).
+  clearKeptBde()
 }
 
 // What the page keeps at the module's level for the signed-in student: the
 // mail page's (the mails read, their webmail signatures, a send waiting or
-// held) and the planning's trees asked this visit. Logging out doesn't
-// reload the page, so it goes on logout and whenever the signed-in user
-// changes.
+// held), the planning's trees asked this visit, and the BDE's (the request
+// for theirs on its way, what they may do in the panel). Logging out
+// doesn't reload the page, so it goes on logout and whenever the signed-in
+// user changes.
 function forgetStudentMemory() {
   clearMailReadCache()
   clearMailSignatures()
   clearMailSends()
   forgetPlanningTrees()
+  forgetStudentBde()
+  forgetBdeRights()
 }
 
 // Signed in to another university than the one the page runs for (the demo
@@ -1013,7 +1029,7 @@ function App() {
   const [planningSidePanelOpen, setPlanningSidePanelOpen] = useState(false)
   const [sidebarAutoCompactDismissed, setSidebarAutoCompactDismissed] = useState(false)
   const [showPlanningWeekend, setShowPlanningWeekend] = useState(() => getStoredShowPlanningWeekend())
-  // « Assiduité » in the phone's tab bar instead of Moodle (Réglages › Apparence).
+  // « Assiduité » in the phone's tab bar instead of Moodle (Réglages › Navigation).
   const [showAssiduityTab, setShowAssiduityTab] = useState(() => getStoredAssiduityTab())
   const [anonymousAnalytics, setAnonymousAnalytics] = useState(() => getStoredAnonymousAnalytics())
   const isAnalyticsAvailable = useAnalyticsShown()
@@ -1272,6 +1288,23 @@ function App() {
   // The server's answers: the session expired.
   const sessionUser = sessionState.authenticated ? sessionState.user : null
   useEffect(() => onSessionExpired(() => void signOutExpiredSession(sessionUser)), [signOutExpiredSession, sessionUser])
+
+  // The apps keep the student signed in (src-tauri/src/signin.rs): when
+  // the session was made again behind the page, or is over after all, the
+  // page asks again (src/sessionChanged.js).
+  const signedInRef = useRef(false)
+  useEffect(() => {
+    signedInRef.current = sessionState.authenticated
+  }, [sessionState.authenticated])
+  useEffect(() => {
+    if (!isNativeApp()) return undefined
+    return watchSessionChanged({
+      isSignedIn: () => signedInRef.current,
+      checkSession: () => refreshSession(),
+      askAccount: () => getAccountInfo(),
+      refreshShown: () => runRefreshers({ minMs: 0 }),
+    })
+  }, [refreshSession])
 
   // Another tab signed in to the demo or out of it (its sign-in is the
   // browser's, src/demoSession.js): a tab that shows an account follows,
@@ -2036,7 +2069,15 @@ function App() {
   // What the navigation is built from (navItems.js): the demo account's
   // links go to the services themselves.
   const isDemoAccount = sessionState.authenticated && sessionState.user === DEMO_CREDENTIALS.username
-  const navOptions = useMemo(() => ({ gradesSupported, demo: isDemoAccount }), [gradesSupported, isDemoAccount])
+  // « Vie étudiante » only for a student whose formation has a BDE (its
+  // own, or its establishment's or university's: the one « Accueil »'s card
+  // shows, src/useStudentBde.js).
+  const studentBde = useStudentBde(establishment, toFormationSlug(selectedTp?.programLabel) || null, { enabled: sessionState.authenticated, user: sessionState.user })
+  const studentLife = Boolean(studentBde?.association)
+  // « Administration » on « Vie étudiante », for an admin or a BDE's
+  // responsable or secretary.
+  const canAdminister = useCanAdminister(studentLife)
+  const navOptions = useMemo(() => ({ gradesSupported, demo: isDemoAccount, studentLife }), [gradesSupported, isDemoAccount, studentLife])
   const hasGradesPage = useMemo(
     () => getMobileTabItems(establishment, navOptions).some((item) => item.page === 'grades'),
     [establishment, navOptions],
@@ -2059,6 +2100,10 @@ function App() {
     () => getMobileTabItems(establishment, navOptions).some((item) => item.page === 'moodle'),
     [establishment, navOptions],
   )
+  // « Accueil » with every application listed under its cards, where Tafac
+  // has three services of its own or fewer for the student
+  // (src/homeLayout.js).
+  const homeListsApps = useMemo(() => homeListsEveryApp(getMobileTabItems(establishment, navOptions)), [establishment, navOptions])
   const hasMobileTabBar =useMemo(() => getMobileTabItems(establishment, navOptions).length > 0, [establishment, navOptions])
   // « Nouveautés » about « Mes notes » only reach students who have it: a
   // school with the page and a relevé confirmed BUT (not while unknown, so
@@ -2108,20 +2153,26 @@ function App() {
     () => activePage === 'assiduity' && getMobileTabItems(establishment, navOptions).some((item) => item.page === 'assiduity'),
     [activePage, establishment, navOptions],
   )
+  // « Vie étudiante » (StudentLifePage), every university.
+  const isStudentLifePage = useMemo(
+    () => activePage === 'student-life' && getMobileTabItems(establishment, navOptions).some((item) => item.page === 'student-life'),
+    [activePage, establishment, navOptions],
+  )
   // « Accueil » (HomeDraftPage), every university: the page shown when no
   // other is.
   // « Moodle » in the apps (MoodlePage): Moodle in the window.
   const isMoodlePage = activePage === 'moodle' && hasMoodlePage
-  const isHomePage = !isGradesPage && !isPlanningPage && !isMailPage && !isAssiduityPage && !isMoodlePage
+  const isHomePage = !isGradesPage && !isPlanningPage && !isMailPage && !isAssiduityPage && !isStudentLifePage && !isMoodlePage
   // The « Accueil » band's tint (--page-top-band, overrides.css): the
   // wallpaper's main colour when it shows one, else the brand's.
-  const homeBandTint = useWallpaperTint(isHomePage && showWallpaper ? heroImage.src : null)
+  // « Vie étudiante »: its BDE's own wallpaper, or none.
+  const homeBandTint = useWallpaperTint(isHomePage && showWallpaper ? heroImage.src : isStudentLifePage ? bdeAssetUrl(studentBde?.association?.wallpaper) : null)
   // Folded for a mail open beside the list (handleMailReaderOpenChange),
   // or the planning's side panel (handlePlanningSidePanelOpenChange).
   const isSidePanelOpen = (isMailPage && mailReaderOpen) || (isPlanningPage && planningSidePanelOpen)
   const isSidebarAutoCompact = isSidePanelOpen && !sidebarCompact && !sidebarAutoCompactDismissed
   // The page the sidebar and the tab bar show as selected.
-  const shownPage = isGradesPage ? 'grades' : isPlanningPage ? 'planning' : isMailPage ? 'mail' : isAssiduityPage ? 'assiduity' : isMoodlePage ? 'moodle' : 'home'
+  const shownPage = isGradesPage ? 'grades' : isPlanningPage ? 'planning' : isMailPage ? 'mail' : isAssiduityPage ? 'assiduity' : isStudentLifePage ? 'student-life' : isMoodlePage ? 'moodle' : 'home'
   // Being on « Mes notes » is having seen its launch, however the student
   // got there (tab, card, "Dernière note", app list, a reload on the page):
   // the dashboard card and the tab's « Nouveau » go. After the audience
@@ -2311,6 +2362,9 @@ function App() {
   // The planning service's app in the app lists ('tile': the planning page
   // rather than the service) and its launch card ('launch_card').
   const handleOpenPlanningPage = useCallback((source = 'tile') => handleNavigatePage('planning', source), [handleNavigatePage])
+  // « Vie étudiante », from a BDE's event opened in the planning, and
+  // from « Voir la page » on « Accueil »'s card.
+  const handleOpenStudentLife = useCallback(() => handleNavigatePage('student-life'), [handleNavigatePage])
   // « Accueil »'s « Prochains cours »: the planning page, opened on that
   // class's day (today without one).
   const [pendingPlanningDay, setPendingPlanningDay] = useState(null)
@@ -2343,7 +2397,7 @@ function App() {
   const [pendingMailCompose, setPendingMailCompose] = useState(null)
   const handleComposeMail = useCallback((request) => {
     setPendingMailCompose(request)
-    handleNavigatePage('mail', ['course', 'timetable'].includes(request?.kind) ? 'planning' : request?.kind === 'absence' ? 'assiduity' : 'grades')
+    handleNavigatePage('mail', ['course', 'timetable'].includes(request?.kind) ? 'planning' : request?.kind === 'absence' ? 'assiduity' : request?.kind === 'bde' ? 'dashboard_card' : 'grades')
   }, [handleNavigatePage])
   const clearPendingMailCompose = useCallback(() => setPendingMailCompose(null), [])
   // Moodle's app in the app lists ('tile'), and in the desktop app any link
@@ -2388,6 +2442,12 @@ function App() {
   // (those pages handle them); « Précédent » and « Suivant » are Moodle's
   // own, there only where Moodle is a page.
   const isSignedIn = sessionState.authenticated && !sessionState.checking
+  // Signed in from an invitation link (JoinTeamPage): back to it.
+  useEffect(() => {
+    if (!isSignedIn) return
+    const link = takeJoinLink()
+    if (link) window.location.assign(link)
+  }, [isSignedIn])
   const desktopMenuPages = useMemo(
     () => (isSignedIn ? buildNavItems(establishment, navOptions).filter((item) => item.page).map((item) => ({ id: item.page, label: item.label })) : []),
     [isSignedIn, establishment, navOptions],
@@ -2451,12 +2511,15 @@ function App() {
     })
   }, [sessionState.user])
 
-  const widgetToggles = useMemo(() => getHomeWidgets(establishment, { gradesAvailable: hasGradesPage }).map((widget) => ({
+  // The BDE's card is one of them only where the server has the bureaux
+  // des étudiants open (src/bdeEnabled.js): listed again when it says so.
+  const bdeOpen = useBdeEnabled()
+  const widgetToggles = useMemo(() => getHomeWidgets(establishment, { gradesAvailable: hasGradesPage }).filter((widget) => widget.id !== 'bde' || bdeOpen).map((widget) => ({
     id: widget.id,
     label: widget.label,
     icon: widget.icon,
     visible: !hiddenWidgets.includes(widget.id),
-  })), [establishment, hasGradesPage, hiddenWidgets])
+  })), [establishment, hasGradesPage, hiddenWidgets, bdeOpen])
 
   const handleShowPlanningWeekendChange = useCallback((show) => {
     persistShowPlanningWeekend(show, sessionState.user)
@@ -2476,11 +2539,18 @@ function App() {
     setShowAssiduityTab(show)
     track('setting_changed', { setting: 'assiduity_tab', value: show ? 'on' : 'off' })
   }, [sessionState.user])
-  // Réglages › Apparence offers it where there's an « Assiduité » page;
+  // Réglages › Navigation offers it where there's an « Assiduité » page;
   // its words say whether Moodle gives way.
   const tabBarShortcuts = useMemo(() => getMobileTabItems(establishment, navOptions), [establishment, navOptions])
   const hasAssiduityPage = tabBarShortcuts.some((item) => item.page === 'assiduity')
   const hasMoodleTab = tabBarShortcuts.some((item) => item.id === 'moodle')
+  // What the phone's tab bar leaves out (Assiduité, or Moodle in its
+  // place): tiles first in « Accueil »'s « Applications ».
+  const tabBarLeftOut = useMemo(() => getTabBarLeftOut(tabBarShortcuts, showAssiduityTab), [tabBarShortcuts, showAssiduityTab])
+  const handleOpenTabBarLeftOut = useCallback((item) => {
+    if (item.page) handleNavigatePage(item.page, 'tile')
+    else openNavItemLink(item, 'favorites')
+  }, [handleNavigatePage])
 
   // iOS app: a notification pressed opens its page (the plugin's
   // `tafac:open-page`, src-tauri/plugins/notifications), where the
@@ -2512,10 +2582,13 @@ function App() {
         mail: Boolean(universityConfig.features?.mail),
         moodle: Boolean(universityConfig.features?.moodleDeadlines),
         planning: hasPlanningPage,
+        // The student's BDE's events, for one who has a BDE (shown once
+        // the app says it has them: iosNotificationKinds.js).
+        bde: studentLife,
         demo: isDemoAccount,
       }
       : null
-  ), [sessionState.authenticated, hasGradesPage, hasAssiduityPage, hasPlanningPage, isDemoAccount])
+  ), [sessionState.authenticated, hasGradesPage, hasAssiduityPage, hasPlanningPage, studentLife, isDemoAccount])
 
   // iOS app: the first launch (docs/IOS-ONBOARDING.md), before anything
   // else of the page: the story, the university, the sign-in, the group
@@ -3226,6 +3299,7 @@ function App() {
             logoSource={logoSource}
             gradesSupported={gradesSupported}
             demoAccount={isDemoAccount}
+            studentLife={studentLife}
             activePage={shownPage}
             onNavigatePage={handleNavigatePage}
             nextClassSelection={hasPlanningPage ? selectedTp : null}
@@ -3274,7 +3348,8 @@ function App() {
             {/* The app list alone (the dashboard, WidgetContainer, isn't
                 shown any more), never shown itself, kept mounted: the
                 favourites it portals into the sidebar, « Accueil »'s
-                « Applications » row and « Toutes les applications » drawer. */}
+                « Applications » row and « Toutes les applications » drawer,
+                or its whole list under « Accueil »'s cards (`homeListsApps`). */}
             <div hidden>
               <AvailableApplications
                 establishment={establishment}
@@ -3282,12 +3357,15 @@ function App() {
                 favoritesPortalTarget={isSidebarViewport ? favoritesSlotEl : null}
                 homeAppsPortalTarget={isHomePage || keptPages.home ? homeAppsSlotEl : null}
                 homeAppsShown={isHomePage}
+                homeListsAll={homeListsApps}
                 homeDrawerRequest={allAppsRequest}
                 showDescriptions={showAppDescriptions}
                 onOpenGradesPage={hasGradesPage ? handleOpenGradesPage : null}
                 onOpenPlanningPage={hasPlanningPage ? handleOpenPlanningPage : null}
                 onOpenMailPage={hasMailPage ? handleOpenMailPage : null}
                 onOpenMoodlePage={hasMoodlePage ? handleOpenMoodlePage : null}
+                tabBarLeftOut={tabBarLeftOut}
+                onOpenTabBarLeftOut={handleOpenTabBarLeftOut}
               />
             </div>
             {/* Each page in its place (KeptPage): there while it's shown and,
@@ -3306,6 +3384,8 @@ function App() {
                   establishment={establishment}
                   selection={selectedTp}
                   hiddenWidgets={hiddenWidgets}
+                  onComposeMail={hasMailPage ? handleComposeMail : null}
+                  onHideWidget={(widgetId) => handleWidgetVisibilityChange(widgetId, false)}
                   debugNextClass={debugNextClass}
                   wallpaper={showWallpaper ? heroImage : null}
                   onOpenPlanningDay={hasPlanningPage ? handleOpenPlanningDay : null}
@@ -3318,9 +3398,11 @@ function App() {
                   showAssiduity={hasAssiduityPage}
                   onOpenAssiduity={hasAssiduityPage ? handleOpenAssiduityFromCard : null}
                   assiduityJustifies={hasMailPage}
+                  onOpenStudentLife={studentLife ? handleOpenStudentLife : null}
                   onOpenPlanningPage={hasPlanningPage ? handleOpenPlanningPage : null}
                   onOpenMailPage={hasMailPage ? handleOpenMailPage : null}
                   appsSlotRef={setHomeAppsSlotEl}
+                  appsBelow={homeListsApps}
                 />
               </KeptPage>
             ) : null}
@@ -3331,7 +3413,23 @@ function App() {
             ) : null}
             {isPlanningPage || keptPages.planning ? (
               <KeptPage key={keptPages.planning?.key} kept={keptPages.planning} shown={isPlanningPage}>
-                <PlanningPage selection={selectedTp} user={sessionState.user} showWeekend={showPlanningWeekend} onOpenAccount={handleOpenAccountModal} initialDay={pendingPlanningDay} onInitialDayHandled={clearPendingPlanningDay} arrivalSource={planningArrivalSource} onComposeMail={hasMailPage ? handleComposeMail : null} onSidePanelOpenChange={handlePlanningSidePanelOpenChange} onOpenPlanningSettings={handleOpenPlanningSettings} />
+                <PlanningPage selection={selectedTp} user={sessionState.user} showWeekend={showPlanningWeekend} onOpenAccount={handleOpenAccountModal} initialDay={pendingPlanningDay} onInitialDayHandled={clearPendingPlanningDay} arrivalSource={planningArrivalSource} onComposeMail={hasMailPage ? handleComposeMail : null} onSidePanelOpenChange={handlePlanningSidePanelOpenChange} onOpenPlanningSettings={handleOpenPlanningSettings} bde={studentBde?.association ?? null} bdeEvents={studentBde?.events ?? null} onOpenBde={studentLife ? handleOpenStudentLife : null} />
+              </KeptPage>
+            ) : null}
+            {isStudentLifePage || keptPages['student-life'] ? (
+              <KeptPage key={keptPages['student-life']?.key} kept={keptPages['student-life']} shown={isStudentLifePage}>
+                <StudentLifePage
+                  association={studentBde?.association ?? null}
+                  posts={studentBde?.posts ?? []}
+                  showAdministration={canAdminister}
+                  events={studentBde?.events ?? null}
+                  establishment={establishment}
+                  showUniversityLogo={showUniversityLogo}
+                  logoSource={logoSource}
+                  userName={sessionState.givenName ?? sessionState.user}
+                  profilePhotoSrc={profilePhotoSrc}
+                  onOpenAccount={handleOpenAccountModal}
+                />
               </KeptPage>
             ) : null}
             {isAssiduityPage || keptPages.assiduity ? (
@@ -3387,6 +3485,7 @@ function App() {
         initialSectionId={accountModalSection}
         onClose={handleCloseAccountModal}
         onManageAccount={sessionState.user === DEMO_CREDENTIALS.username || !manageAccountUrl ? null : handleManageAccount}
+        manageAccountName={universityConfig.links?.manageAccountName ?? null}
         onReplayOnboarding={iosOnboarding.canReplay ? () => {
           handleCloseAccountModal()
           iosOnboarding.replay()
@@ -3400,6 +3499,7 @@ function App() {
         planningState={accountModalPlanningState}
         planningFieldLabels={universityConfig.planning?.selectionLabels}
         widgetToggles={widgetToggles}
+        homeListsApps={homeListsApps}
         onWidgetVisibilityChange={handleWidgetVisibilityChange}
         backgroundPreviewSrc={heroImage.src}
         backgroundPreviewPosition={heroImage.position}
@@ -3439,6 +3539,7 @@ function App() {
         mailSignature={hasMailPage && sessionState.authenticated ? { auto: mailSenderName ? mailSender.signature : null } : null}
         notifications={notificationKinds}
         mcp={mcpHas}
+        hasGrades={hasGradesPage && sessionState.authenticated}
       />
       <WelcomeFromLent
         visible={welcomeFromLentOpen}

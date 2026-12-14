@@ -33,7 +33,7 @@ fn the_list_and_the_logos_are_answered_where_the_server_says_what_it_serves() {
     assert_eq!((list.status(), &list.headers()[ANSWERED_BY], &list.headers()["cache-control"]), (http::StatusCode::OK, &"tonapi".parse().unwrap(), &"no-store".parse().unwrap()));
     let said = body_of(&list);
     assert_eq!((&said["mode"], &said["defaultUniversity"], &said["session"], &said["host"]), (&"multi".into(), &UNIVERSITY.into(), &serde_json::Value::Null, &serde_json::Value::Null));
-    assert_eq!(said["universities"].as_array().unwrap().len(), 3);
+    assert_eq!(said["universities"].as_array().unwrap().len(), 5);
     assert!(said.get("settings").is_none());
 
     // Signed in: the session's university, read from its cookie alone.
@@ -66,7 +66,7 @@ fn a_cookie_not_read_here_is_no_session_and_the_apps_have_every_university() {
     // university, as their Node served them, without remote settings here.
     let apps = campus.gateway();
     let list = body_of(&get(&apps, UNIVERSITIES, &NO_HEADERS, None).unwrap());
-    assert_eq!((&list["mode"], list["universities"].as_array().unwrap().len()), (&"multi".into(), 3));
+    assert_eq!((&list["mode"], list["universities"].as_array().unwrap().len()), (&"multi".into(), 5));
     assert!(list.get("settings").is_none());
     assert_eq!(get(&apps, LOGO, &NO_HEADERS, None).unwrap().status(), 200);
     // The session check of nobody, at the university the page chose.

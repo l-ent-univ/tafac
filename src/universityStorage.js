@@ -34,6 +34,8 @@ export const UNIVERSITY_CACHE_KEYS = [
   'l-ent:grades-cache',
   'l-ent:next-class-cache',
   'l-ent:session-cache',
+  // The student's BDE as last answered (src/bdeKept.js).
+  'l-ent:bde-association',
 ]
 
 function readStash(storage, universityId) {

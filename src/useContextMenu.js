@@ -16,7 +16,9 @@ export function getContextMenuEntry(id) {
 // { items, title, label }), null for none; called as it opens, `key` the
 // one given to the props of the element pressed (a list's rows share one
 // registration), `context.services` what the places around it offer (see
-// below). Returns `menuProps(key)`, to spread on the element.
+// below), `context.target` the element pressed and `context.point` where
+// ({ x, y }; null from the keyboard). Returns `menuProps(key)`, to spread
+// on the element.
 // `longPress` (default true): on a touch screen a long press opens it, for
 // a button-like element (a row, a card) that has none of its own; false
 // for one that should keep the system's (text to select).

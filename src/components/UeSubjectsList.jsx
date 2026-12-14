@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { Icon } from '@iconify/react'
 import { trackGradesAction } from '../analytics'
 import { formatRank, formatScore, formatSignedPoints, listUeGroups } from '../gradesSubjects'
+import { useGradeView } from '../gradePrivacy'
 import { EvaluationRow, NewBadge, ScoreText } from './SubjectsList'
 import CardInfoTip from './CardInfoTip'
 import { readHistoryNav, writeHistoryNav } from '../appHistory'
@@ -251,7 +252,9 @@ function UeAdjustments({ ue, withTips = false }) {
 // Under the full view's title: credits, the UE's rank when the department
 // shows ranks, and its bonus or malus.
 function UeFullMeta({ ue, color }) {
-  const rank = formatRank(ue.rank)
+  // Réglages › Notes › « Rangs ».
+  const view = useGradeView()
+  const rank = view.ranks ? formatRank(ue.rank) : null
   if (!ue.ects?.total && !rank && ue.bonus == null && ue.malus == null && !VALIDATION_TAGS[ue.validatedBy]) return null
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

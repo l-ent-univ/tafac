@@ -14,6 +14,10 @@ default = ["server"]
 # The HTTP server, alone or in front of Node, and the binary that runs it.
 server = [
     "app",
+    "dep:tafac-bde",
+    # A BDE's title font is asked of Google Fonts over TLS (bde_fonts.rs):
+    # only tafac.fr's server does, so the apps' builds don't ask for it here.
+    "reqwest/native-tls",
     "dep:hyper",
     "dep:hyper-util",
     "tokio/rt-multi-thread",
@@ -42,13 +46,13 @@ required-features = ["server"]
 # tonAPI's own code, at one commit of its repository, never a copy of it: it
 # signs in at the university, its providers ask the services, its settings
 # say where (build.rs puts them in the crate), its session holds the cookies.
-tonapi-providers = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
-tonapi-config = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
-tonapi-session = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
-tonapi-core = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
+tonapi-providers = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
+tonapi-config = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
+tonapi-session = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
+tonapi-core = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
 # tonAPI's own browser (a jar of cookies, one request at a time, the CAS's
 # pages read): the launch relay walks a service's sign-in with it.
-tonapi-http = { git = "https://github.com/l-ent-univ/tonAPI", rev = "1ac9fdd7b9dfe4a61a41aa6ac1f75501419922e2" }
+tonapi-http = { git = "https://github.com/l-ent-univ/tonAPI", rev = "bf295cd012688006d11861dc74eaa82416f84baa" }
 # The time a provider is asked at (tonAPI's Context).
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The university's own time: ScoDoc dates an evaluation at its midnight.
@@ -74,6 +78,7 @@ tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 # A panic inside a provider is one route's error, not a request lost.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # The mail's streamed bodies: what tonAPI's webmail is sent (an upload).
+# Its TLS is the `server` feature's (above).
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
 hyper = { version = "1", features = ["client", "server", "http1"], optional = true }
 hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"], optional = true }
@@ -85,6 +90,10 @@ bytes = "1"
 # over BLAKE2b, as `tauri signer` signs, verification only, no dependency of
 # its own. The desktop app has the same one, through Tauri's updater.
 minisign-verify = { version = "0.3", optional = true }
+
+# Tafac's own data, the bureaux des étudiants and the admin panel: tafac.fr's
+# server only (the `server` feature), the apps ask tafac.fr.
+tafac-bde = { path = "../tafac-bde", optional = true }
 
 # Where tonAPI's settings files are on this computer (build.rs).
 [build-dependencies]

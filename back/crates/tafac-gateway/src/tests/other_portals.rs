@@ -5,7 +5,6 @@
 //
 // Both universities are among routes.rs': these tests go through a gateway
 // made for their campus, and the last one through the gateway that runs.
-// What a real account confirmed is in back/README.md.
 
 use http::header::CONTENT_TYPE;
 use http::{HeaderMap, Method};

@@ -16,6 +16,11 @@ import ContextMenu from './ContextMenu'
 import LoadingDots from './LoadingDots'
 import MailAttachDrawer, { ATTACH_CARD_CLASS, AttachDrawerNote } from './MailAttachDrawer'
 import SmoothSurface from './SmoothSurface'
+import assiduityIcon from '../assets/home-icons/assiduity.png'
+import bdeIcon from '../assets/home-icons/bde.png'
+import calendarIcon from '../assets/home-icons/calendar.png'
+import gradesIcon from '../assets/home-icons/grades.png'
+import mailIcon from '../assets/home-icons/mail.png'
 import { Skeleton } from 'skullet/react'
 import { useSkeletonsForced } from '../skeletonSamples'
 import { ENT_AUTH_PREFIX, ENT_ORIGIN, getApps, serverFetch } from '../entApi'
@@ -476,6 +481,17 @@ const IN_APP_PAGE_DESCRIPTIONS = {
 // `onOpenMailPage`: and for the webmail's app and the in-app mail page.
 // `onOpenMoodlePage`: and for Moodle's app and « Moodle », in the desktop
 // app only (elsewhere Moodle is a site, and its tile a link).
+
+// The 3D icons of Tafac's pages, for their tiles (the ones « Accueil »'s
+// header uses); Moodle keeps its logo.
+const TAB_TILE_ICONS = {
+  grades: gradesIcon,
+  planning: calendarIcon,
+  mail: mailIcon,
+  assiduity: assiduityIcon,
+  'student-life': bdeIcon,
+}
+
 function AvailableApplications({
   establishment = null,
   canUseServerLaunch = true,
@@ -486,14 +502,25 @@ function AvailableApplications({
   // `homeAppsShown` says whether it is the one shown.
   homeAppsPortalTarget = null,
   homeAppsShown = true,
+  // « Accueil » lists every application itself, under its cards
+  // (src/homeLayout.js): the slot gets the whole list (the favourites over
+  // it where the sidebar doesn't have them), with neither the row of tiles
+  // nor the drawer.
+  homeListsAll = false,
   // « Toutes les applications » asked from elsewhere (« Accueil »'s icon on
-  // a phone): the drawer opens each time this number goes up.
+  // a phone): the drawer opens each time this number goes up. Where the
+  // page lists every application, its list comes into view instead.
   homeDrawerRequest = 0,
   showDescriptions = false,
   onOpenGradesPage = null,
   onOpenPlanningPage = null,
   onOpenMailPage = null,
   onOpenMoodlePage = null,
+  // The pages the phone's tab bar leaves out (navItems.js getTabBarLeftOut):
+  // a tile of Tafac's own each, first on « Accueil »'s row (phone layout
+  // only), opened by `onOpenTabBarLeftOut(item)`.
+  tabBarLeftOut = [],
+  onOpenTabBarLeftOut = null,
 }) {
   const skeletonsForced = useSkeletonsForced()
   const [viewState, setViewState] = useState({
@@ -541,9 +568,18 @@ function AvailableApplications({
   const answeredDrawerRequestRef = useRef(homeDrawerRequest)
   useEffect(() => {
     if (homeDrawerRequest === answeredDrawerRequestRef.current) return
+    if (homeListsAll) {
+      // The list is on the page: answered once its slot is there (the
+      // request can come with the page itself).
+      if (!homeAppsPortalTarget) return
+      answeredDrawerRequestRef.current = homeDrawerRequest
+      const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      homeAppsPortalTarget.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
+      return
+    }
     answeredDrawerRequestRef.current = homeDrawerRequest
     setIsHomeDrawerOpen(true)
-  }, [homeDrawerRequest])
+  }, [homeDrawerRequest, homeListsAll, homeAppsPortalTarget])
   // Leaving the page (or opening an app in it) closes it.
   useEffect(() => {
     if (!homeAppsPortalTarget || !homeAppsShown) closeHomeDrawer()
@@ -1320,7 +1356,7 @@ function AvailableApplications({
     const favoriteItemClassName = isSidebarFavorites
       ? 'flex items-center gap-2.5 w-full p-1 corners-[13px]'
       : home
-        ? 'inline-flex items-center gap-2.5 max-w-full p-[5px] pr-3.5 corners-[14px] max-md:flex-col max-md:gap-1 max-md:w-[58px] max-md:p-1 max-md:corners-[14px] max-md:shrink-0'
+        ? 'inline-flex items-center gap-2.5 max-w-full p-[5px] pr-3.5 corners-[14px] max-md:flex-col max-md:gap-1 max-md:w-[64px] max-md:p-1 max-md:corners-[14px] max-md:shrink-0'
         : 'inline-flex items-center gap-2.5 max-w-full p-[5px] pr-3.5 corners-[14px] max-md:flex-col max-md:gap-1.5 max-md:w-[76px] max-md:p-1.5 max-md:corners-[20px] max-md:shrink-0'
     const favoriteIconClassName = isSidebarFavorites
       ? 'w-8 h-8 corners-[9px]'
@@ -1330,7 +1366,7 @@ function AvailableApplications({
     const favoriteTitleClassName = isSidebarFavorites
       ? 'flex-1 min-w-0 text-[14px] font-semibold leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis'
       : home
-        ? 'min-w-0 text-[14px] font-semibold leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis max-md:w-full max-md:text-[11px] max-md:text-center'
+        ? 'min-w-0 text-[14px] font-semibold leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis max-md:w-full max-md:h-[26px] max-md:text-[11px] max-md:leading-[1.18] max-md:text-center max-md:whitespace-normal max-md:break-words max-md:line-clamp-2'
         : 'min-w-0 text-[14px] font-semibold leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis max-md:w-full max-md:text-[12px] max-md:text-center max-md:whitespace-normal max-md:line-clamp-2'
 
     if (shouldHideFavoritesSection && !homeHasApps) return null
@@ -1388,6 +1424,30 @@ function AvailableApplications({
               </div>
             ) : (
           <div className={home ? 'flex min-w-0 items-start gap-1.5 max-md:gap-1' : 'contents'}>
+            {home && onOpenTabBarLeftOut ? tabBarLeftOut
+              // Not twice: a favourite of the same name (the portal's Moodle).
+              .filter((item) => !displayedFavorites.some((application) => application.title?.trim().toLowerCase() === item.label.toLowerCase()))
+              .map((item) => (
+                // Tafac's own page, not the portal's: its 3D icon on solid
+                // glass, its name in the brand's colour, before the
+                // favourites. Beside the row, not in it: the row's measure
+                // (how many favourites fit) leaves room for it.
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`app-card group relative shrink-0 cursor-pointer border text-inherit lg:hidden ${favoriteItemClassName}`}
+                  aria-label={`Ouvrir ${item.label}`}
+                  aria-description={item.page ? 'Une page de Tafac' : undefined}
+                  onClick={() => onOpenTabBarLeftOut(item)}
+                >
+                  <span className={`glass-solid inline-flex shrink-0 items-center justify-center border ${favoriteIconClassName}`} aria-hidden="true">
+                    {TAB_TILE_ICONS[item.id]
+                      ? <img src={TAB_TILE_ICONS[item.id]} alt="" width="30" height="30" draggable="false" className="size-[26px] select-none max-md:size-[30px]" />
+                      : <Icon icon={item.icon} className="size-[18px] text-text max-md:size-[22px]" />}
+                  </span>
+                  <span className={`${favoriteTitleClassName} text-brand`}>{item.label}</span>
+                </button>
+              )) : null}
             <div className={`${favoriteListClassName} ${isDragging && !home ? 'is-dragging' : ''}`} ref={home ? homeAppsRowRef : favoritesRowRef}>
               {displayedFavorites.map((application, index) => {
                 const applicationKey = getApplicationKey(application)
@@ -1502,34 +1562,24 @@ function AvailableApplications({
   }
   const isSidebarFavorites = Boolean(favoritesPortalTarget)
   const favoritesSectionContent = renderFavoritesSection({ sidebar: isSidebarFavorites })
-  const homeAppsContent = homeAppsPortalTarget ? renderFavoritesSection({ home: true }) : null
-
-  return (
+  const homeAppsContent = homeAppsPortalTarget && !homeListsAll ? renderFavoritesSection({ home: true }) : null
+  // Where « Accueil » lists every application: the pages the phone's tab
+  // bar leaves out, a card each before the list's (the row of tiles that
+  // carries them otherwise isn't drawn). Not one the list already names
+  // (the portal's Moodle), nor while the list is searched.
+  const listedTitles = new Set(visibleServices.map((service) => service.title?.trim().toLowerCase()))
+  const leftOutCards = homeListsAll && onOpenTabBarLeftOut && !searchQuery.trim() && selectedCategory === null
+    ? tabBarLeftOut.filter((item) => !listedTitles.has(item.label.toLowerCase()))
+    : []
+  const canPortal = typeof document !== 'undefined'
+  // The list itself (the favourites over it without the sidebar): on
+  // « Accueil » where the page lists every application, else kept here,
+  // out of sight (App.jsx).
+  const listTarget = homeListsAll && canPortal ? homeAppsPortalTarget : null
+  const list = (
     <>
-      {favoritesPortalTarget && typeof document !== 'undefined'
-        ? createPortal(favoritesSectionContent, favoritesPortalTarget)
-        : favoritesSectionContent}
-      {homeAppsContent && typeof document !== 'undefined' ? createPortal(homeAppsContent, homeAppsPortalTarget) : null}
-      {isHomeDrawerOpen && homeAppsPortalTarget && homeAppsShown && typeof document !== 'undefined'
-        ? createPortal(
-          <div className="fixed inset-0 z-50">
-            <MailAttachDrawer
-              titleId="home-all-apps-title"
-              title="Toutes les applications"
-              search={{ value: homeDrawerQuery, onChange: setHomeDrawerQuery, placeholder: 'Rechercher une application' }}
-              onClose={closeHomeDrawer}
-            >
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-1.5 max-md:grid-cols-1 max-md:gap-1">
-                {homeDrawerServices.map((service, index) => renderServiceCard(service, index, { inDrawer: true }))}
-              </div>
-              {homeDrawerServices.length === 0 ? <AttachDrawerNote>Aucune application trouvée</AttachDrawerNote> : null}
-            </MailAttachDrawer>
-          </div>,
-          document.body,
-        )
-        : null}
-
-      {visibleServices.length > 0 ? (
+      {favoritesPortalTarget && canPortal ? null : favoritesSectionContent}
+      {visibleServices.length > 0 || leftOutCards.length > 0 ? (
         <div className={`grid gap-3 text-brand${favoritesPortalTarget || !favoritesSectionContent ? '' : ' mt-5'}`}>
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-[5px]">
@@ -1569,6 +1619,26 @@ function AvailableApplications({
             </div>
           ) : null}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-1.5 max-md:grid-cols-1 max-md:gap-1">
+            {leftOutCards.map((item) => (
+              // Tafac's own page, not the portal's: its icon on solid
+              // glass, its name in the brand's colour. Under the sidebar's
+              // width only: the sidebar has its tab.
+              <button
+                key={item.id}
+                type="button"
+                className="app-card group relative flex min-w-0 cursor-pointer items-center gap-2.5 border p-2 text-left text-inherit corners-[18px] lg:hidden"
+                aria-label={`Ouvrir ${item.label}`}
+                aria-description={item.page ? 'Une page de Tafac' : undefined}
+                onClick={() => onOpenTabBarLeftOut(item)}
+              >
+                <span className="glass-solid inline-flex h-10 w-10 shrink-0 items-center justify-center border corners-[11px]" aria-hidden="true">
+                  {TAB_TILE_ICONS[item.id]
+                    ? <img src={TAB_TILE_ICONS[item.id]} alt="" width="30" height="30" draggable="false" className="size-[30px] select-none" />
+                    : <Icon icon={item.icon} className="size-[22px] text-text" />}
+                </span>
+                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[15px] font-semibold leading-[1.2] text-brand">{item.label}</span>
+              </button>
+            ))}
             {filteredServices.map((service, index) => renderServiceCard(service, index))}
             {filteredServices.length === 0 ? (
               <p className="col-span-full m-0 py-6 text-center text-sm font-medium text-text-secondary font-body">
@@ -1578,6 +1648,32 @@ function AvailableApplications({
           </div>
         </div>
       ) : null}
+    </>
+  )
+
+  return (
+    <>
+      {favoritesPortalTarget && canPortal ? createPortal(favoritesSectionContent, favoritesPortalTarget) : null}
+      {listTarget ? createPortal(list, listTarget) : list}
+      {homeAppsContent && canPortal ? createPortal(homeAppsContent, homeAppsPortalTarget) : null}
+      {isHomeDrawerOpen && !homeListsAll && homeAppsPortalTarget && homeAppsShown && typeof document !== 'undefined'
+        ? createPortal(
+          <div className="fixed inset-0 z-50">
+            <MailAttachDrawer
+              titleId="home-all-apps-title"
+              title="Toutes les applications"
+              search={{ value: homeDrawerQuery, onChange: setHomeDrawerQuery, placeholder: 'Rechercher une application' }}
+              onClose={closeHomeDrawer}
+            >
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-1.5 max-md:grid-cols-1 max-md:gap-1">
+                {homeDrawerServices.map((service, index) => renderServiceCard(service, index, { inDrawer: true }))}
+              </div>
+              {homeDrawerServices.length === 0 ? <AttachDrawerNote>Aucune application trouvée</AttachDrawerNote> : null}
+            </MailAttachDrawer>
+          </div>,
+          document.body,
+        )
+        : null}
 
       {contextMenuState.open && contextMenuState.application ? (() => {
         const applicationKey = getApplicationKey(contextMenuState.application)

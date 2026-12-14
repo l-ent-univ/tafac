@@ -15,7 +15,8 @@ const EDGE_MARGIN = 12
 // `detail` (a muted count at the end), `checked` (the one shown, ticked)
 // and `hint` (a tooltip: the folder's path); for a colour, `swatch` (a
 // CSS colour drawn as a dot in the icon's place; an empty string draws the
-// « none » dot); `labelStyle`, the label's own style (a font, shown in
+// « none » dot); `image`, a picture's address drawn in the icon's place
+// (the admin panel's roles); `labelStyle`, the label's own style (a font, shown in
 // it). `title`: an optional muted
 // line on top (what the actions apply to); `above`: it grows upwards from
 // (x, y), for a button at the screen's foot. A long list scrolls inside the
@@ -151,6 +152,8 @@ function ContextMenu({ x, y, items, title = null, label, above = false, anchor =
               style={item.swatch ? { backgroundColor: item.swatch } : undefined}
               aria-hidden="true"
             />
+          ) : item.image ? (
+            <img src={item.image} alt="" className="size-[18px] shrink-0 object-contain" draggable={false} />
           ) : item.icon ? <Icon icon={item.icon} className={`size-[16px] shrink-0 ${item.destructive ? '' : 'text-text-muted'}`} aria-hidden="true" /> : null}
           <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-tight" style={item.labelStyle}>{item.label}</span>
           {item.detail != null ? <span className="shrink-0 text-[12px] font-semibold leading-none tabular-nums text-text-muted">{item.detail}</span> : null}

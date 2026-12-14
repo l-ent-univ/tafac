@@ -49,8 +49,7 @@
 // The page doesn't change: /__ent_auth/* stays the only contract.
 //
 // To move a route: its line in routes.rs, its question in tonapi/, its
-// translator in translate/, three lines in gateway/, and its answer
-// compared with Node's on a real account.
+// translator in translate/, and three lines in gateway/.
 
 pub mod own;
 pub mod routes;
@@ -67,6 +66,8 @@ mod universities;
 
 #[cfg(feature = "server")]
 pub mod proxy;
+#[cfg(feature = "server")]
+mod bde_fonts;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
