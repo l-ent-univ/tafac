@@ -22,7 +22,7 @@ RUN npm run build
 # --- The server: the gateway, built with tonAPI at the commit back/ pins ---
 # The same Rust as the CI's server tests (.github/workflows/ci.yml).
 # tonAPI's own image and toolchain are 1.98.1 still.
-FROM rust:1.100.0-bookworm AS server
+FROM rust:1.100.1-bookworm AS server
 WORKDIR /src
 # What the gateway reads of the repository as it builds (include_str!):
 # the page's template, the universities' list and their mail logos.
