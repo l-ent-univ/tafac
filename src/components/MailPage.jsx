@@ -1193,8 +1193,10 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
     },
   })
   // A reply is to the thread's newest mail (the one the reader opens on),
-  // its body most often already in the reader's cache.
-  const startCompose = useCallback(async (kind) => {
+  // its body most often already in the reader's cache; to `messageId`
+  // instead when one mail of the thread asked (its own « Répondre »,
+  // MailThread): someone else's answer then doesn't hide the mail before it.
+  const startCompose = useCallback(async (kind, messageId = null) => {
     if (kind === 'new') {
       trackMailAction('compose_opened', { kind: toComposeKind(kind) })
       showComposer({ key: Date.now(), kind, message: null, saver: newDraftSaver() })
@@ -1203,9 +1205,12 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
     const threadId = openIdRef.current
     if (!threadId) return
     try {
-      const thread = settledValue(threadCache, threadKey(threadId, folderId)) ?? await fetchThread(threadId, folderId)
-      const newest = thread[thread.length - 1]
-      const message = await loadMessage(newest?.id ?? threadId)
+      let target = messageId
+      if (!target) {
+        const thread = settledValue(threadCache, threadKey(threadId, folderId)) ?? await fetchThread(threadId, folderId)
+        target = thread[thread.length - 1]?.id ?? threadId
+      }
+      const message = await loadMessage(target)
       trackMailAction('compose_opened', { kind: toComposeKind(kind) })
       showComposer({ key: Date.now(), kind, message, saver: newDraftSaver() })
     } catch {
@@ -1962,6 +1967,7 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
               onBack={isPanelClosing ? noop : closeMail}
               onLoaded={(messages) => handleThreadLoaded(panelId, messages)}
               onResumeDraft={(message) => void resumeDraftRef.current?.({ id: message.id, messageIds: [message.id] })}
+              onReply={(kind, messageId) => void startCompose(kind, messageId)}
             />
           ) : null}
         </div>
