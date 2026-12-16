@@ -66,6 +66,10 @@ pub enum Moved {
     UniversityLogo,
     Analytics,
     AppIcons,
+    // The planning's subscription (own/calendar_feed.rs): published by a
+    // signed-in student, read by anyone with its address.
+    CalendarFeed,
+    CalendarFile,
     // Tafac's own data, kept on tafac.fr: the bureaux des étudiants and the
     // admin panel (the tafac-bde crate). The apps have no such data: 404.
     Bde,
@@ -150,6 +154,9 @@ pub const ROUTES: &[Route] = &[
     // launch relay; anything else refused (gateway/portal_proxy.rs).
     moved("*", "/__ent_proxy/*", Moved::PortalProxy),
     moved("POST", "/__ent_auth/app-icons", Moved::AppIcons),
+    moved("POST", "/__ent_auth/calendar-feed", Moved::CalendarFeed),
+    moved("DELETE", "/__ent_auth/calendar-feed", Moved::CalendarFeed),
+    moved("GET", "/__ent_auth/calendar/*", Moved::CalendarFile),
     moved("*", "/__ent_auth/bde/*", Moved::Bde),
     // Tafac's own relay: a service opened signed in (launch/).
     moved("GET", "/__ent_auth/launch", Moved::Launch),
@@ -267,8 +274,8 @@ pub fn read_only_may_ask(route: Moved) -> bool {
         | Moved::CertificateStatus
         | Moved::Logout => true,
         // Answered whoever asks, with a session or without: as for anyone.
-        Moved::Login | Moved::Universities | Moved::UniversityLogo | Moved::Analytics => true,
-        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::AppIcons | Moved::Bde | Moved::PortalProxy | Moved::NotFound => false,
+        Moved::Login | Moved::Universities | Moved::UniversityLogo | Moved::Analytics | Moved::CalendarFile => true,
+        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::AppIcons | Moved::CalendarFeed | Moved::Bde | Moved::PortalProxy | Moved::NotFound => false,
     }
 }
 
@@ -456,7 +463,7 @@ mod tests {
                 Backend::Server(_) => assert!(route.path.starts_with('/') && !is_api(route.path), "{}", route.path),
                 Backend::Node => panic!("{} is Node's", route.path),
             }
-            assert!(["GET", "POST", "*"].contains(&route.method), "{}", route.method);
+            assert!(["GET", "POST", "DELETE", "*"].contains(&route.method), "{}", route.method);
         }
         // The whole site's line is the last: every line above it counts.
         assert_eq!(ROUTES.iter().position(|route| route.path == "/*"), Some(ROUTES.len() - 1));

@@ -172,12 +172,12 @@ impl Gateway {
             }
             Moved::StudentPicture => json(401, &json!({ "error": AUTHENTICATION_REQUIRED })),
             Moved::CertificateStatus => json(401, &json!({ "available": false, "error": AUTHENTICATION_REQUIRED })),
-            Moved::Certificate | Moved::AppIcons | Moved::Bde => json(401, &json!({ "ok": false, "error": AUTHENTICATION_REQUIRED })),
+            Moved::Certificate | Moved::AppIcons | Moved::CalendarFeed | Moved::Bde => json(401, &json!({ "ok": false, "error": AUTHENTICATION_REQUIRED })),
             Moved::Timetable | Moved::TimetableTree | Moved::TimetableResources => planning::problem_answer(&Problem::new(ErrorCode::InvalidToken)),
             Moved::PortalProxy => self.portal_proxy(asked, None),
             // Answered before a session is looked for (mod.rs): the
             // sign-in, the mail, Tafac's own; and no route at all.
-            Moved::Login | Moved::Mail | Moved::Universities | Moved::UniversityLogo | Moved::Analytics | Moved::NotFound => not_found(),
+            Moved::Login | Moved::Mail | Moved::Universities | Moved::UniversityLogo | Moved::Analytics | Moved::CalendarFile | Moved::NotFound => not_found(),
         }
     }
 }

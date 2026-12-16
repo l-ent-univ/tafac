@@ -73,9 +73,13 @@ Pour figer une version, remplacer `latest` par un numéro (`ghcr.io/l-ent-univ/l
 | `BDE_ATTENDANCE_SECRET` | Secret des « J'y vais » des événements de BDE (au moins 32 octets). À fixer une fois : le changer rend orphelins les « J'y vais » déjà gardés | `SESSION_SECRET` |
 | `TRUST_PROXY` | Proxys dont l'en-tête `X-Forwarded-For` donne l'IP de l'étudiant (`true` : tous, `false` : aucun, un nombre : autant de proxys devant le serveur ; une liste d'adresses, qu'Express acceptait, n'est pas lue : le serveur le dit au démarrage et s'en tient aux réseaux privés) | adresses locales et privées (Caddy, réseau Docker) |
 
+## Abonnements au planning
+
+Quand un étudiant s’abonne à son planning (Réglages › Agenda), le serveur garde `$DATA_DIR/calendar-feeds/<empreinte du jeton>.ics` : l’emploi du temps seul, aucun compte ni identifiant. La page le renvoie quand l’étudiant ouvre Tafac ; il est effacé après 120 jours sans visite. L’adresse d’abonnement vaut mot de passe : évitez de journaliser les chemins `/__ent_auth/calendar/` sur votre proxy.
+
 ## Icônes automatiques des applications
 
-Le serveur donne à chaque application du portail une icône et une couleur (voir [ADDING_A_UNIVERSITY.md](ADDING_A_UNIVERSITY.md#icônes-des-applications)) et mémorise ce choix pour que tous les étudiants d'une université voient la même tuile, d'un jour à l'autre. C'est la seule donnée que le serveur écrit :
+Le serveur donne à chaque application du portail une icône et une couleur (voir [ADDING_A_UNIVERSITY.md](ADDING_A_UNIVERSITY.md#icônes-des-applications)) et mémorise ce choix pour que tous les étudiants d'une université voient la même tuile, d'un jour à l'autre. Pour les icônes, c'est la seule donnée que le serveur écrit :
 
 - un fichier JSON par université : `$DATA_DIR/app-icons/<université>.json` (dans le conteneur : `/app/data/app-icons/univ-rennes.json`…), sur le volume `lent_data` ;
 - par service : son identifiant de portail, le concept d'icône, la teinte, le titre et la date du premier passage. **Aucune donnée d'étudiant** : ce sont les mêmes services pour tout le monde ;

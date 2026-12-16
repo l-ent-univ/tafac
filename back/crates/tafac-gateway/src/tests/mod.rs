@@ -47,6 +47,7 @@ mod analytics;
 mod apps;
 mod bde;
 mod behind;
+mod calendar_feed;
 mod components;
 mod expiry;
 mod grades;

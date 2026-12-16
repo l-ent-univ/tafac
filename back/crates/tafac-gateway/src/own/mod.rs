@@ -50,6 +50,7 @@
 // itself after (Proxy::with_page_files).
 
 pub(crate) mod analytics;
+pub(crate) mod calendar_feed;
 #[cfg(feature = "app")]
 pub(crate) mod conditional;
 #[cfg(feature = "app")]
