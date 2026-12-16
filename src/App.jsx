@@ -21,6 +21,7 @@ import { isSettingsLinkHeld } from './iosSettingsLink'
 import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
+import PullLoader from './components/PullLoader'
 import WelcomeFromLent from './components/WelcomeFromLent'
 import { settingsTransfer } from './settingsTransferBoot'
 import { watchSessionChanged } from './sessionChanged'
@@ -3311,6 +3312,7 @@ function App() {
             onCompactChange={handleSidebarCompactChange}
           />
           <div ref={dashboardColumnElementRef} className={`app-column relative isolate flex flex-col flex-1 min-w-0 4xl:h-screen 4xl:overflow-y-auto 4xl:pl-[calc(var(--sidebar-width,280px)+12px)] ${hasMobileTabBar ? (isMailPage && mailReaderOpen ? 'max-4xl:pb-[calc(env(safe-area-inset-bottom)+148px)]' : 'max-4xl:pb-[calc(env(safe-area-inset-bottom)+84px)]') : ''}`}>
+            {isIosApp() ? null : <PullLoader edge="top" />}
             {/* On a phone, "Mes notes" and the planning start with their own
                 header: no top bar. The « Accueil » page keeps it (the logo, the account's buttons). On a phone, over
                 the « Accueil » page's band, which runs up behind it (its
@@ -3462,6 +3464,7 @@ function App() {
             {hasSwitchedPage ? (
               <div key={activePage} aria-hidden="true" className="page-switch-veil pointer-events-none absolute inset-0 z-20" />
             ) : null}
+            {isIosApp() ? null : <PullLoader edge="bottom" />}
           </div>
           {/* iOS app: over the status bar once the page has scrolled under
               it (overrides.css, « iOS app · status bar »). */}
