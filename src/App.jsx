@@ -21,6 +21,7 @@ import { isSettingsLinkHeld } from './iosSettingsLink'
 import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
+import { closeOpenMail } from './mailOpenState'
 import WelcomeFromLent from './components/WelcomeFromLent'
 import { settingsTransfer } from './settingsTransferBoot'
 import { watchSessionChanged } from './sessionChanged'
@@ -2329,6 +2330,8 @@ function App() {
   // from, for « Mes notes »'s and the planning's page_viewed ('nav',
   // 'tabbar'…). `options`: showPage's.
   const handleNavigatePage = useCallback((page, source = 'other', options = undefined) => {
+    // « Mail » in the sidebar while on it, something open: that closes.
+    if (page === 'mail' && source === 'nav' && activePageRef.current === 'mail' && closeOpenMail()) return
     if (page !== activePageRef.current) writeHistoryNav({ page })
     // « Moodle » from the sidebar or the tab bar: counted as its link is
     // where Moodle opens in a tab (navItems.js).

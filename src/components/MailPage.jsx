@@ -1,7 +1,7 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Icon } from '@iconify/react'
-import { readHistoryNav, writeHistoryNav } from '../appHistory'
+import { historyMarker, readHistoryNav, writeHistoryNav } from '../appHistory'
 import { getMailDraft, getMailFolders, getMailPrefs, getRecentMail, mailAction, mailFolderAction } from '../entApi'
 import { newDraftSaver, useMailSend } from '../useMailSend'
 import { registerOpenComposer, takeKeptMail } from '../mailHeldDraft'
@@ -45,6 +45,9 @@ import { usePullRefresh } from '../usePullRefresh'
 import { usePageRoot, usePageScroller } from '../usePageTop'
 import { usePhoneViewport } from '../usePhoneViewport'
 import { useSwipeBack } from '../useSwipeBack'
+import { isIosApp } from '../desktopApp'
+import { SWIPE_CLOSE_EVENT, watchSwipeRight } from '../swipeRight'
+import { keepOpenMail, registerCloseOpenMail, takeOpenMail } from '../mailOpenState'
 import { SAMPLE_MAIL_ROWS, useSkeletonsForced } from '../skeletonSamples'
 
 // The composer and its editor (Tiptap) load the first time one opens: most
@@ -1192,6 +1195,23 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
       window.scrollTo(0, readerScrollRef.current)
     },
   })
+  // Under 1024 px, outside the iOS app (which has its own swipe, above): a
+  // finger sliding left to right over the reader goes back to the list. The
+  // mail's body is a frame, which tells by an event (MailReader).
+  const isReaderInPlace = Boolean(openId) && !isMultiple && !composer && !confirmation
+  useEffect(() => {
+    const section = sectionRef.current
+    if (!section || !isReaderInPlace || isIosApp()) return undefined
+    const close = () => {
+      if (!window.matchMedia(READER_BESIDE_QUERY).matches) closeMail()
+    }
+    section.addEventListener(SWIPE_CLOSE_EVENT, close)
+    const stop = watchSwipeRight(section, close)
+    return () => {
+      section.removeEventListener(SWIPE_CLOSE_EVENT, close)
+      stop()
+    }
+  }, [isReaderInPlace, closeMail])
   // A reply is to the thread's newest mail (the one the reader opens on),
   // its body most often already in the reader's cache.
   const startCompose = useCallback(async (kind) => {
@@ -1266,6 +1286,47 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
     if (accepted) setComposer(null)
     return accepted
   }, [mailSend])
+
+  // « Mail » pressed again while on the page (src/mailOpenState.js): what is
+  // open closes, a changed message kept in Brouillons.
+  useEffect(() => registerCloseOpenMail(() => {
+    if (composer) {
+      if (composerApiRef.current?.isDirty()) void composerApiRef.current.saveNow()
+      setComposer(null)
+    } else if (selectedIds.length) {
+      setSelectedIds([])
+    } else if (openId) {
+      closeMail()
+    } else {
+      return false
+    }
+    return true
+  }), [composer, selectedIds, openId, closeMail])
+
+  // Left with a mail or a message open: kept, and found again on the way
+  // back. A layout effect: its cleanup runs while the composer is still there.
+  const openStateRef = useRef(null)
+  useLayoutEffect(() => {
+    openStateRef.current = { openId, folderId }
+  })
+  const [session] = useState(historyMarker)
+  useLayoutEffect(() => () => {
+    const api = composerApiRef.current
+    if (api?.isDirty()) void api.saveNow()
+    keepOpenMail({ session, ...openStateRef.current, composer: api?.snapshot() ?? null })
+  }, [session])
+  useEffect(() => {
+    const left = takeOpenMail(session)
+    if (!left) return
+    if (left.openId && !openIdRef.current && !composeRequest) {
+      if (left.folderId !== INBOX_FOLDER) selectFolder(left.folderId)
+      lastOpenedRef.current = left.openId
+      writeHistoryNav({ page: 'mail', mail: left.openId })
+      setOpenId(left.openId)
+    }
+    if (left.composer && !composeRequest) reopenComposer(left.composer, null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- on arrival only
+  }, [])
 
   // What the right-click menus inside the page offer (ContextMenuHost):
   // « Nouveau message » to an address (a name in the reader, a mailto:

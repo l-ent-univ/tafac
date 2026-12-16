@@ -24,6 +24,7 @@ import { downloadFile } from '../desktopDownloads'
 import { isInHiddenPage } from '../keptPages'
 import SmoothSurface from './SmoothSurface'
 import { Skeleton } from 'skullet/react'
+import { SWIPE_CLOSE_EVENT, watchSwipeRight } from '../swipeRight'
 
 const fullDateFormatter = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeStyle: 'short' })
 const weekdayFormatter = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' })
@@ -511,6 +512,8 @@ function MailBodyFrame({ message, showRemoteImages, title, onResumeDraft = null 
   // The app's right-click menu on the body's links and selection, bound on
   // each load (bindFrameContextMenu).
   const unbindMenuRef = useRef(null)
+  // A swipe over the body doesn't leave the frame: told to the page.
+  const stopSwipeRef = useRef(null)
   const [height, setHeight] = useState(120)
   // A reply's quoted part (markQuotedPart): folded until asked for, the
   // choice kept when the frame reloads (remote images shown).
@@ -552,6 +555,8 @@ function MailBodyFrame({ message, showRemoteImages, title, onResumeDraft = null 
     unbindMenuRef.current = bindFrameContextMenu(frameRef.current)
     const doc = frameRef.current?.contentDocument
     if (!doc?.body) return
+    stopSwipeRef.current?.()
+    stopSwipeRef.current = watchSwipeRight(doc, () => frameRef.current?.dispatchEvent(new CustomEvent(SWIPE_CLOSE_EVENT, { bubbles: true })))
     if (window.matchMedia(PHONE_QUERY).matches) raiseTextSizes(doc)
     const quoted = markQuotedPart(doc)
     setHasQuote(quoted)
@@ -570,6 +575,7 @@ function MailBodyFrame({ message, showRemoteImages, title, onResumeDraft = null 
   useEffect(() => () => {
     observerRef.current?.disconnect()
     unbindMenuRef.current?.()
+    stopSwipeRef.current?.()
   }, [])
 
   const toggleQuote = () => {
