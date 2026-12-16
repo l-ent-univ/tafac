@@ -21,6 +21,8 @@ import { isSettingsLinkHeld } from './iosSettingsLink'
 import GroupSetupPage from './components/GroupSetupPage'
 import PwaUpdateManager from './components/PwaUpdateManager'
 import UpdateNotice from './components/UpdateNotice'
+import MailToast from './components/MailToast'
+import { hideMailToast } from './mailToastStore'
 import WelcomeFromLent from './components/WelcomeFromLent'
 import { settingsTransfer } from './settingsTransferBoot'
 import { watchSessionChanged } from './sessionChanged'
@@ -186,6 +188,7 @@ function forgetStudentMemory() {
   forgetPlanningTrees()
   forgetStudentBde()
   forgetBdeRights()
+  hideMailToast()
 }
 
 // Signed in to another university than the one the page runs for (the demo
@@ -3466,6 +3469,7 @@ function App() {
           {/* iOS app: over the status bar once the page has scrolled under
               it (overrides.css, « iOS app · status bar »). */}
           {isIosApp() ? <div className="ios-status-veil" aria-hidden="true" /> : null}
+          {hasMailPage ? <MailToast readerOpen={isMailPage && mailReaderOpen} onOpenMail={handleOpenMailPage} /> : null}
           <MobileTabBar
             establishment={establishment}
             gradesSupported={gradesSupported}

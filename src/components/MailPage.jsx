@@ -4,6 +4,7 @@ import { Icon } from '@iconify/react'
 import { readHistoryNav, writeHistoryNav } from '../appHistory'
 import { getMailDraft, getMailFolders, getMailPrefs, getRecentMail, mailAction, mailFolderAction } from '../entApi'
 import { newDraftSaver, useMailSend } from '../useMailSend'
+import { hideMailToast, showMailToast } from '../mailToastStore'
 import { registerOpenComposer, takeKeptMail } from '../mailHeldDraft'
 import LoadingDots from './LoadingDots'
 import { MailThread } from './MailReader'
@@ -135,8 +136,6 @@ function mergeSearchRows(primary, extra) {
 }
 // Rows without an id (none from Zimbra) by their date and subject.
 const getMessageKey = (message) => message.id ?? `${message.receivedAt}-${message.subject}`
-// How long the « Mail supprimé · Annuler » notice stays.
-const TOAST_MS = 6000
 // A mail the page opened by itself (the next one, beside the list, after
 // the open one was deleted or put in the junk) counts as read only once it
 // has been shown this long: going through a run of deletions leaves the
@@ -147,6 +146,9 @@ const TOAST_MS = 6000
 // « never » holds for both.
 const AUTO_OPENED_READ_DELAY_MS = 2000
 
+// The list of the mail page shown now, read again.
+let reloadShownList = null
+
 // A plain list: no card, a hairline under each row but the last.
 const ROW_CLASSES = 'min-w-0 border-b border-border last:border-b-0'
 const ITEM_CLASSES = 'mail-list-item flex flex-col gap-[3px] min-w-0 py-3'
@@ -156,64 +158,6 @@ const ITEM_CLASSES = 'mail-list-item flex flex-col gap-[3px] min-w-0 py-3'
 function appendMessages(list, more) {
   const ids = new Set(list.map((message) => message.id))
   return [...list, ...more.filter((message) => !ids.has(message.id))]
-}
-
-// The notice after an action, fixed at the screen's foot over the list's
-// column (between the sidebar and, when open, the reader's panel; above the
-// tab bar on a phone, and the reader's toolbar when a mail is open), with
-// its « Annuler » when the action can be undone: a stroke goes round that
-// button as the time to undo runs out (paused under the pointer), and the
-// notice closes once it has (`onExpire`). It rises in and sinks out
-// (.mail-toast-in, .mail-toast-out): the last one is kept while it leaves.
-// `duration`: its own time to undo (TOAST_MS by default); `steady`: the
-// ring doesn't pause under the pointer (a send's: its timer runs on, its
-// end isn't the notice's to decide).
-function MailToast({ toast, onExpire, readerOpen }) {
-  const [shown, setShown] = useState(toast)
-  if (toast && toast !== shown) setShown(toast)
-  const leaving = !toast && Boolean(shown)
-
-  return (
-    <div
-      className={`pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4 bottom-6 4xl:left-[calc(var(--sidebar-width,280px)+12px)] ${readerOpen ? '4xl:right-[calc(var(--mail-reader-width)+24px)] max-4xl:bottom-[calc(env(safe-area-inset-bottom)+148px)]' : 'max-4xl:bottom-[calc(env(safe-area-inset-bottom)+96px)]'}`}
-      role="status"
-    >
-      {shown ? (
-        <div
-          key={shown.key}
-          className={`mail-toast ${shown.steady ? 'mail-toast--steady' : ''} ${leaving ? 'mail-toast-out' : 'mail-toast-in'} pointer-events-auto select-none flex max-w-full items-center gap-3 rounded-full bg-black py-1.5 text-white shadow-[0_12px_32px_rgba(0,0,0,0.18)] dark:bg-white dark:text-black ${shown.onUndo ? 'pl-4 pr-1.5' : 'px-4 min-h-[39px]'}`}
-          inert={leaving || undefined}
-          onAnimationEnd={(event) => {
-            if (event.target === event.currentTarget && leaving) setShown(null)
-          }}
-        >
-          <span className="text-[13px] font-medium leading-tight whitespace-nowrap">{shown.text}</span>
-          {shown.onUndo ? (
-            <button
-              type="button"
-              className="relative inline-flex h-7 shrink-0 items-center rounded-full border-0 bg-white/15 px-3 text-inherit cursor-pointer transition-[background-color] duration-120 hover:bg-white/25 dark:bg-black/10 dark:hover:bg-black/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white dark:focus-visible:outline-black"
-              onClick={shown.onUndo}
-            >
-              <span className="text-[13px] font-semibold leading-none">Annuler</span>
-              <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
-                <rect
-                  className="mail-toast-ring fill-none stroke-white dark:stroke-black"
-                  pathLength="1"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  style={{ '--toast-duration': `${shown.duration ?? TOAST_MS}ms` }}
-                  onAnimationEnd={(event) => {
-                    event.stopPropagation()
-                    onExpire(shown.key)
-                  }}
-                />
-              </svg>
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  )
 }
 
 // The pills are the system folders at the top of the tree (Réception,
@@ -594,9 +538,6 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
   const [moreStatus, setMoreStatus] = useState('idle')
   // The reader's copy of the open message's state, for one not in the list.
   const [loadedMessage, setLoadedMessage] = useState(null)
-  // { key, text, onUndo }: the notice after an action (MailToast).
-  const [toast, setToast] = useState(null)
-  const toastTimerRef = useRef(null)
   // The message shown in the reader, from the history entry (a reload keeps it).
   const [openId, setOpenId] = useState(() => readHistoryNav().mail)
   const openIdRef = useRef(openId)
@@ -1139,15 +1080,7 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
     row?.focus({ preventScroll: true })
   }, [openId])
 
-  // `options`: { duration, steady } for an « Annuler » of its own time (a
-  // send's), `busy` for one that stays until the next (« Envoi… »).
-  const showToast = useCallback((text, onUndo = null, { duration = null, steady = false, busy = false } = {}) => {
-    window.clearTimeout(toastTimerRef.current)
-    setToast({ key: Date.now(), text, onUndo, duration, steady })
-    // With « Annuler », its ring's end closes it (MailToast).
-    if (!onUndo && !busy) toastTimerRef.current = window.setTimeout(() => setToast(null), TOAST_MS)
-  }, [])
-  useEffect(() => () => window.clearTimeout(toastTimerRef.current), [])
+  const showToast = useCallback((text, onUndo = null, options = {}) => showMailToast(text, { ...options, onUndo }), [])
   // The composer (MailComposer): { key, kind, message, saver, restore,
   // sendError } while one is open, `message` the mail answered or
   // forwarded, `saver` its draft's saves (newDraftSaver), `restore` the
@@ -1226,14 +1159,6 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
   // another is open and changed), a failure while the page was left once
   // it's back. Once sent, the original shows as answered and the open
   // folder's list is read again (Envoyés, Brouillons).
-  const notifySend = useCallback((text, { onUndo = null, ...options } = {}) => {
-    if (text === null) {
-      window.clearTimeout(toastTimerRef.current)
-      setToast(null)
-    } else {
-      showToast(text, onUndo, options)
-    }
-  }, [showToast])
   const reopenComposer = useCallback((snapshot, sendError) => {
     showComposer({ key: Date.now(), kind: snapshot.kind, message: snapshot.message, saver: snapshot.saver, restore: snapshot, sendError })
   }, [showComposer])
@@ -1260,7 +1185,20 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
     void loadMail({ background: true, fresh: true })
     void loadFolders()
   }, [loadMail, loadFolders])
-  const mailSend = useMailSend({ notify: notifySend, reopen: reopenComposer, onSent: handleSent })
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    const reload = () => {
+      void loadMail({ background: true, fresh: true })
+      void loadFolders()
+    }
+    mountedRef.current = true
+    reloadShownList = reload
+    return () => {
+      mountedRef.current = false
+      if (reloadShownList === reload) reloadShownList = null
+    }
+  }, [loadMail, loadFolders])
+  const mailSend = useMailSend({ reopen: reopenComposer, onSent: handleSent })
   const sendComposed = useCallback((snapshot) => {
     const accepted = mailSend.send(snapshot)
     if (accepted) setComposer(null)
@@ -1604,13 +1542,19 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
       })
       return
     }
+    // « Annuler » from another page: this list is gone, the one shown since
+    // (if any) is read again.
+    const putBack = () => {
+      if (!mountedRef.current) reloadShownList?.()
+      else if (folderIdRef.current === from) restore()
+    }
     showToast(doneText, () => {
-      setToast(null)
+      hideMailToast()
       // After the action itself: undone only once it went through, back to
       // the folder they were in.
       void done.then((ok) => (ok ? mailAction(actionIds, 'move', { folder: from }) : true)).then((ok) => {
         if (!ok) showToast(plural ? 'Les mails n’ont pas pu être remis' : 'Le mail n’a pas pu être remis')
-        else if (folderIdRef.current === from) restore()
+        else putBack()
       })
     })
     void done.then((ok) => {
@@ -1742,8 +1686,7 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
         await printMail(id, folderId)
         trackMailAction('print')
       }
-      window.clearTimeout(toastTimerRef.current)
-      setToast(null)
+      hideMailToast()
     } catch {
       if (pdf) trackMailAction('pdf', { result: 'error' })
       showToast(pdf ? 'Le PDF n’a pas pu être créé' : 'Le mail n’a pas pu être imprimé')
@@ -2159,12 +2102,6 @@ function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, on
       ) : null}
       </div>
 
-      <MailToast
-        toast={toast}
-        // A steady one (a send's) is replaced by its own timer.
-        onExpire={(key) => setToast((current) => (current?.key === key && !current.steady ? null : current))}
-        readerOpen={Boolean(openId) || isMultiple}
-      />
       {contextMenu ? (
         <ContextMenu
           x={contextMenu.x}

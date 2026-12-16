@@ -23,10 +23,10 @@ function setup(answers = [{ status: 'ok', partial: false, invalid: [] }]) {
     },
     clearTimer: (id) => timers.delete(id),
     wait: async () => {},
+    notify: (text, options = {}) => log.push(['notify', text, Boolean(options.onUndo)]),
   })
   const log = []
   const page = {
-    notify: (text, options = {}) => log.push(['notify', text, Boolean(options.onUndo)]),
     reopen: (snapshot, error) => log.push(['reopen', snapshot.id, error?.code ?? null]),
     onSent: (snapshot) => log.push(['sent', snapshot.id]),
   }
@@ -74,16 +74,25 @@ test('the send queue: the network lost, tried again with the same uid', async ()
   assert.equal(requests[0].sendUid, requests[1].sendUid)
 })
 
-test('the send queue: the page left while a mail waits, its failure kept for its return', async () => {
-  const { queue, requests, log, page, snapshot } = setup([{ status: 'error', code: 'failed' }])
+test('the send queue: the page left while a mail waits, « Annuler » still there', async () => {
+  const { queue, timers, requests, log, page, snapshot } = setup()
+  queue.attach(page)()
+  queue.send(snapshot)
+  assert.equal(timers.size, 1)
+  queue.undo()
+  assert.equal(requests.length, 0)
+  queue.attach(page)
+  assert.deepEqual(log.at(-1), ['reopen', 'mail-1', null])
+})
+
+test('the send queue: a failure after the page was left, kept for its return', async () => {
+  const { queue, requests, log, page, snapshot, fire } = setup([{ status: 'error', code: 'failed' }])
   const detach = queue.attach(page)
   queue.send(snapshot)
-  // The page goes: the mail goes now (no « Annuler » left), unseen.
   detach()
-  await tick()
-  await tick()
+  await fire()
   assert.equal(requests.length, 1)
-  assert.deepEqual(log, [['notify', 'Envoi…', true]])
+  assert.deepEqual(log.at(-1), ['notify', 'Message non envoyé', false])
   // Back on the page: the composer reopens with why.
   queue.attach(page)
   assert.deepEqual(log.at(-1), ['reopen', 'mail-1', 'failed'])
@@ -106,8 +115,7 @@ test('the send queue: logging out delivers the mail first, or stops for its fail
   const failed = setup([{ status: 'error', code: 'expired' }])
   failed.queue.attach(failed.page)()
   failed.queue.send(failed.snapshot)
-  await tick()
-  await tick()
+  await failed.fire()
   assert.equal((await failed.queue.flush()).code, 'expired')
   failed.queue.attach(failed.page)
   assert.deepEqual(failed.log.at(-1), ['reopen', 'mail-1', 'expired'])
@@ -123,6 +131,7 @@ test('the send queue: cleared on logout, nothing of it reported to the next stud
     setTimer: () => 1,
     clearTimer: () => {},
     wait: async () => {},
+    notify: () => {},
   })
   slow.attach(page)
   slow.send(snapshot)
@@ -174,4 +183,12 @@ test('the session expired: the mail waiting is taken back unsent, one gone is no
   sent.queue.send(sent.snapshot)
   ;[...sent.timers.values()][0].fn()
   assert.deepEqual(await sent.queue.takeBack(), [])
+})
+
+test('the send queue: a failure on the mail page reopens the composer', async () => {
+  const { queue, log, page, snapshot, fire } = setup([{ status: 'error', code: 'failed' }])
+  queue.attach(page)
+  queue.send(snapshot)
+  await fire()
+  assert.deepEqual(log.slice(-2), [['notify', null, false], ['reopen', 'mail-1', 'failed']])
 })
