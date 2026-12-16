@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { RETRY_AFTER_MS, failedWeeks, pageStatus, shouldAskWeek } from '../src/planningStates.js'
+import { RETRY_AFTER_MS, dayNoteKind, failedWeeks, isClass, pageNoteKind, pageStatus, shouldAskWeek } from '../src/planningStates.js'
 
 test('a week is asked once, again only when refreshed, retried or 30s after failing', () => {
   const now = 1_000_000
@@ -38,4 +38,40 @@ test('a planning service without any timetable for the account is a page state o
   assert.equal(pageStatus(['no-timetable', 'no-timetable']), 'no-timetable')
   assert.equal(pageStatus(['no-timetable', 'loading']), 'loading')
   assert.equal(pageStatus(['no-timetable', 'unavailable']), 'unavailable')
+})
+
+test('a BDE’s event isn’t a class: a planning that failed or is on its way still says so', () => {
+  const lesson = { id: 'a', title: 'Anglais' }
+  const party = { id: 'bde:1:2026-12-11', kind: 'bde', title: 'Soirée' }
+  assert.deepEqual([lesson, party, null].map(isClass), [true, false, true])
+  // A page with a class: no note of its own, whatever its days' states.
+  assert.equal(pageNoteKind([[lesson], [party], []], ['loaded', 'loaded', 'loaded']), null)
+  assert.equal(pageNoteKind([[lesson], []], ['loaded', 'unavailable']), null)
+  // Without any class, a BDE's event doesn't hide the error (and its
+  // "Réessayer"), the loading, a group to choose, or no timetable at all.
+  for (const status of ['unavailable', 'loading', 'unconfigured', 'no-timetable']) {
+    assert.equal(pageNoteKind([[party], []], [status, status]), status, status)
+    assert.equal(pageNoteKind([[], []], [status, status]), status, status)
+  }
+  assert.equal(pageNoteKind([[party], []], ['loaded', 'unavailable']), 'unavailable')
+  // The planning answered: « Aucun cours » only on a page with nothing at
+  // all; a BDE's event stands where it would be.
+  assert.equal(pageNoteKind([[], []], ['loaded', 'loaded']), 'loaded')
+  assert.equal(pageNoteKind([[party], []], ['loaded', 'loaded']), null)
+  // The list's week: its entries as one.
+  assert.equal(pageNoteKind([[party, party]], ['unavailable']), 'unavailable')
+  assert.equal(pageNoteKind([[]], ['loaded']), 'loaded')
+})
+
+test('a day says its own state beside days with classes, a BDE’s event or not', () => {
+  const lesson = { id: 'a', title: 'Anglais' }
+  const party = { id: 'bde:1:2026-12-11', kind: 'bde', title: 'Soirée' }
+  for (const status of ['loaded', 'loading', 'unavailable']) assert.equal(dayNoteKind([lesson, party], status), null, status)
+  assert.equal(dayNoteKind([], 'loaded'), 'loaded')
+  assert.equal(dayNoteKind([], 'unavailable'), 'unavailable')
+  // Only a BDE's event that day: its planning's failure or loading is
+  // said, « Aucun cours » isn't.
+  assert.equal(dayNoteKind([party], 'unavailable'), 'unavailable')
+  assert.equal(dayNoteKind([party], 'loading'), 'loading')
+  assert.equal(dayNoteKind([party], 'loaded'), null)
 })

@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-widget"
+version = "0.0.0"
+description = "Tafac's iOS app: the classes of the home screen's widget, where its extension reads them"
+license = "AGPL-3.0-only"
+edition = "2021"
+publish = false
+links = "tauri-plugin-widget"
+
+[dependencies]
+tauri = { version = "2" }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

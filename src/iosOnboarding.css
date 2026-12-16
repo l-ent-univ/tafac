@@ -1,0 +1,931 @@
+/* ── iOS app · first launch (IosOnboarding, docs/IOS-ONBOARDING.md) ──
+   The story of what the app does, then the university, the sign-in and the
+   notifications in a sheet, over the whole screen, behind the status bar.
+   Loaded with its screens (a chunk of their own), not with the app.
+
+   Tafac's own look: the page's colour and ink, its glass, and « Accueil »'s
+   top: a photo that melts into the page, the text under it.
+   Only transform, opacity and filter move.
+
+   --onb-top     the status bar's height (the app's --status-bar)
+   --onb-bottom  the home indicator's
+   --onb-band    how far down the photo runs: to where a page's icon and
+                 text begin (they are anchored to the bottom, 216 pt of
+                 them), so the feature's cards lie over the photo */
+.ios-onb {
+  --onb-top: var(--status-bar);
+  --onb-bottom: env(safe-area-inset-bottom, 0px);
+  --onb-band: calc(100dvh - var(--onb-bottom) - 216px);
+  --onb-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  --onb-travel: cubic-bezier(0.22, 1, 0.36, 1);
+  /* The scene's travel along a render: slow out, slow in, so the shore is
+     seen passing. */
+  --onb-pan: cubic-bezier(0.65, 0, 0.35, 1);
+  --onb-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text);
+  /* Nothing pans but what scrolls in a step: the page under it stays put. */
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+/* Development's preview, in a browser: room kept as on a phone. */
+.ios-onb[data-preview] {
+  --onb-top: 47px;
+  --onb-bottom: 34px;
+}
+
+/* The last step left: the whole fades out, the sheet a little lower. */
+.ios-onb[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease-in;
+}
+
+.ios-onb[data-leaving] .ios-onb-sheet {
+  transform: translate3d(0, 24px, 0);
+  transition: transform 280ms ease-in;
+}
+
+/* ── The scene ──
+   A render 16:9, as tall as the band and wider than the screen. Its frame
+   (src/iosOnboardingScenes.js) says the part the screen looks at: --x how
+   far along it (0: its left edge, 100: its right one), --z how close (1:
+   its whole height), --y how far down it then (0: its top). The same
+   render framed otherwise travels there. The one shown is over the others;
+   the one it took over from stays whole under it while it fades in, then
+   goes. A swipe down on the story dims the whole scene with it
+   (--onb-drag, 0 to 1, IosOnboarding): it stays edge to edge, a photo
+   drawn back would show its sides. */
+.ios-onb-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: calc(1 - var(--onb-drag, 0) * 0.6);
+  transition: opacity 380ms var(--onb-sheet);
+}
+
+/* Under the finger: at once. */
+.ios-onb[data-dragging] .ios-onb-scene {
+  transition: none;
+}
+
+.ios-onb-scene__photo {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--onb-band);
+  /* A render looked at closer is taller than the band. */
+  overflow: hidden;
+  opacity: 0;
+  transform-origin: 50% 40%;
+  transition: opacity 0s linear 360ms;
+}
+
+.ios-onb-scene__photo[data-on] {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 360ms ease-out;
+  animation: ios-onb-settle 900ms var(--onb-arrive) both;
+}
+
+.ios-onb-scene__photo > img {
+  --onb-photo-w: max(100vw, calc(var(--onb-band) * 16 / 9));
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--onb-photo-w);
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  transform: translate3d(
+      calc((100vw - var(--onb-photo-w) * var(--z, 1)) * var(--x, 50) / 100),
+      calc(var(--onb-band) * (1 - var(--z, 1)) * var(--y, 50) / 100),
+      0
+    )
+    scale(var(--z, 1));
+  transform-origin: 0 0;
+  transition: transform 1050ms var(--onb-pan);
+}
+
+@keyframes ios-onb-settle {
+  from {
+    scale: 1.06;
+  }
+}
+
+/* The photo leaves focus as it melts into the page: a blur over its lower
+   half, masked so that it comes on gradually, then the page's colour over
+   it, from none to whole at the band's end (and a little past it: a photo
+   settling in is a touch taller). The cards lie over that half: their
+   glass has the photo to frost, their text a calm ground. */
+.ios-onb-scene__melt,
+.ios-onb-scene__fade {
+  position: absolute;
+  inset: calc(var(--onb-band) * 0.46) 0 auto;
+  z-index: 2;
+  height: calc(var(--onb-band) * 0.54 + 28px);
+}
+
+.ios-onb-scene__melt {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 52%);
+  mask-image: linear-gradient(to bottom, transparent, #000 52%);
+}
+
+.ios-onb-scene__fade {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg) 0%, transparent),
+    color-mix(in srgb, var(--color-bg) 14%, transparent) 34%,
+    color-mix(in srgb, var(--color-bg) 46%, transparent) 62%,
+    color-mix(in srgb, var(--color-bg) 86%, transparent) 84%,
+    var(--color-bg) calc(100% - 28px)
+  );
+}
+
+/* Under the status bar: a haze of the page's colour, for the clock, the
+   bars and « Passer » to read on any photo, in both themes, and for what
+   a render has there (an icon behind the bars) to recede. Lighter over the
+   steps' sheet, where only the clock is. */
+.ios-onb-scene__haze {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: calc(var(--onb-top) + 112px);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg) 90%, transparent),
+    color-mix(in srgb, var(--color-bg) 76%, transparent) 46%,
+    color-mix(in srgb, var(--color-bg) 34%, transparent) 76%,
+    color-mix(in srgb, var(--color-bg) 0%, transparent)
+  );
+  transition: opacity 420ms ease-out;
+}
+
+.ios-onb[data-mode="steps"] .ios-onb-scene__haze {
+  opacity: 0.4;
+}
+
+/* ── The story ── */
+.ios-onb-story {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  /* Every touch is the story's: a tap, a hold, a drag down. */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ios-onb-story[data-leaving] {
+  pointer-events: none;
+}
+
+.ios-onb-story[data-leaving] :is(.ios-onb-chrome, .ios-onb-page, .ios-onb-continue) {
+  opacity: 0;
+  transition: opacity 200ms ease-in;
+}
+
+/* The bars and the header: gone while the story is held, so the page shows
+   whole. */
+.ios-onb-chrome {
+  padding: calc(var(--onb-top) + 6px) 12px 0;
+  transition: opacity 220ms ease-out;
+}
+
+.ios-onb-story[data-held] .ios-onb-chrome {
+  opacity: 0;
+  transition-duration: 180ms;
+}
+
+.ios-onb-bars {
+  display: flex;
+  gap: 4px;
+}
+
+.ios-onb-bar {
+  flex: 1 1 0;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-text) 24%, transparent);
+}
+
+/* A page's bar fills as its time passes: its end is the page's end. */
+.ios-onb-bar__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-text);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+.ios-onb-bar[data-state="done"] .ios-onb-bar__fill {
+  transform: none;
+}
+
+.ios-onb-bar[data-state="on"] .ios-onb-bar__fill {
+  animation: ios-onb-bar var(--onb-page-ms, 5000ms) linear forwards;
+}
+
+.ios-onb-story[data-paused] .ios-onb-bar__fill {
+  animation-play-state: paused;
+}
+
+@keyframes ios-onb-bar {
+  to {
+    transform: none;
+  }
+}
+
+.ios-onb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  margin-top: 6px;
+  padding-left: 4px;
+}
+
+/* « Passer »: a pill of the app's glass, in a target 44 pt tall. */
+.ios-onb-skip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: -4px;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.ios-onb-skip__pill {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid;
+  border-color: var(--glass-edge);
+  border-radius: 999px;
+  background-color: var(--glass-fill);
+  box-shadow: var(--glass-shadow);
+  outline: 1px solid var(--glass-outer);
+  outline-offset: 0;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  font: 600 14px/1 var(--font-body);
+  transition: transform 100ms ease-out;
+}
+
+.ios-onb-skip:active .ios-onb-skip__pill {
+  transform: scale(0.95);
+}
+
+.ios-onb-skip:focus-visible {
+  outline: none;
+}
+
+.ios-onb-skip:focus-visible .ios-onb-skip__pill {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* A page: the feature's cards, its icon, its name and one line, a column
+   anchored to the bottom; the scene has what is left above it. */
+.ios-onb-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 460px;
+  margin: auto auto 0;
+  padding: 0 16px calc(var(--onb-bottom) + 36px);
+}
+
+.ios-onb-stage {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.ios-onb-stage--pair {
+  grid-template-columns: 1fr 1fr;
+}
+
+.ios-onb-stage--centred {
+  justify-items: center;
+}
+
+/* The app's cards size themselves for the dashboard's rows: here each one
+   takes its place in the stage. */
+.ios-onb-card {
+  display: flex;
+  min-width: 0;
+}
+
+.ios-onb-card > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+/* Solid, without the glass's blur: a card arriving fades in, and a blur
+   under a fading element shows only once it's over. The app's solid cards
+   (no wallpaper) are near these, in the card's white. */
+.ios-onb-card {
+  --glass-fill: var(--surface-card);
+  --material-glass-hover: var(--glass-solid-fill-hover);
+  --glass-blur: none;
+}
+
+.ios-onb-card,
+.ios-onb-card * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* The home screen's widget, medium: 338 by 158 pt, the system's corners,
+   the card's own colour (never see-through: a widget isn't). */
+.ios-onb-widget {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 338px;
+  height: 158px;
+  padding: 16px;
+  border-radius: 24px;
+  background: var(--surface-card);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.1),
+    0 12px 32px -10px rgb(0 0 0 / 0.36);
+}
+
+/* Its blocks as the widget tints them: on the card, not on glass. */
+.ios-onb-widget .planning-block {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The same height on every page (its icon, its name and two lines), so
+   the name stays where it is from one page to the next: only the line's
+   end differs. */
+.ios-onb-text {
+  min-height: 162px;
+  padding: 0 8px;
+}
+
+/* A narrow phone: the cards a little wider, so their headings fit. */
+@media (width < 385px) {
+  .ios-onb-page {
+    padding-inline: 10px;
+  }
+
+  .ios-onb-stage {
+    gap: 5px;
+  }
+
+  .ios-onb-text {
+    padding-inline: 14px;
+  }
+}
+
+/* A wider screen (a tablet): the app's cards take their wide layout there,
+   and want its room: one over the other in a column still narrow, side by
+   side in a wide one. */
+@media (width >= 520px) {
+  .ios-onb-stage--pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (width >= 720px) {
+  .ios-onb-page {
+    max-width: 700px;
+  }
+
+  .ios-onb-stage--pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* The icon: its still, and its clip over it once it plays. */
+.ios-onb-icon {
+  position: relative;
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 10px;
+}
+
+.ios-onb-icon > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ios-onb-title {
+  margin: 0;
+  font-size: 38px;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.ios-onb-line {
+  max-width: 30ch;
+  margin: 8px 0 0;
+  color: var(--color-text-70);
+  font: 500 17px/1.35 var(--font-body);
+  text-wrap: pretty;
+}
+
+.ios-onb-helper {
+  margin: 6px 0 0;
+  color: var(--color-text-70);
+  font: 500 13px/1.35 var(--font-body);
+}
+
+/* A page arrives: its cards fly in one after the other, out of focus,
+   its icon lands, then its name and its line come into focus. Never a
+   blur on the icon's clip (WebKit draws nothing of a video under a blur
+   filter); the cards have no glass to lose under theirs. */
+@media (prefers-reduced-motion: no-preference) {
+  .ios-onb-card {
+    animation: ios-onb-card 900ms linear backwards;
+    animation-delay: calc(60ms + var(--order, 0) * 95ms);
+  }
+
+  .ios-onb-icon {
+    animation: ios-onb-icon 420ms var(--onb-arrive) 200ms both;
+  }
+
+  .ios-onb-title {
+    --onb-blur: 12px;
+    animation: ios-onb-focus 560ms var(--onb-arrive) 240ms both;
+  }
+
+  .ios-onb-line,
+  .ios-onb-helper {
+    --onb-blur: 8px;
+    animation: ios-onb-focus 520ms var(--onb-arrive) 320ms both;
+  }
+}
+
+/* A card flies in from below, out of focus, a little small and from its
+   side of the row (--onb-x), overshoots, then settles: blur, rise and
+   scale on their own curves. */
+@keyframes ios-onb-card {
+  from {
+    opacity: 0;
+    filter: blur(18px);
+    transform: translate3d(var(--onb-x, 0px), 96px, 0) scale(0.82) rotate(var(--onb-tilt, 0deg));
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  30% {
+    opacity: 1;
+  }
+
+  56% {
+    filter: blur(0);
+    transform: translate3d(0, -10px, 0) scale(1.025) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+
+  78% {
+    transform: translate3d(0, 3px, 0) scale(0.995);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+
+  to {
+    filter: blur(0);
+    transform: none;
+  }
+}
+
+.ios-onb-stage--pair > .ios-onb-card:nth-child(odd) {
+  --onb-x: -36px;
+  --onb-tilt: -4deg;
+}
+
+.ios-onb-stage--pair > .ios-onb-card:nth-child(even) {
+  --onb-x: 36px;
+  --onb-tilt: 4deg;
+}
+
+/* « Accueil »'s row: both cards one height (the dashboard sizes them
+   apart). */
+.ios-onb-home-row .widget-card {
+  width: 100%;
+  height: 156px !important;
+  min-height: 0 !important;
+}
+
+@keyframes ios-onb-icon {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes ios-onb-focus {
+  from {
+    opacity: 0;
+    filter: blur(var(--onb-blur));
+    transform: translate3d(0, 10px, 0);
+  }
+}
+
+/* ── The steps' sheet ──
+   From under the status bar to the bottom, frosted: the scene shows
+   through it, the planet rising over its top edge. */
+.ios-onb-sheet {
+  position: absolute;
+  inset: calc(var(--onb-top) + 84px) 0 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  border-top: 1px solid var(--glass-rim-top);
+  border-radius: 34px 34px 0 0;
+  background-color: color-mix(in srgb, var(--color-bg) 84%, transparent);
+  box-shadow:
+    0 -1px 0 var(--glass-quiet-outer),
+    0 -18px 44px -18px rgb(0 0 0 / 0.28);
+  -webkit-backdrop-filter: blur(30px) saturate(1.25);
+  backdrop-filter: blur(30px) saturate(1.25);
+}
+
+.ios-onb-sheet__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 6px 12px 0;
+}
+
+/* A round button of the bar, in a target 44 pt wide. */
+.ios-onb-bar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.ios-onb-bar-button:active:not(:disabled) > span {
+  transform: scale(0.94);
+}
+
+.ios-onb-bar-button:disabled {
+  opacity: 0.5;
+}
+
+.ios-onb-bar-button > span {
+  transition: transform 100ms ease-out;
+}
+
+.ios-onb-bar-button:focus-visible {
+  outline: none;
+}
+
+.ios-onb-bar-button:focus-visible > span {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* A step: what scrolls, then what stays at the bottom. */
+.ios-onb-step {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ios-onb-step__scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  /* The keyboard's height more to scroll (useKeyboardInset). */
+  padding: 4px 20px calc(max(var(--onb-bottom), var(--onb-keyboard, 0px)) + 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ios-onb-step__title {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 30px;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.ios-onb-step__line {
+  margin: 0;
+  padding: 8px 4px 0;
+  color: var(--color-text-70);
+  font: 500 16px/1.35 var(--font-body);
+  text-wrap: pretty;
+}
+
+/* The kinds of notifications, under the step's line; a line under them
+   for what is said without holding anything back. */
+.ios-onb-kinds {
+  margin-top: 20px;
+}
+
+.ios-onb-step__note {
+  margin: 8px 0 0;
+  padding: 0 4px;
+  color: var(--color-text-70);
+  font: 500 13px/1.4 var(--font-body);
+}
+
+/* The picker brings the login page's top margin: the title is right over
+   it here. */
+.ios-onb-picker > :first-child {
+  margin-top: 18px;
+}
+
+.ios-onb-step__foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 20px calc(var(--onb-bottom) + 12px);
+}
+
+/* With buttons under it, what scrolls stops at them. */
+.ios-onb-step__scroll:has(+ .ios-onb-step__foot) {
+  padding-bottom: 8px;
+}
+
+/* A second, quiet button: « Plus tard », « Réessayer ». */
+.ios-onb-plain {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--color-text-70);
+  font: 500 16px/1 var(--font-body);
+  transition: opacity 120ms ease-out;
+}
+
+.ios-onb-plain:active {
+  opacity: 0.6;
+}
+
+.ios-onb-plain:disabled {
+  opacity: 0.5;
+}
+
+/* What a notification looks like, over the scene, where the system shows
+   one: just above the sheet's top edge (the bar's height and a gap over the
+   step). */
+.ios-onb-step__above {
+  position: absolute;
+  inset: auto 8px calc(100% + 56px + 12px);
+  pointer-events: none;
+}
+
+.ios-onb-banner {
+  margin: 0 auto;
+  max-width: 420px;
+}
+
+/* A phone on its side: no room for the cards over the text. They go
+   beside it, the text on the left, and the scene runs the screen's height
+   behind both. */
+@media (height < 520px) and (orientation: landscape) {
+  .ios-onb {
+    --onb-band: 100dvh;
+  }
+
+  .ios-onb-page {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 24px;
+    max-width: none;
+    padding: 0 24px calc(var(--onb-bottom) + 20px);
+  }
+
+  .ios-onb-stage {
+    flex: 0 1 380px;
+    min-width: 0;
+    margin-bottom: 0;
+  }
+
+  .ios-onb-page > [inert] {
+    display: flex;
+    flex: 0 1 380px;
+    min-width: 0;
+  }
+
+  .ios-onb-text {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .ios-onb-stage--pair {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ios-onb-title {
+    font-size: 32px;
+  }
+
+  /* The text is over the photo there: a glow of the page's colour keeps
+     it readable, as « Accueil »'s greeting has (.home-phone-text). */
+  .ios-onb-text :is(h1, p) {
+    text-shadow:
+      0 0 2px var(--color-bg),
+      0 0 12px var(--color-bg),
+      0 0 24px var(--color-bg);
+  }
+}
+
+/* A short screen: the bar a little lower and no line over the kinds (their
+   names say it), so five of them fit over two buttons. */
+@media (height < 700px) {
+  .ios-onb-sheet__bar {
+    height: 48px;
+    padding-top: 2px;
+  }
+
+  .ios-onb-step__above {
+    bottom: calc(100% + 48px + 12px);
+  }
+
+  .ios-onb-step__line--extra {
+    display: none;
+  }
+
+  .ios-onb-kinds {
+    margin-top: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* After the story: the sheet rises. */
+  .ios-onb-sheet[data-rises] {
+    animation: ios-onb-rise 620ms var(--onb-sheet) both;
+  }
+
+  /* A step comes in from the right, as a screen pushed. */
+  .ios-onb-step {
+    animation: ios-onb-push 320ms var(--onb-travel) both;
+  }
+
+  .ios-onb-sheet[data-rises] .ios-onb-step {
+    animation-delay: 160ms;
+  }
+
+  /* The banner drops in, as a notification does. */
+  .ios-onb-banner {
+    animation: ios-onb-drop 420ms var(--onb-arrive) both;
+  }
+}
+
+@keyframes ios-onb-rise {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes ios-onb-push {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+}
+
+@keyframes ios-onb-drop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.96);
+  }
+}
+
+/* Less motion asked: nothing travels, scales or blurs. A page, a scene, a
+   step and the banner fade in; the bars still fill (they are the page's
+   clock) and the swipe down still follows the finger. */
+@media (prefers-reduced-motion: reduce) {
+  .ios-onb-scene__photo,
+  .ios-onb-scene__photo[data-on] {
+    animation: none;
+    transition: opacity 200ms ease-out;
+  }
+
+  .ios-onb-scene__photo:not([data-on]) {
+    transition-delay: 200ms;
+    transition-duration: 0s;
+  }
+
+  .ios-onb-scene__photo > img {
+    transition: none;
+  }
+
+  .ios-onb-scene {
+    transition: opacity 200ms ease-out;
+  }
+
+  .ios-onb-page,
+  .ios-onb-sheet,
+  .ios-onb-step,
+  .ios-onb-banner {
+    animation: ios-onb-fade 200ms ease-out both;
+  }
+
+  .ios-onb[data-leaving] .ios-onb-sheet {
+    transform: none;
+  }
+}
+
+@keyframes ios-onb-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The story upright: the feature's cards at the top, under the bars, over
+   the photo; its icon, name and line at the bottom, on the page's colour.
+   The haze under the status bar runs further and stronger there, a light
+   ground for the bars, the logo and the cards. */
+@media (height >= 520px), (orientation: portrait) {
+  /* The photo ends where the text begins, « Continuer » under it. */
+  .ios-onb[data-mode="story"] {
+    --onb-band: calc(100dvh - var(--onb-bottom) - 260px);
+  }
+
+  .ios-onb[data-mode="story"] .ios-onb-scene__haze {
+    height: calc(var(--onb-top) + 240px);
+    background: linear-gradient(
+      to bottom,
+      var(--color-bg),
+      color-mix(in srgb, var(--color-bg) 92%, transparent) 30%,
+      color-mix(in srgb, var(--color-bg) 70%, transparent) 58%,
+      color-mix(in srgb, var(--color-bg) 30%, transparent) 82%,
+      color-mix(in srgb, var(--color-bg) 0%, transparent)
+    );
+  }
+
+  .ios-onb-page {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    margin: 0 auto;
+    padding-top: 14px;
+  }
+
+  .ios-onb-stage {
+    margin-bottom: 22px;
+  }
+
+  .ios-onb-page {
+    padding-bottom: 16px;
+  }
+}
+
+/* « Continuer »: under the page's text, over the home indicator. */
+.ios-onb-continue {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 0 24px calc(var(--onb-bottom) + 12px);
+}
+
+.ios-onb-story[data-held] .ios-onb-continue {
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+@media (height < 520px) and (orientation: landscape) {
+  .ios-onb-continue {
+    display: none;
+  }
+}

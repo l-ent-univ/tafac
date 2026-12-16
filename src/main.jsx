@@ -9,12 +9,15 @@ import './index.css'
 import './overrides.css'
 import AppErrorBoundary from './components/AppErrorBoundary.jsx'
 import { bootUniversity } from './universityBoot'
-import { isDesktopApp, isMacDesktopApp, markDesktopApp } from './desktopApp'
+import { isDesktopApp, isIosApp, isMacDesktopApp, markDesktopApp } from './desktopApp'
 import { enableWindowMoveBand } from './desktopWindowDrag'
 import { enableDesktopDownloads } from './desktopDownloads'
 import { enableIosStatusBar } from './iosApp'
 import { enableIosGlass } from './iosGlass'
 import { enableIosPullRefresh } from './iosRefresh'
+import { enableIosPageTop } from './iosPageTop'
+import { enableIosSwipeBack } from './iosSwipeBack'
+import { holdIosPage } from './iosEnter'
 import { blockNativeContextMenu } from './contextMenuEvents'
 import { getDesktopUpdate, loadDesktopUpdate, subscribeDesktopUpdate } from './desktopUpdate'
 
@@ -22,10 +25,13 @@ import { getDesktopUpdate, loadDesktopUpdate, subscribeDesktopUpdate } from './d
 // (the login page too).
 if (isDesktopApp()) blockNativeContextMenu(window)
 markDesktopApp()
+holdIosPage()
 enableDesktopDownloads()
 enableIosStatusBar()
 enableIosGlass()
 enableIosPullRefresh()
+enableIosPageTop()
+enableIosSwipeBack()
 if (isMacDesktopApp()) enableWindowMoveBand(window)
 
 // App and everything it imports (the landing and its copy too) read the
@@ -36,6 +42,14 @@ if (isMacDesktopApp()) enableWindowMoveBand(window)
 // (src/dev/DesignGallery.jsx). The build drops the branch and the chunk.
 const DESIGN_GALLERY_PATH = '/dev/design'
 const showDesignGallery = import.meta.env.DEV && window.location.pathname.replace(/\/+$/, '') === DESIGN_GALLERY_PATH
+// /bde/admin, and /bde/admin/<id> for one BDE: Tafac's admin panel (the
+// bureaux des étudiants, who runs them), in place of the app
+// (src/components/admin/AdminPanel.jsx). Not in the apps: the data is
+// tafac.fr's.
+const showAdminPanel = !isDesktopApp() && !isIosApp() && /^\/bde\/admin(\/\d+)?\/?$/.test(window.location.pathname)
+// /bde/rejoindre/<token>: an invitation to a BDE's team
+// (src/components/admin/JoinTeamPage.jsx), the website only too.
+const showJoinPage = !isDesktopApp() && !isIosApp() && /^\/bde\/rejoindre\/[A-Za-z0-9_-]{20,64}\/?$/.test(window.location.pathname)
 
 // Desktop app: its updates (src/desktopUpdate.js), in a root of their own,
 // before anything else starts. True when the running version can't sign in
@@ -65,13 +79,27 @@ async function startDesktopUpdates() {
   }
 }
 
+// The iOS app: the faces « Accueil » is written in, asked for now. Asked
+// only once text needs them, they came after its first frame, which was
+// written in the system's face, then again in theirs (`font-display: swap`).
+function loadHomeFonts() {
+  for (const face of ['500 1em "Collab Sans"', '600 1em "Collab Sans"', '700 1em "SN Pro"']) {
+    document.fonts?.load(face, 'a').catch(() => {})
+  }
+}
+
 async function start() {
   if (isDesktopApp() && await startDesktopUpdates()) return
+  if (isIosApp()) loadHomeFonts()
 
   await bootUniversity()
   const [appModule, hostModule] = showDesignGallery
     ? [await import('./dev/DesignGallery.jsx'), { default: () => null }]
-    : await Promise.all([import('./App.jsx'), import('./components/ContextMenuHost.jsx')])
+    : showAdminPanel
+      ? [await import('./components/admin/AdminPanel.jsx'), { default: () => null }]
+      : showJoinPage
+        ? [await import('./components/admin/JoinTeamPage.jsx'), { default: () => null }]
+        : await Promise.all([import('./App.jsx'), import('./components/ContextMenuHost.jsx')])
   const App = appModule.default
   const ContextMenuHost = hostModule.default
   createRoot(document.getElementById('root')).render(

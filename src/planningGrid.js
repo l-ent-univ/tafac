@@ -18,6 +18,10 @@ export const HOURS = Array.from({ length: LAST_HOUR - FIRST_HOUR + 1 }, (_, inde
 const COLUMN_GAP = 4
 const EDGE_INSET = 1
 const HOUR_MS = 60 * 60 * 1000
+// A BDE's event wholly before the grid's first hour or after its last (an
+// evening from 22:30): drawn this long at that edge, its hours written in
+// it (PlanningBdeEvent), rather than left out as a class would be.
+const PINNED_MS = 45 * 60 * 1000
 
 // The y of an hour of the day (fractional for minutes).
 export function yForHour(hour) {
@@ -28,6 +32,14 @@ export function yForTime(ms, dayKey) {
   return yForHour((ms - parseDayKey(dayKey).getTime()) / HOUR_MS)
 }
 
+// The hour at a y of the grid (yForHour's inverse), on its half hour
+// before it, within the grid's hours (a right click on it: the hour a new
+// event starts at).
+export function halfHourAt(y) {
+  const hour = (y - LABEL_BOX / 2) / HOUR_PITCH + FIRST_HOUR
+  return Math.min(LAST_HOUR - 0.5, Math.max(FIRST_HOUR, Math.floor(hour * 2) / 2))
+}
+
 // A day column's place: the width right of the labels, shared equally.
 export function dayColumn(width, dayIndex, dayCount) {
   const share = Math.max(0, width - LABEL_COLUMN) / dayCount
@@ -35,7 +47,8 @@ export function dayColumn(width, dayIndex, dayCount) {
 }
 
 // The blocks of one day's classes: each one cut to the grid's hours (left
-// out when it falls outside), its variant, and its frame in the page.
+// out when it falls outside; a BDE's event kept at the edge instead), its
+// variant, and its frame in the page.
 // `weekBlocks`: drawn as the week's whatever the days shown (a wide
 // screen's day view, so a class looks the same in its day and its week).
 export function layoutDayBlocks(events, { dayKey, dayIndex, dayCount, width, weekBlocks = false }) {
@@ -43,8 +56,20 @@ export function layoutDayBlocks(events, { dayKey, dayIndex, dayCount, width, wee
   const gridStart = dayStart + FIRST_HOUR * HOUR_MS
   const gridEnd = dayStart + LAST_HOUR * HOUR_MS
   const visible = events
-    .filter((event) => event.end > gridStart && event.start < gridEnd)
-    .map((event) => ({ event, start: Math.max(event.start, gridStart), end: Math.min(Math.max(event.end, event.start), gridEnd) }))
+    .map((event) => {
+      const bde = event.kind === 'bde'
+      if (event.end > gridStart && event.start < gridEnd) {
+        const start = Math.max(event.start, gridStart)
+        const end = Math.min(Math.max(event.end, event.start), gridEnd)
+        // A BDE's event cut short by an edge keeps the room to be read.
+        if (bde && end - start < PINNED_MS && end === gridEnd) return { event, start: gridEnd - PINNED_MS, end }
+        if (bde && end - start < PINNED_MS && start === gridStart) return { event, start, end: gridStart + PINNED_MS }
+        return { event, start, end }
+      }
+      if (!bde) return null
+      return event.start >= gridEnd ? { event, start: gridEnd - PINNED_MS, end: gridEnd } : { event, start: gridStart, end: gridStart + PINNED_MS }
+    })
+    .filter(Boolean)
   const columns = placeEventColumns(visible)
   const column = dayColumn(width, dayIndex, dayCount)
   const laneX = column.x + (dayIndex >= 1 ? EDGE_INSET : 0)

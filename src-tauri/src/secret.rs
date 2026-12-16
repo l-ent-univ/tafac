@@ -12,6 +12,17 @@
 // the store the first time the store takes it, so nobody is signed out by
 // the change. Development builds keep the file: an unsigned build would have
 // macOS ask for the keychain at each rebuild.
+//
+// On iOS the entry is readable while the phone is locked, once it has been
+// unlocked since it started (keychain.rs), as the kept login's is
+// (signin.rs): the app is also started in the background, the phone in a
+// pocket (ios_notifications.rs). Written by the keyring crate before, it
+// was readable only with the phone unlocked: such a start found the store
+// failing, made a secret of its own for the run, and couldn't open the
+// session's cookie. An entry from then is changed the first time it is
+// read; until it is, a start like that still runs on a secret of its own
+// (the file's, gone at the next start, when the store's is used again), and
+// the app signs in again with the kept login.
 
 use std::path::{Path, PathBuf};
 
@@ -102,7 +113,11 @@ pub fn session_secret_with(path: &Path, store: Option<&dyn SecretStore>, generat
 
 pub fn session_secret(data_dir: &Path) -> std::io::Result<String> {
     let store = system_store();
-    session_secret_with(&data_dir.join("session-secret"), store.as_deref(), || crate::sidecar::random_hex(32))
+    session_secret_with(&data_dir.join("session-secret"), store.as_deref(), || random_hex(32))
+}
+
+fn random_hex(bytes: usize) -> String {
+    (0..bytes).map(|_| format!("{:02x}", rand::random::<u8>())).collect()
 }
 
 // Packaged builds, on the systems with a credential store.
@@ -116,14 +131,17 @@ fn system_store() -> Option<Box<dyn SecretStore>> {
     None
 }
 
-#[cfg(all(not(debug_assertions), any(target_os = "macos", target_os = "ios", target_os = "linux", windows)))]
-mod system {
-    use super::SecretStore;
+// The entry's name in the store: the app's identifier (tauri.conf.json) and
+// what it holds.
+#[cfg(not(debug_assertions))]
+const SERVICE: &str = "fr.tafac.desktop";
+#[cfg(not(debug_assertions))]
+const ACCOUNT: &str = "session-secret";
 
-    // The entry's name in the store: the app's identifier (tauri.conf.json)
-    // and what it holds.
-    const SERVICE: &str = "fr.tafac.desktop";
-    const ACCOUNT: &str = "session-secret";
+// macOS, Windows, Linux: the keyring crate's entry.
+#[cfg(all(not(debug_assertions), any(target_os = "macos", target_os = "linux", windows)))]
+mod system {
+    use super::{SecretStore, ACCOUNT, SERVICE};
 
     pub struct Keychain;
 
@@ -144,6 +162,31 @@ mod system {
 
         fn write(&self, secret: &str) -> Result<(), String> {
             entry()?.set_password(secret).map_err(|error| error.to_string())
+        }
+    }
+}
+
+// iOS: the same entry (the one the keyring crate wrote until now), written
+// readable while the phone is locked (keychain.rs).
+#[cfg(all(not(debug_assertions), target_os = "ios"))]
+mod system {
+    use super::{SecretStore, ACCOUNT, SERVICE};
+    use crate::keychain;
+
+    pub struct Keychain;
+
+    impl SecretStore for Keychain {
+        fn read(&self) -> Result<Option<String>, String> {
+            match keychain::read(SERVICE, ACCOUNT) {
+                // What isn't text is no secret of ours (plan: is_secret).
+                Ok(Some(secret)) => Ok(Some(String::from_utf8_lossy(&secret).into_owned())),
+                Ok(None) => Ok(None),
+                Err(refusal) => Err(refusal.to_string()),
+            }
+        }
+
+        fn write(&self, secret: &str) -> Result<(), String> {
+            keychain::write(SERVICE, ACCOUNT, secret.as_bytes()).map_err(|refusal| refusal.to_string())
         }
     }
 }

@@ -4,7 +4,8 @@
 //
 // The bar lies over the web view, along the screen's bottom edge. The page
 // says what it shows (`update`, through the app: src-tauri/src/ios_chrome.rs)
-// and hears what is pressed: a `tafac:tab` event on window, detail { id }.
+// and hears what is pressed: a `tafac:tab` event on window, detail { id }
+// (the selected tab pressed again: `tafac:tab-again`).
 
 import SwiftRs
 import Tauri
@@ -42,6 +43,8 @@ struct PressArgs: Decodable {
 class TabBarPlugin: Plugin, UITabBarDelegate {
   private weak var webview: WKWebView?
   private var bar: UITabBar?
+  // Whether the bar was ever on screen (its fade in, apply).
+  private var shownOnce = false
   private var items: [TabItem] = []
   private var selected: String?
 
@@ -116,7 +119,22 @@ class TabBarPlugin: Plugin, UITabBarDelegate {
     if let tint = args.tint.flatMap(color) {
       bar.tintColor = tint
     }
-    bar.isHidden = !args.visible || args.items.isEmpty
+    let hidden = !args.visible || args.items.isEmpty
+    // Its first time on screen, as the app opens: it fades in with the
+    // page (src/iosEnter.js) rather than being there at once. Shown or
+    // hidden after that, at once, as a tab bar is.
+    if !hidden && !shownOnce {
+      shownOnce = true
+      bar.alpha = 0
+      bar.isHidden = false
+      if UIAccessibility.isReduceMotionEnabled {
+        bar.alpha = 1
+      } else {
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { bar.alpha = 1 }
+      }
+      return
+    }
+    bar.isHidden = hidden
   }
 
   // What a tab looks like: the bar's items are made again when it changes.
@@ -147,8 +165,8 @@ class TabBarPlugin: Plugin, UITabBarDelegate {
       alpha: 1)
   }
 
-  // A tab pressed, the selected one too (the page goes back to its top).
-  // The page says what is selected after that; a link never is.
+  // A tab pressed. The page says what is selected after that; a link never
+  // is.
   func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
     guard items.indices.contains(item.tag) else { return }
     let pressed = items[item.tag]
@@ -158,8 +176,11 @@ class TabBarPlugin: Plugin, UITabBarDelegate {
     guard let data = try? JSONEncoder().encode(["id": pressed.id]),
       let detail = String(data: data, encoding: .utf8)
     else { return }
+    // The selected tab pressed again is its own event: the page goes back
+    // to that tab's first screen, or there, to its top (src/iosPageTop.js).
+    let event = pressed.id == selected && pressed.link != true ? "tafac:tab-again" : "tafac:tab"
     webview?.evaluateJavaScript(
-      "window.dispatchEvent(new CustomEvent('tafac:tab', { detail: \(detail) }))", completionHandler: nil)
+      "window.dispatchEvent(new CustomEvent('\(event)', { detail: \(detail) }))", completionHandler: nil)
   }
 }
 

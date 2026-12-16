@@ -106,12 +106,50 @@ function eventLines(event, { stamp, sequence, sharedUid }) {
   return lines
 }
 
+// A DATE, "20261212", from a day key ("2026-12-12").
+function formatIcsDay(dayKey) {
+  return String(dayKey).replace(/-/g, '')
+}
+
+// The day after a day key, as a DATE: a whole day's DTEND is the next day
+// (RFC 5545 3.6.1, not included).
+function dayAfter(dayKey) {
+  const [year, month, day] = String(dayKey).split('-').map(Number)
+  const next = new Date(Date.UTC(year, month - 1, day + 1))
+  return next.toISOString().slice(0, 10).replace(/-/g, '')
+}
+
+// A BDE's event (src/bdeEvents.js's, with `bdeName`): its own UID (from its
+// id on tafac.fr, so importing again updates it), a whole day as DATEs,
+// its BDE then what it says of it in the DESCRIPTION, its ticket link as
+// its URL, filed under « BDE ».
+function bdeEventLines(event, { stamp, sequence }) {
+  const lines = [
+    'BEGIN:VEVENT',
+    `UID:${fnv1a64(`bde:${event.id}`)}@tafac`,
+    `DTSTAMP:${stamp}`,
+    `SEQUENCE:${sequence}`,
+    ...(event.allDay
+      ? [`DTSTART;VALUE=DATE:${formatIcsDay(event.startDay)}`, `DTEND;VALUE=DATE:${dayAfter(event.endDay)}`]
+      : [`DTSTART:${formatIcsDate(event.start)}`, `DTEND:${formatIcsDate(Math.max(event.end, event.start))}`]),
+    `SUMMARY:${escapeIcsText(event.title)}`,
+  ]
+  if (event.place) lines.push(`LOCATION:${escapeIcsText(event.place)}`)
+  // Its ticket link: in the DESCRIPTION too, for the apps that show no URL.
+  const description = [event.bdeName, event.description, event.ticketUrl ? `Billetterie : ${event.ticketUrl}` : null].filter(Boolean).join('\n')
+  if (description) lines.push(`DESCRIPTION:${escapeIcsText(description)}`)
+  if (event.ticketUrl) lines.push(`URL:${event.ticketUrl}`)
+  lines.push('CATEGORIES:BDE', 'END:VEVENT')
+  return lines
+}
+
 // The whole file, CRLF line endings, from the page's classes
 // (toPlanningEvent's): `name` titles the calendar in the app it lands in,
 // `now` stamps it (DTSTAMP) and numbers this export (SEQUENCE, the minutes
 // since 1970: a later export is a newer version of the same classes, which
 // Apple Calendrier and Outlook take as an update when it's imported again).
-export function buildIcsCalendar(events, { name = CALENDAR_NAME, now = Date.now() } = {}) {
+// `bdeEvents`: the student's BDE's events in it too (bdeEventLines).
+export function buildIcsCalendar(events, { name = CALENDAR_NAME, now = Date.now(), bdeEvents = [] } = {}) {
   const stamp = formatIcsDate(now)
   const sequence = Math.floor(now / 60000)
   const classes = events.filter((event) => event && Number.isFinite(event.start))
@@ -126,6 +164,7 @@ export function buildIcsCalendar(events, { name = CALENDAR_NAME, now = Date.now(
     `X-WR-CALNAME:${escapeIcsText(name)}`,
     'X-WR-TIMEZONE:Europe/Paris',
     ...classes.flatMap((event) => eventLines(event, { stamp, sequence, sharedUid: uidCounts.get(event.uid) > 1 })),
+    ...bdeEvents.filter((event) => event?.title).flatMap((event) => bdeEventLines(event, { stamp, sequence })),
     'END:VCALENDAR',
   ]
   return lines.map(foldIcsLine).join(CRLF) + CRLF

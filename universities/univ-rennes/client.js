@@ -74,6 +74,8 @@ export default {
     forgotPassword: 'https://docinfo.univ-rennes1.fr/documentation/compte-jai-oublie-mon-mot-de-passe',
     activateAccount: 'https://sesame.univ-rennes1.fr/motdepasse/public/activate',
     manageAccount: 'https://sesame.univ-rennes.fr/comptes/',
+    // The account service's name: « Gérer mon compte sur Sésame ».
+    manageAccountName: 'Sésame',
   },
 
   origins: {
@@ -202,6 +204,9 @@ export default {
   },
 
   services: {
+    // The portal's applications sit behind the CAS: a tile opens through
+    // the launch relay, which signs the student in to it.
+    launchRelay: true,
     // No getAppIcon: tiles use the automatic icons (server/appIcons.js,
     // style set in server.js).
     // Lowercased ENT title → title shown in l'ent.

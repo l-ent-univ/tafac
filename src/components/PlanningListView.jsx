@@ -3,7 +3,9 @@ import { Icon } from '@iconify/react'
 import { accentStyle } from '../eventAccents'
 import { agendaDayText, durationText, formatTime, weekRangeText } from '../planningDates'
 import { isOngoing, listWeekDays } from '../planningEvents'
+import { isClass, pageNoteKind } from '../planningStates'
 import PlanningNote from './PlanningNote'
+import { BdeListCard } from './PlanningBdeEvent'
 
 // The phone's tab bar over the page's bottom (and its margin).
 const TAB_BAR_ROOM = 100
@@ -109,7 +111,10 @@ function DayHeading({ day, todayKey, count }) {
 // its state. A week shows from its start (Monday under the page's top);
 // a day then picked in it (the strip, "Aujourd’hui") is scrolled to just
 // under the page's top (`active`: the page in view, not a neighbour in
-// the pager).
+// the pager). The student's BDE's events (`kind: 'bde'`, src/bdeEvents.js)
+// are listed among the classes, as theirs (BdeListCard), and not counted
+// as classes: a week with only them still says a planning that failed or
+// is on its way, over them (planningStates.js).
 function PlanningListView({ monday, selectedDay, events, statusOn, accentFor, now, todayKey, active, onOpen, menuProps = null, onRetry = null, onOpenAccount = null }) {
   const days = listWeekDays(events, monday, { todayKey, selectedDay })
   const listRef = useRef(null)
@@ -143,33 +148,35 @@ function PlanningListView({ monday, selectedDay, events, statusOn, accentFor, no
   }, [active, targetDay, selectedDay])
 
   // A week without any class: its state as the grid's pages say it
-  // (PlanningNote), with its way out (Réessayer, Mon compte).
-  if (days.length === 0) {
-    const kind = statusOn(monday)
-    return (
-      <div ref={listRef} className="planning-list" role="region" aria-label={`Semaine du ${weekRangeText(monday)}`}>
-        <div className="planning-list-note">
-          <PlanningNote
-            kind={kind}
-            text={kind === 'loaded' ? 'Aucun cours cette semaine' : null}
-            onRetry={onRetry ? () => onRetry(monday) : null}
-            onOpenAccount={onOpenAccount}
-          />
-        </div>
-      </div>
-    )
-  }
+  // (PlanningNote), with its way out (Réessayer, Mon compte). With a BDE's
+  // events that week, over them when the planning didn't answer (their
+  // days alone then: « Aucun cours » isn't known of the others).
+  const noteKind = pageNoteKind([days.flatMap((entry) => entry.events)], [statusOn(monday)])
+  const note = noteKind ? (
+    <div className="planning-list-note">
+      <PlanningNote
+        kind={noteKind}
+        text={noteKind === 'loaded' ? 'Aucun cours cette semaine' : null}
+        onRetry={onRetry ? () => onRetry(monday) : null}
+        onOpenAccount={onOpenAccount}
+      />
+    </div>
+  ) : null
+  const listed = noteKind ? days.filter((entry) => entry.events.length > 0) : days
 
   return (
     <div ref={listRef} className="planning-list" role="region" aria-label={`Semaine du ${weekRangeText(monday)}`}>
-      {days.map(({ day, events: dayEvents }) => (
+      {note}
+      {listed.map(({ day, events: dayEvents }) => (
         <section key={day} data-day={day} className="planning-list-day">
-          <DayHeading day={day} todayKey={todayKey} count={dayEvents.length} />
+          <DayHeading day={day} todayKey={todayKey} count={dayEvents.filter(isClass).length} />
           {dayEvents.length ? (
             <ul className="m-0 grid min-w-0 list-none gap-2 p-0 4xl:gap-2.5">
               {dayEvents.map((event) => (
                 <li key={event.id} className="flex min-w-0">
-                  <PlanningListCard event={event} accent={accentFor(event.title)} ongoing={isOngoing(event, now)} onOpen={onOpen} menuProps={menuProps} />
+                  {event.kind === 'bde'
+                    ? <BdeListCard entry={event} onOpen={onOpen} menuProps={menuProps} />
+                    : <PlanningListCard event={event} accent={accentFor(event.title)} ongoing={isOngoing(event, now)} onOpen={onOpen} menuProps={menuProps} />}
                 </li>
               ))}
             </ul>

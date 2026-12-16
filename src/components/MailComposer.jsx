@@ -18,6 +18,7 @@ import { MAX_INLINE_IMAGES, inlineImageCids } from '../mailInlineImages'
 import { useInlineImages } from '../useInlineImages'
 import { findModuleTeacher, prepareGradeImage } from '../gradeMail'
 import { buildGradeInsertion, gradeAttachFields } from '../mailGradeAttach'
+import { withShownPromo } from '../gradePrivacy'
 import { pickAboutInsertIndex } from '../mailAboutBlocks'
 import { buildCourseInsertion, courseAttachSubject, prepareCourseImage } from '../courseMail'
 import { lookupTeacherRecipients, offerOnly } from '../teacherRecipients'
@@ -1997,7 +1998,9 @@ function MailComposer({ initialKind = 'new', message = null, sender = null, iden
   // A grade (« Une note… »): the subject and À (the teacher, when the
   // relevé names one) filled if still empty; its module's teachers in the
   // planning offered under À.
-  const attachGrade = async ({ module, evaluation, report, absences }) => {
+  const attachGrade = async ({ module, evaluation: graded, report, absences }) => {
+    // Réglages › Notes: only the promo figures the student keeps.
+    const evaluation = withShownPromo(graded)
     setGradePickerOpen(false)
     trackMailAction('grade_attached')
     const fields = gradeAttachFields({ subject, to, toInput }, { module, evaluation, teacher: findModuleTeacher(absences, module) })

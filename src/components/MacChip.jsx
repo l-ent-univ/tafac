@@ -1,6 +1,6 @@
 import { useId } from 'react'
 
-// « Tafac pour Mac »'s two chips (MacAppDownloadModal), drawn in the site's
+// « Tafac pour Mac »'s two chips (MacAppPanel), drawn in the site's
 // materials and read from its variables, so the theme and the palettes
 // carry over:
 // - Apple Silicon: the primary button's (.lent-button): the brand's face,

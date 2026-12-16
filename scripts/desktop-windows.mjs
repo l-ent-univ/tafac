@@ -41,7 +41,7 @@ if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
   process.exit(1)
 }
 if (process.platform !== 'win32' || process.arch !== 'x64') {
-  console.error(`Built on Windows x64 (the Node binary and the server's packages are per platform), not ${process.platform}-${process.arch}`)
+  console.error(`Built on Windows x64, not ${process.platform}-${process.arch}`)
   process.exit(1)
 }
 if (!process.env.TAURI_SIGNING_PRIVATE_KEY && !process.env.TAURI_SIGNING_PRIVATE_KEY_PATH) {
