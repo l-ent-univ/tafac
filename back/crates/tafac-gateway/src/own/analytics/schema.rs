@@ -47,7 +47,7 @@ const APP_PROMO_SURFACES: &[&str] = &["takeover", "install_sheet", "landing_hero
 const APP_PROMO_ACTIONS: &[&str] = &["shown", "opened", "download", "dismissed", "transfer"];
 const PLANNING_ACTIONS: &[&str] = &[
     "view_changed", "day_changed", "week_changed", "today", "calendar_picked", "day_opened", "course_opened", "occurrence_opened", "retry", "open_account", "ics_exported",
-    "share_opened", "directory_opened", "directory_picked",
+    "share_opened", "directory_opened", "directory_picked", "absences_toggled",
 ];
 // planning_action's own properties, by action (any other is dropped), and
 // those an action can't go without.
@@ -405,7 +405,7 @@ const EVENTS: &[Event] = &[
     },
     Event {
         name: "assiduity_action",
-        properties: &[("action", OneOf(ASSIDUITY_ACTIONS)), ("from", OneOf(&["row", "countdown", "menu", "home"]))],
+        properties: &[("action", OneOf(ASSIDUITY_ACTIONS)), ("from", OneOf(&["row", "countdown", "menu", "home", "planning"]))],
         required: &["action"],
         refine: |properties| {
             unless(properties, "action", &["justify_opened"], "from");
@@ -761,6 +761,8 @@ mod tests {
         assert_eq!(keep(json!({ "action": "directory_picked", "kind": "group" })), Some(json!({ "action": "directory_picked", "kind": "group" })));
         assert_eq!(keep(json!({ "action": "directory_picked" })), None);
         assert_eq!(keep(json!({ "action": "directory_picked", "kind": "DUPONT Christophe" })), None);
+        // « Absences »: the toggle only, never what it shows.
+        assert_eq!(keep(json!({ "action": "absences_toggled", "subject": "Anglais" })), Some(json!({ "action": "absences_toggled" })));
     }
 
     #[test]
@@ -881,6 +883,7 @@ mod tests {
         assert_eq!(kept("assiduity_loaded", json!({ "status": "absent" })), None);
         assert_eq!(kept("assiduity_action", with(json!({ "action": "justify_opened", "from": "countdown" }))), Some(json!({ "action": "justify_opened", "from": "countdown" })));
         assert_eq!(kept("assiduity_action", json!({ "action": "justify_opened", "from": "home" })), Some(json!({ "action": "justify_opened", "from": "home" })));
+        assert_eq!(kept("assiduity_action", json!({ "action": "justify_opened", "from": "planning" })), Some(json!({ "action": "justify_opened", "from": "planning" })));
         assert_eq!(kept("assiduity_action", json!({ "action": "mark_picked", "from": "row" })), Some(json!({ "action": "mark_picked" })));
         assert_eq!(kept("assiduity_action", json!({ "action": "absence_deleted" })), None);
         // « Justifier »: the reason never goes, the proof only where it belongs.

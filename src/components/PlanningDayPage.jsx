@@ -82,8 +82,9 @@ function NowLine({ now, todayKey, column, week }) {
 // aren't classes: the page's and the days' notes (no class, loading,
 // failed and its "Réessayer") count the classes only (planningStates.js).
 // `slotMenuProps(day)`: the right-click menu of a day's hours under its
-// blocks (PlanningPage's « Nouvel événement du BDE »), none without it.
-function PlanningDayPage({ days, width, events, statusOn, accentFor, now, todayKey, weekBlocks = false, onOpen, menuProps = null, slotMenuProps = null, onRetry = null, onOpenAccount = null }) {
+// blocks (PlanningPage's « Nouvel événement du BDE »), none without it. `marks`: the class lit up and the absences shown
+// ({ highlightId, absenceOf(event) }).
+function PlanningDayPage({ days, width, events, statusOn, accentFor, now, todayKey, weekBlocks = false, onOpen, menuProps = null, marks = null, slotMenuProps = null, onRetry = null, onOpenAccount = null }) {
   const dayCount = days.length
   const week = dayCount > 2
   const perDay = days.map((day) => eventsOnDay(events, day))
@@ -152,6 +153,8 @@ function PlanningDayPage({ days, width, events, statusOn, accentFor, now, todayK
               style={{ position: 'absolute', left: block.x, top: block.y }}
               onOpen={onOpen}
               menuProps={menuProps}
+              highlighted={marks?.highlightId === block.event.id}
+              absence={marks?.absenceOf?.(block.event) ?? null}
             />
           )))}
           {pageKind ? (
