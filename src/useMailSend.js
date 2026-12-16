@@ -5,6 +5,7 @@ import { describeSend } from './mailAnalytics'
 import { createDraftSaver } from './mailDraftSaver'
 import { createSendUid } from './mailSendPayload'
 import { createMailSendQueue } from './mailSendQueue'
+import { showMailToast } from './mailToastStore'
 
 export { UNDO_SEND_MS } from './mailSendQueue'
 
@@ -21,6 +22,7 @@ export function newDraftSaver(options = {}) {
 const queue = createMailSendQueue({
   sendMail,
   createSendUid,
+  notify: showMailToast,
   // Once per send: how it ended, with the files in buckets (never who to,
   // what about, nor the files).
   onOutcome: (outcome, snapshot, result) => trackMailAction('sent', describeSend(outcome, snapshot, result)),
@@ -46,15 +48,14 @@ export const takeBackMailSends = () => queue.takeBack()
 export const clearMailSends = () => queue.clear()
 
 // The mail page's sends (src/mailSendQueue.js), its handlers attached while
-// it's mounted: `notify(text, options)` its notice, `reopen(snapshot,
-// error)`, `onSent(snapshot, result)`. → { send, undo }.
-export function useMailSend({ notify, reopen, onSent }) {
-  const handlersRef = useRef({ notify, reopen, onSent })
+// it's mounted: `reopen(snapshot, error)`, `onSent(snapshot, result)`.
+// → { send, undo }.
+export function useMailSend({ reopen, onSent }) {
+  const handlersRef = useRef({ reopen, onSent })
   useEffect(() => {
-    handlersRef.current = { notify, reopen, onSent }
+    handlersRef.current = { reopen, onSent }
   })
   useEffect(() => queue.attach({
-    notify: (...args) => handlersRef.current.notify(...args),
     reopen: (...args) => handlersRef.current.reopen(...args),
     onSent: (...args) => handlersRef.current.onSent?.(...args),
   }), [])

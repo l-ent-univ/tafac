@@ -13,12 +13,12 @@
 // composer as it was. A failure reopens it too, with why. One send waits at
 // a time: `send` answers false for another meanwhile.
 //
-// The page attaches its handlers while mounted (`attach({ notify, reopen,
-// onSent })`): `notify(text, options)` its notice, `reopen(snapshot,
-// error)`, `onSent(snapshot, result)`. Leaving the page during the wait
-// sends the mail at once (the « Annuler » is gone with the page); a failure
-// while no page is attached is held and reopened in the composer when the
-// page comes back.
+// `notify(text, options)`: the app's notice (src/mailToastStore.js), there
+// whatever the page: leaving the mail page changes nothing to the wait. The
+// page attaches its handlers while mounted (`attach({ reopen, onSent })`):
+// `reopen(snapshot, error)`, `onSent(snapshot, result)`. A mail taken back or
+// failed while no page is attached is held and reopened in the composer when
+// the page comes back.
 
 // The time to take a send back (« Annuler » in the notice), as Apple Mail's
 // « Annuler l'envoi »: nothing leaves before it's over.
@@ -41,7 +41,7 @@ export function sentNoticeText(result) {
 
 // `onOutcome(outcome, snapshot, result)`: 'sent' (result ok), 'failed' or
 // 'undone', for the anonymous analytics (src/mailAnalytics.js).
-export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export function createMailSendQueue({ sendMail, createSendUid, notify, onOutcome = null, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   // { snapshot, sendUid, phase: 'waiting' | 'sending', timer, delivery }
   let pending = null
   // { snapshot, result }: a failure no page was there to show.
@@ -54,7 +54,7 @@ export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null,
   async function run(entry) {
     entry.phase = 'sending'
     clearTimer(entry.timer)
-    page?.notify('Envoi…', { busy: true })
+    notify('Envoi…', { busy: true })
     const sentIn = generation
     const { snapshot } = entry
     await snapshot.saver.whenIdle()
@@ -69,15 +69,16 @@ export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null,
     if (result.status === 'ok') {
       onOutcome?.('sent', snapshot, result)
       snapshot.saver.close()
-      page?.notify(sentNoticeText(result))
+      notify(sentNoticeText(result))
       page?.onSent?.(snapshot, result)
       return result
     }
     onOutcome?.('failed', snapshot, result)
     if (page) {
-      page.notify(null)
+      notify(null)
       page.reopen(snapshot, result)
     } else {
+      notify('Message non envoyé')
       held = { snapshot, result }
     }
     return result
@@ -94,8 +95,9 @@ export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null,
     clearTimer(entry.timer)
     pending = null
     onOutcome?.('undone', entry.snapshot, null)
-    page?.notify(null)
-    page?.reopen(entry.snapshot, null)
+    notify(null)
+    if (page) page.reopen(entry.snapshot, null)
+    else held = { snapshot: entry.snapshot, result: null }
   }
 
   function send(snapshot) {
@@ -104,7 +106,7 @@ export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null,
     pending = entry
     void snapshot.saver.save(snapshot.state)
     entry.timer = setTimer(() => void deliver(entry), UNDO_SEND_MS)
-    page?.notify('Envoi…', { onUndo: undo, duration: UNDO_SEND_MS, steady: true })
+    notify('Envoi…', { onUndo: undo, duration: UNDO_SEND_MS, steady: true, opensMail: true })
     return true
   }
 
@@ -115,13 +117,9 @@ export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null,
       const failed = held
       held = null
       handlers.reopen(failed.snapshot, failed.result)
-    } else if (pending?.phase === 'sending') {
-      handlers.notify('Envoi…', { busy: true })
     }
     return () => {
-      if (page !== handlers) return
-      page = null
-      if (pending?.phase === 'waiting') void deliver(pending)
+      if (page === handlers) page = null
     }
   }
 
@@ -134,7 +132,7 @@ export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null,
       const result = await deliver(pending)
       return result.status === 'ok' ? null : result
     }
-    return held ? held.result : null
+    return held?.result ?? null
   }
 
   // The session expired: nothing can go any more. The mail waiting is
@@ -147,7 +145,7 @@ export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null,
     if (entry?.phase === 'waiting') {
       clearTimer(entry.timer)
       pending = null
-      page?.notify(null)
+      notify(null)
       taken.push(entry.snapshot)
     } else if (entry) {
       const result = await deliver(entry)
@@ -162,6 +160,7 @@ export function createMailSendQueue({ sendMail, createSendUid, onOutcome = null,
   // sends is kept, nor reported.
   function clear() {
     generation += 1
+    notify(null)
     if (pending) clearTimer(pending.timer)
     pending = null
     held = null
