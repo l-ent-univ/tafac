@@ -168,7 +168,7 @@ async fn main() -> std::io::Result<()> {
                 }
             }
         };
-        gateway.with_icons_in(dir)
+        gateway.with_calendar_feeds_in(dir.clone()).with_icons_in(dir)
     });
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     let behind = node.as_deref().map_or_else(|| "no Node behind".to_string(), |node| format!("Node at {node}"));

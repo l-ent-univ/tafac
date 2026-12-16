@@ -134,6 +134,7 @@ pub struct Gateway {
     // The applications' icons, when the gateway has Node's data directory
     // (own/icons.rs); None: Node answers them, where there is one.
     icons: Option<crate::own::icons::Icons>,
+    calendar_feeds: Option<crate::own::calendar_feed::CalendarFeeds>,
     // The bureaux des étudiants and the admin panel, in tafac.fr's database
     // (the tafac-bde crate); None: 404, as in the apps.
     #[cfg(feature = "server")]
@@ -193,6 +194,7 @@ impl Gateway {
             #[cfg(feature = "app")]
             remote_settings: None,
             icons: None,
+            calendar_feeds: None,
             #[cfg(feature = "server")]
             bde: None,
             mail_memory: mail::state::MailMemory::default(),
@@ -213,6 +215,13 @@ impl Gateway {
     // own Node kept them in).
     pub fn with_icons_in(mut self, data_dir: impl Into<std::path::PathBuf>) -> Self {
         self.icons = Some(crate::own::icons::Icons::new(data_dir));
+        self
+    }
+
+    // The planning's subscriptions, kept in `data_dir`: tafac.fr's server
+    // only (a calendar app can't read from the apps).
+    pub fn with_calendar_feeds_in(mut self, data_dir: impl Into<std::path::PathBuf>) -> Self {
+        self.calendar_feeds = Some(crate::own::calendar_feed::CalendarFeeds::new(data_dir));
         self
     }
 
@@ -346,7 +355,7 @@ impl Gateway {
     // signs in, the statistics', and the applications' list their icons
     // are for. No other route reads one (the mail streams its own).
     pub fn reads_body(method: &Method, path: &str) -> bool {
-        matches!(routes::moved_route(method, path), Some(Moved::Login | Moved::Analytics | Moved::AppIcons | Moved::Bde))
+        matches!(routes::moved_route(method, path), Some(Moved::Login | Moved::Analytics | Moved::AppIcons | Moved::CalendarFeed | Moved::Bde))
     }
 
     // The longest body read for a request: a BDE's change may carry its
@@ -356,7 +365,7 @@ impl Gateway {
     pub const BDE_BODY_BYTES: u64 = 768 * 1024;
     pub fn body_limit(method: &Method, path: &str) -> u64 {
         match routes::moved_route(method, path) {
-            Some(Moved::Bde) => Self::BDE_BODY_BYTES,
+            Some(Moved::Bde | Moved::CalendarFeed) => Self::BDE_BODY_BYTES,
             _ => Self::NODE_BODY_BYTES,
         }
     }
@@ -465,6 +474,13 @@ impl Gateway {
             let held = cookie().is_some_and(|value| self.signed_in(Some(&value)).is_some());
             return Some(if held { nobody::not_found() } else { nobody::says_no_session(nobody::not_found(), asked.path) });
         }
+        if route == Moved::CalendarFile {
+            let name = routes::under(route, asked.path).unwrap_or_default();
+            return Some(match &self.calendar_feeds {
+                Some(feeds) => feeds.read(name.trim_start_matches('/')),
+                None => nobody::not_found(),
+            });
+        }
         let Some(value) = cookie() else {
             return Some(self.for_nobody(route, asked));
         };
@@ -472,6 +488,19 @@ impl Gateway {
         if route == Moved::AppIcons {
             let Some(held) = self.signed_in(Some(&value)) else { return self.unheld(route, asked, &value, &node).await };
             return self.icons.as_ref()?.answer(&held.session.university, asked);
+        }
+        if route == Moved::CalendarFeed {
+            if self.signed_in(Some(&value)).is_none() {
+                return self.unheld(route, asked, &value, &node).await;
+            }
+            // Only from Tafac's own page, as the mail's writes.
+            if crate::mail::request::from_another_site(asked.headers) {
+                return Some(translate::json_response(403, br#"{"error":"forbidden"}"#.to_vec()));
+            }
+            return Some(match &self.calendar_feeds {
+                Some(feeds) => feeds.write(asked.method, asked.body),
+                None => nobody::not_found(),
+            });
         }
         // Tafac's own data: the session says who asks, nothing is asked of
         // the university.
@@ -570,7 +599,7 @@ impl Gateway {
             // A sign-in was answered above, and so were the routes of
             // settled.rs and Tafac's own.
             Moved::Login | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::StudentPicture | Moved::CertificateStatus | Moved::Certificate => return None,
-            Moved::Universities | Moved::UniversityLogo | Moved::Analytics | Moved::AppIcons | Moved::Bde | Moved::Mail | Moved::PortalProxy | Moved::NotFound => return None,
+            Moved::Universities | Moved::UniversityLogo | Moved::Analytics | Moved::AppIcons | Moved::CalendarFeed | Moved::CalendarFile | Moved::Bde | Moved::Mail | Moved::PortalProxy | Moved::NotFound => return None,
             // The session ends: nothing to check of it after.
             Moved::Logout => return Some(self.sign_out(&held, &value, &node).await),
             Moved::Session => self.session_check(&held).await,

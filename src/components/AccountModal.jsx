@@ -12,6 +12,8 @@ import NotificationsSettings from './NotificationsSettings'
 import GradeSettings from './GradeSettings'
 import { usePhoneViewport } from '../usePhoneViewport'
 import SettingsGroup, { RowText, SwitchRow } from './SettingsGroup'
+import { canSubscribeCalendar } from '../calendarFeed'
+import CalendarFeedRows from './CalendarFeedRows'
 import { CARD_CLASSES, MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { PrivacyContent } from './PrivacyModal'
 import PlanningSelect from './PlanningSelect'
@@ -178,7 +180,7 @@ const EXPORT_DESCRIPTIONS = {
   error: 'Export indisponible pour le moment',
 }
 
-function PlanningExportGroup({ selection }) {
+function PlanningExportGroup({ selection, user }) {
   const { state, run } = usePlanningExport(selection, { from: 'settings' })
   if (!selection) return null
   const busy = state === 'loading'
@@ -196,6 +198,7 @@ function PlanningExportGroup({ selection }) {
           ? <LoadingDots label={null} className="w-4 shrink-0 text-text-60" />
           : <Icon icon="ph:download-simple" className="h-4 w-4 shrink-0 text-text-60" aria-hidden="true" />}
       </button>
+      {user && canSubscribeCalendar() ? <CalendarFeedRows selection={selection} user={user} /> : null}
     </SettingsGroup>
   )
 }
@@ -812,6 +815,7 @@ function AccountModal({
   onAssiduityTabChange = null,
   assiduityTabReplacesMoodle = false,
   planningSelection = null,
+  planningUser = null,
   anonymousAnalytics = true,
   onAnonymousAnalyticsChange = null,
   // { auto }: Réglages › Messagerie, with the in-app mail page (null
@@ -1108,7 +1112,7 @@ function AccountModal({
               </SettingsGroup>
             ) : null}
 
-            <PlanningExportGroup selection={planningSelection} />
+            <PlanningExportGroup selection={planningSelection} user={planningUser} />
 
           </>
         )
