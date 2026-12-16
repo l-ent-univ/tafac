@@ -12,6 +12,8 @@ import NotificationsSettings from './NotificationsSettings'
 import GradeSettings from './GradeSettings'
 import { usePhoneViewport } from '../usePhoneViewport'
 import SettingsGroup, { RowText, SwitchRow } from './SettingsGroup'
+import { canWebNotify } from '../webNotifications'
+import WebNotificationsSettings from './WebNotificationsSettings'
 import { CARD_CLASSES, MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import { PrivacyContent } from './PrivacyModal'
 import PlanningSelect from './PlanningSelect'
@@ -812,6 +814,7 @@ function AccountModal({
   onAssiduityTabChange = null,
   assiduityTabReplacesMoodle = false,
   planningSelection = null,
+  alertsUser = null,
   anonymousAnalytics = true,
   onAnonymousAnalyticsChange = null,
   // { auto }: Réglages › Messagerie, with the in-app mail page (null
@@ -956,7 +959,7 @@ function AccountModal({
     hasGrades ? { id: 'grades', group: 'pages', label: 'Notes', icon: 'ph:chart-pie-slice', iconActive: 'ph:chart-pie-slice-fill' } : null,
     { id: 'planning', group: 'pages', label: 'Planning', icon: 'ph:calendar-blank', iconActive: 'ph:calendar-blank-fill' },
     mailSignature ? { id: 'mail', group: 'pages', label: 'Messagerie', icon: 'ph:envelope-simple', iconActive: 'ph:envelope-simple-fill' } : null,
-    notifications ? { id: 'notifications', group: 'app', label: 'Notifications', icon: 'ph:bell', iconActive: 'ph:bell-fill' } : null,
+    notifications || (alertsUser && canWebNotify()) ? { id: 'notifications', group: 'app', label: 'Notifications', icon: 'ph:bell', iconActive: 'ph:bell-fill' } : null,
     hasAppearance ? { id: 'appearance', group: 'app', label: 'Apparence', icon: 'ph:palette', iconActive: 'ph:palette-fill' } : null,
     hasNavigation ? { id: 'navigation', group: 'app', label: 'Navigation', icon: 'ph:compass', iconActive: 'ph:compass-fill' } : null,
     hasPrivacy ? { id: 'privacy', group: 'about', label: 'Confidentialité', icon: 'ph:lock', iconActive: 'ph:lock-fill' } : null,
@@ -1117,7 +1120,7 @@ function AccountModal({
         return <MailSignatureSettings autoSignature={mailSignature.auto} />
 
       case 'notifications':
-        return <NotificationsSettings {...notifications} />
+        return notifications ? <NotificationsSettings {...notifications} /> : <WebNotificationsSettings user={alertsUser} />
 
       case 'dashboard':
         return (

@@ -99,6 +99,7 @@ import { getHomeWidgets } from './dashboardWidgets'
 import { bindHistorySession, readHistoryNav, writeHistoryNav } from './appHistory'
 import { forgetShapes } from 'skullet'
 import { clearNextClassCache, giveWidgetCachedClasses, planningResources } from './upcomingClasses'
+import { useChangeAlerts } from './useChangeAlerts'
 import { clearMailReadCache } from './mailReadCache'
 import { clearMailSignatures } from './mailSignatureStore'
 import { clearMailSends, flushMailSends, takeBackMailSends } from './useMailSend'
@@ -3122,6 +3123,8 @@ function App() {
     keepMailFor(sessionState.user)
   }
 
+  useChangeAlerts({ selection: selectedTp, user: sessionUser })
+
   // The iOS app's first launch: its screens come with a chunk of their own,
   // waited for as the first session check is.
   const shouldHoldInitialRender = (!hasCheckedInitialSession && sessionState.checking) || iosOnboarding.holding
@@ -3534,6 +3537,7 @@ function App() {
         onAssiduityTabChange={hasAssiduityPage ? handleAssiduityTabChange : null}
         assiduityTabReplacesMoodle={hasMoodleTab}
         planningSelection={selectedTp}
+        alertsUser={sessionUser}
         anonymousAnalytics={anonymousAnalytics}
         onAnonymousAnalyticsChange={isAnalyticsAvailable ? handleAnonymousAnalyticsChange : null}
         mailSignature={hasMailPage && sessionState.authenticated ? { auto: mailSenderName ? mailSender.signature : null } : null}
