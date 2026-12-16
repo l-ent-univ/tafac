@@ -17,6 +17,7 @@ import { isNativeApp } from '../desktopApp'
 import AppStoreQrModal from './AppStoreQrModal'
 import AppsDownloadModal from './AppsDownloadModal'
 import { trackAppPromo } from '../analytics'
+import { useWindowsAppDownload } from '../useWindowsAppDownload'
 import { buildNavItems, openNavItemLink } from '../navItems'
 import {
   COMPACT_SIDEBAR_WIDTH,
@@ -277,6 +278,27 @@ function AppsButton({ compact = false }) {
         <AppsDownloadModal open onClose={close} initialTab={openTab} installers={download.installers} initialPlatform={download.platform} />
       ) : null}
     </>
+  )
+}
+
+// Website on Windows only, once a release has a Windows build: the same
+// round as the Mac's, straight to the installer (no processor to choose).
+function WindowsAppDownloadButton({ compact = false }) {
+  const url = useWindowsAppDownload()
+  if (!url) return null
+  return (
+    <a
+      href={url}
+      className="glass-solid group relative inline-flex shrink-0 items-center justify-center size-8 rounded-full p-0 text-text cursor-pointer no-underline"
+      aria-label="Télécharger Tafac pour Windows"
+    >
+      <Icon icon="ph:download-simple" className="w-4 h-4" aria-hidden="true" />
+      {compact ? (
+        <CompactTooltip title="Tafac pour Windows" detail="Télécharger l’app" />
+      ) : (
+        <Tooltip title="Télécharger Tafac pour Windows" side="top-end" />
+      )}
+    </a>
   )
 }
 
@@ -593,6 +615,7 @@ function Sidebar({
               <Tooltip title="Réglages" side="top" />
             </button>
             <AppsButton />
+            <WindowsAppDownloadButton />
           </div>
         ) : null}
       </div>
@@ -684,6 +707,7 @@ function Sidebar({
                   <CompactTooltip title={userName || 'Mon compte'} detail={userSubtitle} />
                 </button>
                 <AppsButton compact />
+                <WindowsAppDownloadButton compact />
               </>
             ) : null}
           </div>
