@@ -3,6 +3,8 @@ import { buildGradesReport, summarizeAverage } from '../gradesReport'
 import { formatRank, nameGroupRanks } from '../gradesSubjects'
 import AverageSparkline from './AverageSparkline'
 import CardInfoTip from './CardInfoTip'
+import MaskedAverage from './MaskedAverage'
+import { useGradeView } from '../gradePrivacy'
 import {
   DEMO_AVERAGE_GRADE,
   GRADES_DISABLED_PILL_LABEL,
@@ -38,7 +40,7 @@ function AverageGradeHeader({ estimated = false, final = false, icon = null }) {
       ) : null}
       {/* The jury has ruled (ScoDoc's decision on the semester or its year). */}
       {final ? (
-        <span className="ml-[3px] inline-flex shrink-0 items-center rounded-full bg-brand-subtle px-2 py-[4px] font-body text-[12px] font-semibold leading-none text-text max-md:ml-0 max-md:px-[7px] max-md:text-[11px]">
+        <span className="glass-solid ml-[3px] inline-flex shrink-0 items-center rounded-full px-2 py-[4px] font-body text-[12px] font-semibold leading-none text-text max-md:ml-0 max-md:px-[7px] max-md:text-[11px]">
           {/* "Moyenne finale" on a phone too: the title beside it reads "Moyenne". */}
           <span className="max-md:hidden">Moyenne finale</span>
           <span className="md:hidden">finale</span>
@@ -78,7 +80,7 @@ function PocRank({ poc }) {
   return (
     <span className="flex min-w-0 items-center gap-[5px] leading-[1.06] text-[14px] font-medium text-text-muted max-md:text-[12px]">
       <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{text}</span>
-      <span className="shrink-0 rounded-full border border-dashed border-border-input px-[6px] py-[2px] text-[11px] font-semibold leading-none">{poc.hidden ? 'masqué' : 'estimé'}</span>
+      <span className="status-tag status-tag--carved status-tag--dashed shrink-0 rounded-full px-[6px] py-[2px] text-[11px] font-semibold leading-none">{poc.hidden ? 'masqué' : 'estimé'}</span>
       <span className="pointer-events-auto inline-flex">
         <CardInfoTip label="D’où vient ce rang ?">
           {poc.hidden ? (
@@ -96,11 +98,12 @@ function PocRank({ poc }) {
 // The average sits at the bottom left like the latest grade's value, with the
 // promo average (and the rank, if shown) under it. Pointer events pass through
 // to the evolution line drawn behind (its hover), and on to the card.
-function AverageGradeValues({ avgDisplay, promoDisplay, ranks = null, pocRank = null }) {
+// `hidden`: the average masked (Réglages › Notes), a tap shows it.
+export function AverageGradeValues({ avgDisplay, promoDisplay, ranks = null, pocRank = null, hidden = false }) {
   return (
     <div className="pointer-events-none relative z-10 flex-1 flex flex-col gap-[5px] justify-end min-w-0">
       <div className="flex items-end gap-[3px] leading-[1.06]">
-        <span className="font-display text-[37px] font-bold leading-none whitespace-nowrap max-md:text-[clamp(26px,8vw,32px)]">{avgDisplay}</span>
+        <MaskedAverage hidden={hidden} value={avgDisplay} className="font-display text-[37px] font-bold leading-none whitespace-nowrap max-md:text-[clamp(26px,8vw,32px)]" />
         <span className="text-[19px] font-medium leading-[1.06] whitespace-nowrap pb-[3px] max-md:pb-[2px] max-md:text-[15px]">/20</span>
       </div>
       {promoDisplay ? (
@@ -146,34 +149,39 @@ function DisabledWidgetAverageGrade({ visible, icon }) {
 // link: the card is read where it is, nothing to open on ScoDoc. Renders
 // nothing without an average.
 function LiveWidgetAverageGrade({ releve, visible, icon }) {
+  // Réglages › Notes: the average masked, and what of the promo shows.
+  const view = useGradeView()
   const data = useMemo(() => (releve ? summarizeAverage(releve) : null), [releve])
   // buildGradesReport leaves ranks out when the department hides them.
   const ranks = useMemo(() => {
+    if (!view.ranks) return null
     const report = releve ? buildGradesReport(releve) : null
     const rank = report?.status === 'ok' ? formatRank(report.rank) : null
     return rank ? { rank, groups: nameGroupRanks(report.groupRanks, releve.semestre?.groupes) } : null
-  }, [releve])
+  }, [releve, view.ranks])
   // The hidden rank's proof of concept, only where the flag is on.
-  const pocRank = useMemo(() => (releve && !ranks && isRankPocOn() ? describePocRank(releve) : null), [releve, ranks])
+  const pocRank = useMemo(() => (releve && view.ranks && !ranks && isRankPocOn() ? describePocRank(releve) : null), [releve, ranks, view.ranks])
 
   if (!data) {
     return null
   }
 
   const avgDisplay = String(parseFloat(data.average.toFixed(2)))
-  const promoDisplay = data.promoAverage != null ? String(parseFloat(data.promoAverage.toFixed(2))) : null
+  const promoDisplay = view.promoAverage && data.promoAverage != null ? String(parseFloat(data.promoAverage.toFixed(2))) : null
+  const hidden = !view.showAverage
 
   return (
     <article
       className={`${CARD_CLASSES} border-white bg-widget-bg flex flex-col gap-[6px] text-text ${visible ? 'widget-card-visible' : ''}`}
-      aria-label={`Moyenne générale${data.estimated ? ' approximative' : ''}: ${avgDisplay} sur 20${promoDisplay ? ` (promo: ${promoDisplay})` : ''}${ranks ? `, ${ranks.rank.spoken.toLowerCase()}` : ''}`}
+      aria-label={`Moyenne générale${data.estimated ? ' approximative' : ''}: ${hidden ? 'masquée' : `${avgDisplay} sur 20`}${promoDisplay ? ` (promo: ${promoDisplay})` : ''}${ranks ? `, ${ranks.rank.spoken.toLowerCase()}` : ''}`}
     >
-      {data.history?.length ? (
+      {/* Hidden with the average: the curve would give it away. */}
+      {!hidden && data.history?.length ? (
         // Behind the title and the number: from under the title to the bottom edge.
         <AverageSparkline history={data.history} semesterEnd={data.semesterEnd} className="absolute inset-x-0 top-[38px] bottom-0 max-md:top-[32px]" />
       ) : null}
       <AverageGradeHeader estimated={Boolean(data.estimated)} final={data.final} icon={icon} />
-      <AverageGradeValues avgDisplay={avgDisplay} promoDisplay={promoDisplay} ranks={ranks} pocRank={pocRank} />
+      <AverageGradeValues avgDisplay={avgDisplay} promoDisplay={promoDisplay} ranks={ranks} pocRank={pocRank} hidden={hidden} />
     </article>
   )
 }

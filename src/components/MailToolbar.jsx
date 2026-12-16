@@ -1,14 +1,14 @@
-import { Fragment } from 'react'
 import { Icon } from '@iconify/react'
 import Tooltip from './Tooltip'
 
-// A button in one of the glass pills; the composer's toolbar
-// (MailComposer) is built of the same.
-export const TOOLBAR_BUTTON_CLASSES = 'mobile-tab-bar-item group relative inline-flex h-9 w-10 max-sm:w-9 items-center justify-center rounded-full border-0 bg-transparent text-text cursor-pointer transition-[background-color] duration-150 ease-out disabled:cursor-default disabled:opacity-45'
+// A button in one of the toolbar's pills (.button-group, the app's joined
+// buttons, as the Planning's); the composer's toolbar (MailComposer) is
+// built of the same.
+export const TOOLBAR_BUTTON_CLASSES = 'button-group-item group max-sm:w-9'
 
 // The app's primary button (dark fill, as the composer's send): « Nouveau
 // message » over the list (MailPage).
-export const PRIMARY_COMPOSE_CLASSES = 'group relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full border-0 bg-text text-bg cursor-pointer shadow-[0_1px_2px_rgb(52_18_0/0.12),0_6px_16px_-8px_rgb(52_18_0/0.45)] transition-[transform,filter] duration-100 ease-out hover:brightness-110 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text'
+export const PRIMARY_COMPOSE_CLASSES = 'lent-button group inline-flex shrink-0 items-center justify-center gap-2 rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text'
 
 function ToolbarButton({ label, icon, iconClassName = '', onClick, disabled = false, pressed, tooltipSide = 'bottom' }) {
   return (
@@ -21,7 +21,7 @@ function ToolbarButton({ label, icon, iconClassName = '', onClick, disabled = fa
       onClick={onClick}
     >
       {/* The icon gives when pressed, not the button: its tooltip would too. */}
-      <Icon icon={icon} className={`size-[18px] shrink-0 transition-transform duration-100 ease-out group-active:scale-[0.86] ${iconClassName}`} aria-hidden="true" />
+      <Icon icon={icon} className={`size-[18px] shrink-0 ${iconClassName}`} aria-hidden="true" />
       {/* Desktop only: on a phone the bar is at the screen's foot. */}
       <Tooltip title={label} side={tooltipSide} className="max-4xl:hidden" />
     </button>
@@ -92,21 +92,19 @@ function MailToolbar({ message, multiple = false, folderKind = 'inbox', onReply,
   ]
 
   return (
-    <div role="toolbar" aria-label="Actions du mail" className={`flex items-center gap-2 4xl:flex-wrap ${className}`}>
+    // iOS app: each group is a pill of the system's glass (src/iosGlass.js).
+    <div role="toolbar" aria-label="Actions du mail" data-ios-glass="" className={`flex items-center gap-2 4xl:flex-wrap ${className}`}>
       {/* Keyed by place: a folder's own buttons swap in without a remount. */}
       {groups.map((group, index) => (
-        <div key={index} className="pointer-events-auto mobile-tab-bar flex items-center rounded-full p-[3px]">
-          {group.map((item, itemIndex) => (
-            <Fragment key={item.id}>
-              {itemIndex > 0 ? <span className="mail-toolbar-divider mx-[1px] h-[18px] w-px shrink-0" aria-hidden="true" /> : null}
-              {/* The panel's first and last groups keep their bubble inside it. */}
-              <ToolbarButton {...item} tooltipSide={index === 0 ? 'bottom-start' : index === groups.length - 1 ? 'bottom-end' : 'bottom'} />
-            </Fragment>
+        <div key={index} className="pointer-events-auto button-group">
+          {group.map((item) => (
+            // The panel's first and last groups keep their bubble inside it.
+            <ToolbarButton key={item.id} {...item} tooltipSide={index === 0 ? 'bottom-start' : index === groups.length - 1 ? 'bottom-end' : 'bottom'} />
           ))}
         </div>
       ))}
       {onClose ? (
-        <div className="pointer-events-auto mobile-tab-bar ml-auto flex items-center rounded-full p-[3px] max-4xl:hidden">
+        <div className="mail-toolbar-close pointer-events-auto button-group ml-auto">
           <ToolbarButton label="Fermer" icon="ph:x" onClick={onClose} tooltipSide="bottom-end" />
         </div>
       ) : null}

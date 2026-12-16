@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { plainSignatureHtml, normalizeCustomSignatureText, pickShownSignature, signatureClassName } from '../mailSignatureChoice'
 import { setMailSignatureEnabled, setMailSignatureKind, useMailSignaturePrefs, useMailSignatures, writeCustomMailSignature } from '../mailSignatureStore'
-import { MUTED_FILL_CLASSES, ROW_CLASSES } from '../settingsStyles'
+import { MUTED_FILL_CLASSES, WELL_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import SettingsGroup, { RowText } from './SettingsGroup'
 import MailSignatureContent from './MailSignatureContent'
 import Switch from './Switch'
+import SegmentedControl from './SegmentedControl'
 import { r } from '../register.js'
 
 // Réglages › Messagerie: the signature under the student's mails, on or
@@ -34,27 +35,13 @@ const SAVE_ERRORS = {
 
 function KindPicker({ value, onChange }) {
   return (
-    <div className={`flex gap-1 rounded-full ${MUTED_FILL_CLASSES} p-1`} role="group" aria-label="Signature utilisée">
-      {KINDS.map((choice) => {
-        const isActive = choice.id === value
-        return (
-          <button
-            key={choice.id}
-            type="button"
-            aria-pressed={isActive}
-            onClick={() => onChange(choice.id)}
-            className={`inline-flex h-8 min-w-0 flex-auto items-center justify-center rounded-full border px-3 text-[var(--color-text)] cursor-pointer transition-[background-color,box-shadow,border-color] duration-150 ease-in-out max-sm:px-2 ${
-              isActive
-                ? 'bg-widget-bg border-white dark:border-[rgba(255,255,255,0.08)] shadow-[0_1px_3px_rgba(0,0,0,0.06)]'
-                : 'bg-transparent border-transparent hover:bg-brand-subtle'
-            }`}
-          >
-            {/* The font on a span: index.css gives buttons `font: inherit`, outside Tailwind's layers. */}
-            <span className="truncate font-body text-[14px] font-medium leading-none max-sm:text-[13px]">{choice.label}</span>
-          </button>
-        )
-      })}
-    </div>
+    <SegmentedControl
+      size="sm"
+      options={KINDS.map((choice) => ({ value: choice.id, label: choice.label }))}
+      value={value}
+      onChange={onChange}
+      label="Signature utilisée"
+    />
   )
 }
 
@@ -99,7 +86,7 @@ function CustomSignatureEditor({ saved, maxLength, draft, onDraftChange }) {
           maxLength={maxLength * 2}
           spellCheck
           placeholder={'Camille Martin\nBUT Informatique, 2e année'}
-          className={`min-h-[104px] w-full resize-y corners-[12px] border border-[var(--color-border)] bg-widget-bg px-3 py-[9px] font-body text-[15px] font-medium leading-[1.45] text-[var(--color-text)] outline-none placeholder:text-text-50 focus-visible:ring-2 focus-visible:ring-brand/45 ${tooLong ? 'border-[#b91c1c] dark:border-[var(--color-error)]' : ''}`}
+          className={`field min-h-[104px] w-full resize-y corners-[12px] px-3 py-[9px] font-body text-[15px] font-medium leading-[1.45] text-[var(--color-text)] placeholder:text-text-50 ${tooLong ? 'border-[#b91c1c] dark:border-[var(--color-error)]' : ''}`}
         />
       </label>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -148,18 +135,18 @@ function MailSignatureSettings({ autoSignature }) {
       </label>
       {/* Unfolds with the switch (its grid row from 0fr to 1fr); folded, inert. */}
       <div
-        className={`grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${enabled ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+        className={`settings-unfold grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${enabled ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
         inert={!enabled}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="flex flex-col gap-4 border-t border-[var(--color-border)] px-4 pb-4 pt-[13px]">
+          <div className="flex flex-col gap-4 px-4 pb-4 pt-[13px]">
             <KindPicker value={kind} onChange={setMailSignatureKind} />
             {kind === 'custom' ? (
               <CustomSignatureEditor saved={savedCustom} maxLength={data?.maxLength ?? 2000} draft={customText} onDraftChange={setDraft} />
             ) : null}
             <div className="flex flex-col gap-[7px]">
               <span className="font-body text-[13px] font-semibold leading-none text-text-60">Aperçu</span>
-              <div className={`corners-[12px] ${MUTED_FILL_CLASSES} px-4 py-3 font-body text-[16px] text-[var(--color-text)]`}>
+              <div className={`corners-[12px] ${WELL_CLASSES} px-4 py-3 font-body text-[16px] text-[var(--color-text)]`}>
                 <p className="m-0 text-text-50">Bonjour,</p>
                 <div className={`${signatureClassName(preview)} !my-[10px] [&_.mail-composer-signature-logos_img]:h-7`}>
                   <MailSignatureContent value={preview} />

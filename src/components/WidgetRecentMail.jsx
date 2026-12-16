@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
+import { Skeleton } from 'skullet/react'
 import { useWidgetLoadReport } from '../analytics'
 import { publishBriefingSource } from '../briefingSources'
 import { getRecentMail } from '../entApi'
+import { useSkeletonsForced, SAMPLE_MESSAGES } from '../skeletonSamples'
 import useFitListItems from '../useFitListItems'
+import { usePageReturn, usePageShown } from '../pageVisit'
+import { usePullRefresh } from '../usePullRefresh'
 import { addressMenuItems } from '../contextMenuItems'
 import { copyToClipboard, useContextMenu } from '../useContextMenu'
 import WidgetListStatus from './WidgetListStatus'
@@ -60,25 +64,10 @@ function MailHeader({ unreadCount = 0, icon = null }) {
       {icon ? <img src={icon} alt="" width="22" height="22" draggable="false" className="mr-[3px] size-[22px] shrink-0 select-none" aria-hidden="true" /> : null}
       <span className="m-0 min-w-0 leading-[1.06] text-base font-medium text-text-muted overflow-hidden text-ellipsis whitespace-nowrap max-md:text-[15px]">Mails récents</span>
       {unreadCount > 0 ? (
-        <span className="mail-unread-pill ml-[3px] inline-flex items-center justify-center min-w-[18px] h-[18px] px-[6px] rounded-full text-[11px] font-semibold leading-none tabular-nums shrink-0" aria-label={`${unreadCount} non lu${unreadCount > 1 ? 's' : ''}`}>
+        <span className="lent-button lent-button--tag mail-unread-pill ml-[3px] inline-flex items-center justify-center min-w-[18px] h-[18px] px-[6px] rounded-full text-[11px] font-semibold leading-none tabular-nums shrink-0" aria-label={`${unreadCount} non lu${unreadCount > 1 ? 's' : ''}`}>
           {unreadCount > 99 ? '99+' : unreadCount}
         </span>
       ) : null}
-    </div>
-  )
-}
-
-function MailRowsPlaceholder() {
-  return (
-    <div className="flex-1 flex flex-col gap-1 -mx-1.5" role="status" aria-label="Chargement des mails">
-      {[['w-[38%]', 'w-[78%]'], ['w-[30%]', 'w-[64%]']].map(([senderWidth, subjectWidth]) => (
-        <div key={senderWidth} className={ROW_CLASSES} aria-hidden="true">
-          <span className={`text-placeholder-shimmer row-span-2 block size-5 rounded-[6px] ${SHIMMER_CLASSES}`} />
-          <span className={`text-placeholder-shimmer block h-2.5 rounded-full ${senderWidth} ${SHIMMER_CLASSES}`} />
-          <span className={`text-placeholder-shimmer block h-2.5 w-8 rounded-full ${SHIMMER_CLASSES}`} />
-          <span className={`text-placeholder-shimmer block h-2 rounded-full col-span-2 ${subjectWidth} ${SHIMMER_CLASSES}`} />
-        </div>
-      ))}
     </div>
   )
 }
@@ -119,7 +108,7 @@ function MailRow({ message, fallbackHref, now, onOpen = null }) {
       <span className="col-start-2 col-span-2 flex min-w-0 items-center gap-[6px]">
         <span className={`min-w-0 truncate text-[14px] leading-[1.15] max-md:text-[13.5px] ${unread ? 'font-semibold text-text' : 'font-medium text-text-70'}`}>{subject}</span>
         {message.count > 1 ? (
-          <span className="shrink-0 rounded-full bg-bg-muted px-[5px] text-[10.5px] font-semibold leading-[15px] text-text-muted tabular-nums" aria-label={`${message.count} mails`}>{message.count}</span>
+          <span className="glass-solid shrink-0 rounded-full px-[5px] text-[10.5px] font-semibold leading-[15px] text-text-muted tabular-nums" aria-label={`${message.count} mails`}>{message.count}</span>
         ) : null}
         {unread ? <span className="mail-unread-dot size-[6px] shrink-0 rounded-full" aria-hidden="true" /> : null}
       </span>
@@ -185,6 +174,7 @@ function MailRow({ message, fallbackHref, now, onOpen = null }) {
 // itself). Without it (no in-app mail page), the card leads to the webmail
 // as before.
 function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, icon = null, large = false }) {
+  const skeletonsForced = useSkeletonsForced()
   const [loadedState, setState] = useState({ status: 'loading', unreadCount: null, webmailHref: null, messages: [] })
   const state = preview ?? loadedState
   const [storedWebmailHref, setStoredWebmailHref] = useState(() => readStoredHref(WEBMAIL_HREF_KEY))
@@ -194,15 +184,17 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
   const [listRef] = useFitListItems()
   useWidgetLoadReport('mail', preview ? null : getLoadOutcome(state))
 
-  const loadMail = useCallback(async ({ background = false } = {}) => {
+  const loadMail = useCallback(async ({ background = false, fresh = false } = {}) => {
     if (loadingRef.current) return
     loadingRef.current = true
     if (!background) {
       setState((current) => ({ ...current, status: 'loading' }))
     }
 
+    let old = false
     try {
-      const result = await getRecentMail()
+      const result = await getRecentMail({ fresh })
+      old = result.refreshing === true
       lastLoadAtRef.current = Date.now()
       setNow(new Date())
       if (result.webmailHref) {
@@ -214,14 +206,22 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
     } finally {
       loadingRef.current = false
     }
+    // An old list the app gave as it opened (src-tauri/src/head_start.rs):
+    // shown, and the one that comes replaces it.
+    if (old && !fresh) {
+      void loadMail({ background: true, fresh: true })
+    }
   }, [])
 
   useEffect(() => {
     if (!preview) void loadMail()
   }, [loadMail, preview])
 
+  // While the card's page is shown: kept behind another (the iOS app,
+  // src/pageVisit.js) it asks nothing, and catches up as the page is back.
+  const shown = usePageShown()
   useEffect(() => {
-    if (preview || (state.status !== 'ok' && state.status !== 'error')) return undefined
+    if (!shown || preview || (state.status !== 'ok' && state.status !== 'error')) return undefined
 
     function refreshIfStale() {
       if (document.visibilityState !== 'visible') return
@@ -236,7 +236,13 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
       window.clearInterval(intervalId)
       document.removeEventListener('visibilitychange', refreshIfStale)
     }
-  }, [loadMail, preview, state.status])
+  }, [loadMail, preview, state.status, shown])
+  // Pulled down with its page (the iOS app).
+  usePullRefresh(() => loadMail({ background: true }))
+  usePageReturn(() => {
+    if (preview || (state.status !== 'ok' && state.status !== 'error')) return
+    if (Date.now() - lastLoadAtRef.current >= MAIL_REFRESH_MS) void loadMail({ background: true })
+  })
 
   // Unread count, so the busier of mail and deadlines can go first.
   useEffect(() => {
@@ -287,14 +293,18 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
 
       <MailHeader unreadCount={unreadCount} icon={icon} />
 
-      {state.status === 'loading' ? <MailRowsPlaceholder /> : null}
-
-      {state.status === 'ok' && messages.length > 0 ? (
-        <ul ref={large ? listRef : null} className={`flex-1 flex flex-col gap-1 min-h-0 m-0 p-0 list-none -mx-1.5 ${large ? LARGE_LIST_CLASSES : ''}`} aria-label="Derniers mails reçus">
-          {messages.map((message, index) => (
-            <MailRow key={message.id ?? index} message={message} fallbackHref={webmailHref} now={now} onOpen={inApp ? onOpenMail : null} />
-          ))}
-        </ul>
+      {/* Loading: a skeleton (skullet) of the last rows shown (`id`, kept
+          across visits), of sample rows before there were any. */}
+      {state.status === 'loading' || (state.status === 'ok' && messages.length > 0) ? (
+        <Skeleton loading={skeletonsForced || undefined} data={state.status === 'ok' ? messages : null} sample={SAMPLE_MESSAGES} id={large ? 'home-mail' : 'dashboard-mail'} label="Chargement des mails" className="flex min-h-0 flex-1 flex-col">
+          {(shown) => (
+            <ul ref={large ? listRef : null} className={`flex-1 flex flex-col gap-1 min-h-0 m-0 p-0 list-none -mx-1.5 ${large ? LARGE_LIST_CLASSES : ''}`} aria-label="Derniers mails reçus">
+              {shown.map((message, index) => (
+                <MailRow key={message.id ?? index} message={message} fallbackHref={webmailHref} now={now} onOpen={inApp ? onOpenMail : null} />
+              ))}
+            </ul>
+          )}
+        </Skeleton>
       ) : null}
 
       {state.status === 'ok' && messages.length === 0 ? (

@@ -89,7 +89,7 @@ export const features = {
   // « Certificat de scolarité » in Réglages › Compte, from MonDossierWeb.
   schoolCertificate: true,
   // « Scanner ma présence » on the home page: the SIUAPS attendance QR
-  // (src/attendanceQr.js). Needs attendanceQrOrigin and moodle.wayfEntityId.
+  // (src/attendanceQr.js). Needs attendanceQrOrigin, and the same site in the gateway (launch/targets.rs).
   attendanceQr: true,
   // « Dernière note » at the bottom of the sidebar, opening « Mes notes » on
   // that grade (needs `grades`). Off: the dashboard's card already shows it.

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '@iconify/react'
 import universityConfig from '@university'
+import { isNativeApp } from '../desktopApp'
 import { parseAttendanceQr } from '../attendanceQr'
 import { ENT_AUTH_PREFIX } from '../entApi'
 
@@ -128,7 +129,10 @@ function AttendanceScanner({ onClose }) {
 function AttendanceScanButton() {
   const [open, setOpen] = useState(false)
 
-  if (!universityConfig.features?.attendanceQr || !QR_ORIGIN) return null
+  // shortcut: website and PWA only. The apps' window can't post the sign-in
+  // form to another site (src-tauri/src/links.rs); needs an in-app view of
+  // APSOLU, as Moodle's, to offer it there.
+  if (!universityConfig.features?.attendanceQr || !QR_ORIGIN || isNativeApp()) return null
 
   return (
     <>

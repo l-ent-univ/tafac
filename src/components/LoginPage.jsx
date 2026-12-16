@@ -1,31 +1,36 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '@iconify/react'
 import universityConfig from '@university'
 import loginHands from '../assets/login/login-hands.webp'
-import LentButton from './LentButton'
 import BetaTag from './BetaTag'
 import LogoBut1 from './LogoBut1'
 import AboutModal from './AboutModal'
 import PapillonBadge from './PapillonBadge'
 import ServiceNotice from './ServiceNotice'
+import LoginForm, { FormStep, LINK_CLASS } from './LoginForm'
+import UniversityPicker from './UniversityPicker'
+import { isDesktopApp, isIosApp } from '../desktopApp'
+import { iosPasswordNote } from '../iosSignInNote'
 import { APP_NAME } from '../seo'
-import { getListedUniversities, getLoadedUniversityId, writeUniversityChoice } from '../universityRuntime'
+import { getListedUniversities, getLoadedUniversityId, openUniversityLogin } from '../universityRuntime'
 import { r } from '../register.js'
+
+// The fields' look, with the form (LoginForm).
+export { FIELD_CLASS } from './LoginForm'
 
 const universityLogo = universityConfig.branding.logo
 const universityLogoAlt = universityConfig.branding.logoAlt ?? universityConfig.university?.name ?? ''
 // A square badge (branding.logoShape) shows taller than a wordmark.
 const universityLogoSquare = universityConfig.branding.logoShape === 'square'
-const passwordNote = universityConfig.branding.loginPasswordNote ?? null
+const IS_DESKTOP_APP = isDesktopApp()
+const IS_IOS_APP = isIosApp()
+// The iOS app keeps the password in the Keychain: its own note
+// (src/iosSignInNote.js).
+const brandingPasswordNote = universityConfig.branding.loginPasswordNote ?? null
 const repoUrl = universityConfig.branding.about?.repoUrl ?? null
 const loginLinks = universityConfig.links ?? {}
 // "Mot de passe oublié" / "Activer mon compte" under the button, hidden for now.
 const SHOW_ACCOUNT_LINKS = false
-
-// Pill fields like the rest of the app's inputs, in the widget colour so they
-// stand out on the page. Focus keeps the app-wide outline (index.css).
-const FIELD_CLASS = 'box-border w-full min-h-[52px] rounded-full border border-border-input bg-widget-bg px-[18px] py-[15px] text-base leading-none text-text font-body transition-[border-color,box-shadow] duration-150 hover:border-text-30 focus-visible:border-text-60'
-const LINK_CLASS = 'corners-[4px] text-[14px] font-medium leading-[1.2] text-text-70 underline decoration-text-30 underline-offset-[3px] transition-colors duration-120 hover:text-text hover:decoration-current font-body'
 
 // No university picked yet (tafac.fr serves them all): the page lists them
 // instead of the form. Each one is a link to its form (openUniversityLogin).
@@ -36,99 +41,24 @@ const isPicker = universityConfig.neutral === true
 const otherUniversities = isPicker
   ? []
   : getListedUniversities().filter((entry) => entry.id !== getLoadedUniversityId())
-// A university's link: /<slug> (its landing page, for search engines and a
-// new tab), but a plain click goes straight to its form: picked, then the
-// page boots again for it (src/universityBoot.js) on the login page.
-function openUniversityLogin(event, entry) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  writeUniversityChoice(entry.id)
-  window.location.assign('/login')
-}
-const issuesUrl = repoUrl ? `${repoUrl.replace(/\/$/, '')}/issues` : null
-// The guide to adding a university, in the repo.
-const addUniversityUrl = repoUrl ? `${repoUrl.replace(/\/$/, '')}/blob/main/docs/ADDING_A_UNIVERSITY.md` : null
-// From this many universities, a search field over the list.
-const PICKER_SEARCH_FROM = 6
-
-// The picker: a pill per university, like the form's fields (its logo, its
-// name, its address). A search field once the list is long; a way to ask
-// for a missing university.
-function UniversityPicker() {
-  const universities = getListedUniversities()
-  const [query, setQuery] = useState('')
-  const shown = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    if (!needle) return universities
-    return universities.filter((entry) => `${entry.name} ${entry.shortName ?? ''} ${entry.slug}`.toLowerCase().includes(needle))
-  }, [query, universities])
-
-  return (
-    <div className="mt-6 flex w-full flex-col gap-3">
-      {universities.length >= PICKER_SEARCH_FROM ? (
-        <div className="relative">
-          <Icon icon="ph:magnifying-glass" className="pointer-events-none absolute left-[18px] top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
-          <input
-            type="search"
-            className={`${FIELD_CLASS} pl-11`}
-            placeholder="Chercher une université"
-            aria-label="Chercher une université"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-      ) : null}
-      <nav className="flex flex-col gap-2.5" aria-label="Universités">
-        {shown.map((entry) => (
-          <a
-            key={entry.id}
-            className="group box-border flex min-h-[76px] items-center gap-4 rounded-full border border-border-input bg-widget-bg py-3 pl-6 pr-5 text-left text-text no-underline transition-[border-color] duration-150 hover:border-text-30 focus-visible:border-text-60 max-md:gap-3 max-md:pl-5 max-md:pr-4"
-            href={`/${entry.slug}`}
-            onClick={(event) => openUniversityLogin(event, entry)}
-          >
-            <span className="flex h-11 w-[120px] shrink-0 items-center justify-start max-md:w-[96px]">
-              {entry.logoUrl ? (
-                <img className="block max-h-full w-auto max-w-full object-contain dark:invert" src={entry.logoUrl} alt="" />
-              ) : (
-                <Icon icon="ph:graduation-cap" className="h-7 w-7 text-text" aria-hidden="true" />
-              )}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-[16px] font-bold leading-[1.2]">{entry.name}</span>
-              <span className="truncate text-[13px] font-medium leading-[1.2] text-text-muted font-body">tafac.fr/{entry.slug}</span>
-            </span>
-            <Icon icon="ph:caret-right" className="h-5 w-5 shrink-0 text-text-muted transition-colors duration-150 group-hover:text-text" aria-hidden="true" />
-          </a>
-        ))}
-        {universities.length === 0 ? (
-          <p className="m-0 text-sm font-medium text-text-muted font-body">Aucune université disponible pour le moment</p>
-        ) : null}
-        {universities.length > 0 && shown.length === 0 ? (
-          <p className="m-0 py-2 text-sm font-medium text-text-muted font-body">Aucune université ne correspond</p>
-        ) : null}
-      </nav>
-      {issuesUrl ? (
-        <p className="m-0 mt-2 text-[13px] font-medium leading-[1.4] text-text-muted font-body">
-          {r("Ton université n'est pas dans la liste", "Votre université n'est pas dans la liste")}{'\u202f'}?{' '}
-          <a className={LINK_CLASS} href={issuesUrl} target="_blank" rel="noopener noreferrer">{r('Dis-le-nous', 'Dites-le-nous')}</a>
-          {' '}ou{' '}
-          <a className={LINK_CLASS} href={addUniversityUrl} target="_blank" rel="noopener noreferrer">{r('ajoute-la', 'ajoutez-la')}</a>
-        </p>
-      ) : null}
-    </div>
-  )
-}
 
 function LoginPage({
   credentials,
   checking,
   errorMessage,
+  noticeMessage = '',
+  requireOTP = false,
+  otpMethods = null,
+  otpSent = null,
+  otpSending = null,
   onCredentialsChange,
+  onSendOtp,
+  onCancelOtp,
   onDemoLogin,
   onSubmit,
 }) {
-  const [showPassword, setShowPassword] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const passwordNote = brandingPasswordNote && IS_IOS_APP ? iosPasswordNote() : brandingPasswordNote
 
   function handleDemoLinkClick() {
     setAboutOpen(false)
@@ -174,13 +104,13 @@ function LoginPage({
         onDemoLinkClick={handleDemoLinkClick}
       />
 
-      <div className="relative isolate flex min-h-screen min-w-0 flex-[1_1_auto] flex-col bg-[#f5f3ed] dark:bg-bg max-4xl:w-full">
+      <div className="login-right-panel relative isolate flex min-h-screen min-w-0 flex-[1_1_auto] flex-col bg-[#f5f3ed] dark:bg-bg max-4xl:w-full">
         {/* In the flow rather than pinned over the form, so nothing overlaps
             on short or narrow screens. */}
         <div className="flex shrink-0 items-center justify-end gap-3 px-6 pt-6 max-3xl:px-5 max-3xl:pt-5 max-md:px-4 max-md:pt-4">
           <button
             type="button"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/70 bg-widget-bg/60 text-text-muted transition-colors duration-120 hover:bg-widget-bg hover:text-text"
+            className="glass-solid inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-text-muted transition-colors duration-120 hover:text-text"
             onClick={() => setAboutOpen(true)}
             aria-label="À propos"
           >
@@ -190,26 +120,21 @@ function LoginPage({
 
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-4 max-3xl:px-5 max-md:justify-start max-md:px-4 max-md:pt-8 max-md:pb-8">
           <div className="flex w-full max-w-[420px] flex-col items-center gap-7 max-md:gap-6">
-            {/* The left panel (its app logo, Papillon's badge and tagline)
-                is hidden below 4xl: all three here instead. */}
-            <div className="hidden flex-col items-center gap-3 text-center max-4xl:flex">
-              <div className="flex flex-col items-center gap-1.5">
-                <LogoBut1 className="h-10" />
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <BetaTag />
-                  <PapillonBadge className="text-text-muted hover:text-text" />
-                </div>
-              </div>
-              <p className="m-0 text-[15px] font-medium leading-[1.25] text-text-muted font-body">{r('Cours, notes et services de ton université', 'Cours, notes et services de votre université')}</p>
+            {/* Compact (no left panel): Tafac's logo and its BÊTA, one row
+                over the title. No BÊTA in the iOS app (an App Store app
+                isn't a beta). */}
+            <div className="hidden items-center justify-center gap-2.5 max-4xl:flex">
+              <LogoBut1 className="h-10" />
+              {IS_IOS_APP ? null : <BetaTag />}
             </div>
 
             <div className="flex w-full flex-col items-center text-center">
-              <header className="flex flex-col items-center gap-5">
+              <header className="flex flex-col items-center gap-5 max-4xl:gap-0">
                 {/* What Tafac works with, over the title: the university's
                     logo under "Compatible avec" rather than as the form's
                     header (Tafac isn't the university's). */}
                 {universityLogo ? (
-                  <div className="flex flex-col items-center gap-2">
+                  <div className="flex flex-col items-center gap-2 max-4xl:hidden">
                     <span className="text-[12px] font-medium leading-none text-text-muted font-body">Compatible avec</span>
                     <img
                       className={`block w-auto max-w-[180px] object-contain dark:invert ${universityLogoSquare ? 'h-[72px]' : 'h-10'}`}
@@ -219,13 +144,35 @@ function LoginPage({
                   </div>
                 ) : null}
 
-                <div className="flex flex-col items-center gap-2 text-text">
-                  <h2 className="m-0 text-[32px] leading-none max-md:text-[28px]">Connexion</h2>
-                  <p className="m-0 text-[15px] font-medium leading-[1.35] text-text-70 font-body">
-                    {isPicker
-                      ? r('Choisis ton université', 'Choisissez votre université')
-                      : r("Utilise tes codes fournis par ton établissement d'enseignement supérieur", "Utilisez vos codes fournis par votre établissement d'enseignement supérieur")}
-                  </p>
+                {/* The title of the step shown; what the identifiers are
+                    goes with them only. Folded like the form's steps, so
+                    the page glides from one to the other. */}
+                <div className="flex flex-col items-center text-text">
+                  <FormStep open={!requireOTP}>
+                    <h2 className="m-0 text-[32px] leading-none max-md:text-[28px]">Connexion</h2>
+                  </FormStep>
+                  <FormStep open={requireOTP}>
+                    <h2 className="m-0 text-balance text-[32px] leading-[1.05] max-md:text-[28px]">Double authentification</h2>
+                  </FormStep>
+                  <FormStep open={!requireOTP}>
+                    <p className={`m-0 pt-2 text-[15px] font-medium leading-[1.35] text-text-70 font-body ${universityLogo && !isPicker ? 'max-4xl:hidden' : ''}`}>
+                      {isPicker
+                        ? r('Choisis ton université', 'Choisissez votre université')
+                        : r("Utilise tes codes fournis par ton établissement d'enseignement supérieur", "Utilisez vos codes fournis par votre établissement d'enseignement supérieur")}
+                    </p>
+                    {/* Compact: which codes and the university's logo on one
+                        line, in place of the sentence and the logo's block. */}
+                    {universityLogo && !isPicker ? (
+                      <p className="m-0 hidden items-center justify-center gap-2 pt-2.5 text-[15px] font-medium leading-none text-text-70 font-body max-4xl:flex">
+                        <span>{r('Avec tes identifiants', 'Avec vos identifiants')}</span>
+                        <img
+                          className={`block w-auto max-w-[140px] object-contain dark:invert ${universityLogoSquare ? 'h-9' : 'h-6'}`}
+                          src={universityLogo}
+                          alt={universityLogoAlt}
+                        />
+                      </p>
+                    ) : null}
+                  </FormStep>
                 </div>
               </header>
 
@@ -233,74 +180,34 @@ function LoginPage({
                   form; none on the neutral picker. */}
               <ServiceNotice className="mt-5" />
 
+              {/* Why the student is here again (the session expired): said
+                  calmly, not as an error, until they sign in or one comes. */}
+              {noticeMessage && !errorMessage && !requireOTP ? (
+                <p className="m-0 mt-5 flex items-center justify-center gap-1.5 text-[14px] font-medium leading-[1.35] text-text-muted font-body" role="status">
+                  <Icon icon="ph:clock-counter-clockwise" className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {noticeMessage}
+                </p>
+              ) : null}
+
               {isPicker ? <UniversityPicker /> : null}
 
               {isPicker ? null : (
                 <>
-                {/* Real form with labelled username/current-password fields and a
-                    submit button, so password managers recognize and offer to save
-                    the login. */}
-                <form className="mt-6 flex w-full flex-col" onSubmit={onSubmit}>
-                  <div className="flex flex-col gap-4">
-                    <div className="flex flex-col gap-[7px]">
-                      <label htmlFor="login-username" className="pl-[18px] text-left text-[13px] font-semibold leading-none text-text-70 font-body">Identifiant</label>
-                      <input
-                        id="login-username"
-                        name="username"
-                        className={FIELD_CLASS}
-                        autoComplete="username"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        type="text"
-                        value={credentials.username}
-                        onChange={(event) => onCredentialsChange('username', event.target.value)}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-[7px]">
-                      <label htmlFor="login-password" className="pl-[18px] text-left text-[13px] font-semibold leading-none text-text-70 font-body">Mot de passe</label>
-                      <div className="relative">
-                        <input
-                          id="login-password"
-                          name="password"
-                          className={`${FIELD_CLASS} pr-[52px]`}
-                          autoComplete="current-password"
-                          type={showPassword ? 'text' : 'password'}
-                          value={credentials.password}
-                          onChange={(event) => onCredentialsChange('password', event.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="absolute right-[5px] top-1/2 flex h-[42px] w-[42px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-text-muted transition-colors duration-120 hover:bg-text/6 hover:text-text"
-                          onClick={() => setShowPassword((v) => !v)}
-                          aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                          aria-controls="login-password"
-                          tabIndex={-1}
-                        >
-                          <Icon icon={showPassword ? 'ph:eye-slash' : 'ph:eye'} className="h-[18px] w-[18px]" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Collapses to nothing when empty: its spacing sits inside
-                      the clipped row, so the button doesn't jump. */}
-                  <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${errorMessage ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-                    <div className="overflow-hidden">
-                      <div className="pt-4" role="alert">
-                        <div className={`flex items-start gap-[10px] corners-[14px] border border-error/20 bg-error-bg px-4 py-3 text-error transition-opacity duration-200 ${errorMessage ? 'opacity-100' : 'opacity-0'}`}>
-                          <Icon icon="ph:warning-circle-fill" className="mt-px h-4 w-4 shrink-0" aria-hidden="true" />
-                          <p className="m-0 text-sm font-semibold leading-[1.3] font-body">{errorMessage}</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <LentButton type="submit" className="mt-5 min-h-[52px]! w-full text-[16px]!" loading={checking}>
-                    Se connecter
-                  </LentButton>
-                </form>
+                {/* The form itself (LoginForm): the identifiers, the code
+                    step, the errors, the button. */}
+                <LoginForm
+                  credentials={credentials}
+                  checking={checking}
+                  errorMessage={errorMessage}
+                  requireOTP={requireOTP}
+                  otpMethods={otpMethods}
+                  otpSent={otpSent}
+                  otpSending={otpSending}
+                  onCredentialsChange={onCredentialsChange}
+                  onSendOtp={onSendOtp}
+                  onCancelOtp={onCancelOtp}
+                  onSubmit={onSubmit}
+                />
 
                 {SHOW_ACCOUNT_LINKS && (loginLinks.forgotPassword || loginLinks.activateAccount) ? (
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
@@ -317,12 +224,22 @@ function LoginPage({
                   </div>
                 ) : null}
 
-                {/* What happens to the password. */}
+                {/* What happens to the password: a card; compact, a plain
+                    line under the button (none in the desktop app, whose
+                    own note is there already). */}
                 {passwordNote ? (
-                  <p className="m-0 mt-5 box-border w-full corners-[16px] border border-border bg-widget-bg px-4 py-3 text-[13px] font-medium leading-[1.4] text-text-muted font-body">
-                    <Icon icon="ph:lock" className="mr-[6px] inline-block h-[14px] w-[14px] align-[-2px]" aria-hidden="true" />
-                    {passwordNote}
-                  </p>
+                  <>
+                    <p className="glass-solid m-0 mt-5 box-border w-full corners-[16px] border px-4 py-3 text-[13px] font-medium leading-[1.4] text-text-muted font-body max-4xl:hidden">
+                      <Icon icon="ph:lock" className="mr-[6px] inline-block h-[14px] w-[14px] align-[-2px]" aria-hidden="true" />
+                      {passwordNote}
+                    </p>
+                    {IS_DESKTOP_APP ? null : (
+                      <p className="m-0 mt-3 hidden text-balance text-center text-[13px] font-medium leading-[1.4] text-text-muted font-body max-4xl:block">
+                        <Icon icon="ph:lock" className="mr-[5px] inline-block h-[13px] w-[13px] align-[-2px]" aria-hidden="true" />
+                        {passwordNote}
+                      </p>
+                    )}
+                  </>
                 ) : null}
 
                 </>
@@ -364,6 +281,10 @@ function LoginPage({
               </div>
             </div>
           ) : null}
+
+          <span className="hidden max-4xl:inline-flex">
+            <PapillonBadge className="text-text-muted hover:text-text" />
+          </span>
 
           <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12px] font-medium leading-[1.4] text-text-muted font-body" aria-label="Copyright">
             <span>{universityConfig.branding.loginFooterLine}</span>

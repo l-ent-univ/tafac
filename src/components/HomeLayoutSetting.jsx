@@ -3,6 +3,7 @@ import { Icon } from '@iconify/react'
 import appsIcon from '../assets/home-icons/apps.png'
 import assiduityIcon from '../assets/home-icons/assiduity.png'
 import averageIcon from '../assets/home-icons/average.png'
+import bdeIcon from '../assets/home-icons/bde.png'
 import calendarIcon from '../assets/home-icons/calendar.png'
 import gradesIcon from '../assets/home-icons/grades.png'
 import homeworkIcon from '../assets/home-icons/homework.png'
@@ -20,6 +21,7 @@ const CARD_ICONS = {
   latestGrade: gradesIcon,
   deadlines: homeworkIcon,
   assiduity: assiduityIcon,
+  bde: bdeIcon,
 }
 
 // A tile's place in the miniature's grid (layoutHomeCards).
@@ -47,9 +49,9 @@ function CardTile({ widget, onToggle, refusing = null, className = '' }) {
       role="switch"
       aria-checked={shown}
       onClick={() => onToggle(widget)}
-      className={`${refusing ? 'home-tile-refuse ' : ''}group relative flex min-w-0 flex-col items-start justify-between gap-2 corners-[14px] border p-[10px] text-left cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text ${shown
-        ? 'border-white bg-widget-bg shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_3px_10px_rgba(0,0,0,0.1)] dark:border-[var(--color-border)]'
-        : 'border-dashed border-text-30 bg-transparent hover:border-text-50 hover:bg-widget-bg/40'} ${className}`}
+      className={`${refusing ? 'home-tile-refuse ' : ''}group relative flex min-w-0 flex-col items-start justify-between gap-2 corners-[14px] p-[10px] text-left cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text ${shown
+        ? 'glass-solid'
+        : 'engraved border-transparent'} ${className}`}
     >
       <img
         src={CARD_ICONS[widget.id]}
@@ -84,7 +86,10 @@ function CardTile({ widget, onToggle, refusing = null, className = '' }) {
 // cours » down the left beside « Moyenne » over « Mails », then
 // « Dernières notes » beside « Échéances ». Each card is a switch; only the
 // cards this student can get are drawn, the others close up.
-function HomeLayoutSetting({ widgets, onChange, wallpaperSrc = null, firstName = '' }) {
+// `appsBelow`: the page lists every application under its cards
+// (src/homeLayout.js); the miniature has the list's cards there, and no
+// favourites' row.
+function HomeLayoutSetting({ widgets, onChange, wallpaperSrc = null, firstName = '', appsBelow = false }) {
   const byId = Object.fromEntries(widgets.map((widget) => [widget.id, widget]))
   const place = layoutHomeCards(widgets.map((widget) => widget.id))
   const shownCount = widgets.filter((widget) => widget.visible).length
@@ -120,7 +125,7 @@ function HomeLayoutSetting({ widgets, onChange, wallpaperSrc = null, firstName =
         </span>
       </div>
 
-      <div className="overflow-hidden modal-inner-corners border border-white bg-bg shadow-[0_1px_3px_rgba(0,0,0,0.06)] dark:border-[var(--color-border)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.3)]">
+      <div className="glass-solid glass--quiet overflow-hidden modal-inner-corners border">
         {/* The band: not a card, always there. */}
         <div
           aria-hidden="true"
@@ -153,18 +158,33 @@ function HomeLayoutSetting({ widgets, onChange, wallpaperSrc = null, firstName =
         </div>
 
         <div className="flex flex-col gap-[10px] p-3">
-          {/* « Applications »: the favourites' tiles. */}
-          <div className="flex items-center gap-[6px]" aria-hidden="true">
-            {[0, 1, 2, 3, 4].map((index) => (
-              <span key={index} className="size-[22px] shrink-0 corners-[7px] bg-text-30 opacity-40" />
-            ))}
-          </div>
+          {appsBelow ? null : (
+            // « Applications »: the favourites' tiles.
+            <div className="flex items-center gap-[6px]" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((index) => (
+                <span key={index} className="size-[22px] shrink-0 corners-[7px] bg-text-30 opacity-40" />
+              ))}
+            </div>
+          )}
 
           <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] auto-rows-[minmax(72px,auto)] gap-2">
             {HOME_CARD_ORDER.filter((id) => byId[id]).map((id) => (
               <CardTile key={id} {...tileProps(id)} className={PLACE_CLASSES[place[id]]} />
             ))}
           </div>
+
+          {appsBelow ? (
+            // « Toutes les applications »: the list's cards, an icon and a
+            // name each.
+            <div className="grid grid-cols-2 gap-[6px]" aria-hidden="true">
+              {[0, 1, 2, 3].map((index) => (
+                <span key={index} className="flex min-w-0 items-center gap-[6px]">
+                  <span className="size-[22px] shrink-0 corners-[7px] bg-text-30 opacity-40" />
+                  <span className="h-[6px] w-[52%] rounded-full bg-text-30 opacity-40" />
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 

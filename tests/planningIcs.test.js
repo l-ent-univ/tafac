@@ -139,3 +139,30 @@ test('a later export is a newer version of the same classes', () => {
   const uids = lines(twins).filter((line) => line.startsWith('UID:'))
   assert.equal(new Set(uids).size, 2)
 })
+
+test('the student’s BDE’s events go in the file too, a whole day as DATEs', () => {
+  const now = Date.UTC(2026, 11, 9, 12)
+  const text = buildIcsCalendar([], {
+    now,
+    bdeEvents: [
+      { id: 7, title: 'Afterwork de Noël', allDay: false, start: Date.UTC(2026, 11, 10, 17, 30), end: Date.UTC(2026, 11, 10, 20), place: 'Le Pixie', description: 'Pull moche, conseillé', bdeName: 'BDE MMI Spark' },
+      { id: 8, title: 'Week-end ski', allDay: true, startDay: '2026-12-12', endDay: '2026-12-13', place: null, description: null, bdeName: 'BDE MMI Spark', ticketUrl: 'https://a.fr/ski' },
+    ],
+  })
+  const lines = text.split('\r\n')
+  assert.ok(lines.includes('DTSTART:20261210T173000Z'))
+  assert.ok(lines.includes('LOCATION:Le Pixie'))
+  assert.ok(lines.includes('DESCRIPTION:BDE MMI Spark\\nPull moche\\, conseillé'))
+  // A whole day: its last day included, so DTEND the day after.
+  assert.ok(lines.includes('DTSTART;VALUE=DATE:20261212'))
+  assert.ok(lines.includes('DTEND;VALUE=DATE:20261214'))
+  assert.equal(lines.filter((line) => line === 'CATEGORIES:BDE').length, 2)
+  // Its ticket link: its URL, and said in its description.
+  assert.ok(lines.includes('URL:https://a.fr/ski'))
+  assert.ok(lines.includes('DESCRIPTION:BDE MMI Spark\\nBilletterie : https://a.fr/ski'))
+  assert.equal(lines.filter((line) => line.startsWith('URL:')).length, 1)
+  // The same event, the same UID on every export.
+  const again = buildIcsCalendar([], { now: now + 60000, bdeEvents: [{ id: 8, title: 'Week-end ski', allDay: true, startDay: '2026-12-12', endDay: '2026-12-13' }] })
+  const uid = (file) => file.split('\r\n').filter((line) => line.startsWith('UID:')).at(-1)
+  assert.equal(uid(text), uid(again))
+})

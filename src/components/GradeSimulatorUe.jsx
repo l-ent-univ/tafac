@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Icon } from '@iconify/react'
-import { parseGradeNumber } from '../gradesReport'
+import { GRADE_SCALE, parseGradeNumber } from '../gradesReport'
 import { formatScore, formatUeCode } from '../gradesSubjects'
-import { listUeSubjects, readSimulatedGrade } from '../gradeSimulation'
+import { listUeSubjects } from '../gradeSimulation'
 import { ScoreText } from './SubjectsList'
 import UeBadge from './UeBadge'
 
@@ -63,84 +63,112 @@ function CoefField({ id, label, value, onChange, onInvalidChange }) {
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur()
         }}
-        className={`simulation-input h-7 w-[38px] corners-[8px] border px-[2px] text-center font-body text-[13px] font-semibold leading-none text-text ${invalid ? 'border-error' : 'border-border-input bg-bg-input'}`}
+        className={`field simulation-input h-7 w-[38px] corners-[8px] px-[2px] text-center font-body text-[13px] font-semibold leading-none text-text ${invalid ? 'border-error' : ''}`}
       />
     </label>
   )
 }
 
 // A grade added by hand to the subject: "Note ajoutée", its coefficient,
-// its grade, and a way to take it back out.
+// its grade on a slider, and a way to take it back out.
 function CustomRow({ custom, index, override, onOverride, onCoef, onRemove, onInvalidChange }) {
   const label = `Note ajoutée ${index + 1}`
   return (
-    <li className={`subject-evaluation subject-evaluation--custom flex min-w-0 items-center gap-3 py-[8px] pr-[6px] pl-3 ${override != null ? 'subject-evaluation--simulated' : ''}`}>
-      <span className="grid min-w-0 flex-1 gap-[5px]">
-        <span className="truncate font-body text-[14px] font-semibold leading-[1.3] text-text">
-          {label}
-          {override != null ? <span className="ml-[2px] text-text-muted" aria-hidden="true">*</span> : null}
-        </span>
+    <li className={`subject-evaluation subject-evaluation--custom grid min-w-0 gap-2 py-[9px] pr-[6px] pl-3 ${override != null ? 'subject-evaluation--simulated' : ''}`}>
+      <span className="flex min-w-0 items-center gap-3">
+        <span className="min-w-0 flex-1 truncate font-body text-[14px] font-semibold leading-[1.3] text-text">{label}</span>
         <CoefField id={custom.id} label={label} value={custom.coef} onChange={onCoef} onInvalidChange={onInvalidChange} />
+        <button
+          type="button"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-text-muted cursor-pointer transition-colors hover:bg-bg-subtle hover:text-text"
+          aria-label={`Retirer ${label}`}
+          onClick={onRemove}
+        >
+          <Icon icon="ph:x" className="size-4" aria-hidden="true" />
+        </button>
       </span>
-      <GradeField
-        evaluation={{ id: custom.id, description: label, grade: { kind: 'none' } }}
-        value={override}
-        onChange={onOverride}
-        onInvalidChange={onInvalidChange}
-      />
-      <button
-        type="button"
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-text-muted cursor-pointer transition-colors hover:bg-bg-subtle hover:text-text"
-        aria-label={`Retirer ${label}`}
-        onClick={onRemove}
-      >
-        <Icon icon="ph:x" className="size-4" aria-hidden="true" />
-      </button>
+      <span className="pr-[4px]">
+        <GradeSlider label={label} value={override} real={null} onChange={onOverride} />
+      </span>
     </li>
   )
 }
 
-// The grade field: empty means the real grade (its placeholder, "—" when
-// there's none yet); a French comma is fine. What's typed stays here, only a
-// valid grade reaches the overrides. Whether what's typed isn't a grade
-// goes up (`onInvalidChange`), so the sheet holds "Suivant" back meanwhile.
-function GradeField({ evaluation, value, onChange, onInvalidChange }) {
-  const [draft, setDraft] = useState(value != null ? formatScore(value) : '')
-  const invalid = readSimulatedGrade(draft).kind === 'invalid'
-  const isNumber = evaluation.grade.kind === 'number'
-  useReportInvalid(`${evaluation.id}`, invalid, onInvalidChange)
+// A grade's slider, the simulator's only way to set one: the grade written
+// on the knob. It starts on the grade as it is (the real one; none yet: the
+// middle, a dashed "—"). Under the finger the knob follows it smoothly and
+// the grade on it moves by quarter points; let go, it settles on that
+// quarter with a little spring. The pass mark at 10 lights up past it and
+// jumps when the grade climbs to it. A native range under the knob, so
+// keyboard (arrows by half points, Page keys by 2, Home and End) and
+// screen readers work as anywhere.
+const QUARTER = 0.25
+const PASS = GRADE_SCALE / 2
+const KEY_STEPS = { ArrowRight: 0.5, ArrowUp: 0.5, ArrowLeft: -0.5, ArrowDown: -0.5, PageUp: 2, PageDown: -2 }
+
+const snapGrade = (raw) => Math.min(GRADE_SCALE, Math.max(0, Math.round(raw / QUARTER) * QUARTER))
+
+function GradeSlider({ label, value, real, onChange }) {
+  // Where the finger is while it holds the knob (null otherwise).
+  const [dragAt, setDragAt] = useState(null)
+  // Each time the grade climbs to the pass mark: the mark jumps (a new key
+  // plays its animation again).
+  const [bumps, setBumps] = useState(0)
+  const shown = value ?? real
+  const position = dragAt ?? shown ?? PASS
+
+  const choose = (raw) => {
+    const next = snapGrade(raw)
+    if (next >= PASS && (shown == null || shown < PASS)) setBumps((count) => count + 1)
+    if (next !== value) onChange(next)
+  }
+  const release = () => setDragAt(null)
+
   return (
-    <span className="flex shrink-0 items-baseline gap-[3px]">
+    <span
+      className="grade-slider"
+      data-set={value != null || undefined}
+      data-empty={shown == null || undefined}
+      data-pass={shown != null && shown >= PASS ? 'yes' : 'no'}
+      data-held={dragAt != null || undefined}
+      style={{ '--grade-at': position / GRADE_SCALE }}
+    >
       <input
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        enterKeyHint="done"
-        value={draft}
-        placeholder={isNumber ? formatScore(evaluation.grade.value) : '—'}
-        aria-invalid={invalid || undefined}
-        aria-label={`Note pour ${evaluation.description}, sur 20${isNumber ? `, note réelle ${formatScore(evaluation.grade.value)}` : ''}${value != null ? ', modifiée' : ''}`}
+        type="range"
+        min="0"
+        max={GRADE_SCALE}
+        step="any"
+        value={position}
+        aria-label={`Note de ${label}, sur 20`}
+        aria-valuetext={shown != null ? `${formatScore(shown)} sur 20${value != null ? ', modifiée' : ''}` : 'pas de note'}
         onChange={(event) => {
-          const text = event.target.value
-          setDraft(text)
-          const next = readSimulatedGrade(text)
-          if (next.kind === 'empty') onChange(null)
-          else if (next.kind === 'grade') onChange(next.value)
+          const raw = Number(event.target.value)
+          setDragAt(raw)
+          choose(raw)
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur()
+          const step = KEY_STEPS[event.key]
+          const target = step != null ? (shown ?? PASS) + step : event.key === 'Home' ? 0 : event.key === 'End' ? GRADE_SCALE : null
+          if (target == null) return
+          event.preventDefault()
+          choose(target)
         }}
-        className={`simulation-input h-9 w-[50px] corners-[10px] border px-[2px] text-center font-display text-[17px] font-bold leading-none text-text placeholder:font-semibold placeholder:text-text-50 ${invalid ? 'border-error' : value != null ? 'simulation-input--set' : 'border-border-input bg-bg-input'}`}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onBlur={release}
+        className="grade-slider-input"
       />
-      <span className="font-body text-[13px] font-medium leading-none text-text-muted" aria-hidden="true">/20</span>
+      <span key={bumps} className={`grade-slider-pass ${bumps ? 'is-bump' : ''}`} aria-hidden="true" />
+      <span className="grade-slider-knob" aria-hidden="true">{shown != null ? formatScore(shown) : '—'}</span>
     </span>
   )
 }
 
 // One evaluation: its name, what it is (date, coef, "En attente"…), and its
 // grade. When a grade there moves the averages (normal evaluations) it's a
-// field; otherwise (rattrapage, bonus) it's shown as it is.
-function EvaluationRow({ evaluation, override, onOverride, onInvalidChange }) {
+// slider, with a way back to the real grade once moved; otherwise
+// (rattrapage, bonus) it's shown as it is.
+function EvaluationRow({ evaluation, override, onOverride }) {
   const isNumber = evaluation.grade.kind === 'number'
   const details = [
     evaluation.typeLabel,
@@ -150,18 +178,31 @@ function EvaluationRow({ evaluation, override, onOverride, onInvalidChange }) {
   ].filter(Boolean)
 
   return (
-    <li className={`subject-evaluation flex min-w-0 items-center gap-3 py-[9px] pr-[10px] pl-3 ${override != null ? 'subject-evaluation--simulated' : ''}`}>
-      <span className="grid min-w-0 flex-1 gap-[3px]">
-        <span className="line-clamp-2 break-words font-body text-[14px] font-semibold leading-[1.3] text-text" title={evaluation.description}>
-          {evaluation.description}
-          {/* A grade typed in: a little "*" after the name. */}
-          {override != null ? <span className="ml-[2px] text-text-muted" aria-hidden="true">*</span> : null}
+    <li className={`subject-evaluation grid min-w-0 gap-2 py-[9px] pr-[10px] pl-3 ${override != null ? 'subject-evaluation--simulated' : ''}`}>
+      <span className="flex min-w-0 items-center gap-3">
+        <span className="grid min-w-0 flex-1 gap-[3px]">
+          <span className="line-clamp-2 break-words font-body text-[14px] font-semibold leading-[1.3] text-text" title={evaluation.description}>
+            {evaluation.description}
+          </span>
+          {details.length ? <span className="truncate font-body text-[13px] font-medium leading-[1.3] text-text-muted">{details.join(' · ')}</span> : null}
         </span>
-        {details.length ? <span className="truncate font-body text-[13px] font-medium leading-[1.3] text-text-muted">{details.join(' · ')}</span> : null}
+        {!evaluation.canSimulate
+          ? <span className="shrink-0 font-body text-[14px] font-semibold text-text-secondary">{isNumber ? `${formatScore(evaluation.grade.value)}/20` : evaluation.grade.label}</span>
+          : override != null ? (
+            <button
+              type="button"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-text-muted cursor-pointer transition-colors hover:bg-bg-subtle hover:text-text"
+              aria-label={isNumber ? `Remettre la note réelle de ${evaluation.description}` : `Effacer la note de ${evaluation.description}`}
+              title={isNumber ? 'Remettre la note réelle' : 'Effacer la note'}
+              onClick={() => onOverride(null)}
+            >
+              <Icon icon="ph:arrow-counter-clockwise" className="size-4" aria-hidden="true" />
+            </button>
+          ) : null}
       </span>
-      {evaluation.canSimulate
-        ? <GradeField evaluation={evaluation} value={override} onChange={onOverride} onInvalidChange={onInvalidChange} />
-        : <span className="shrink-0 font-body text-[14px] font-semibold text-text-secondary">{isNumber ? `${formatScore(evaluation.grade.value)}/20` : evaluation.grade.label}</span>}
+      {evaluation.canSimulate ? (
+        <GradeSlider label={evaluation.description} value={override} real={isNumber ? evaluation.grade.value : null} onChange={onOverride} />
+      ) : null}
     </li>
   )
 }
@@ -192,7 +233,7 @@ function SubjectRow({ subject, icon, overrides, onOverride, customs, onAddCustom
         onClick={onToggle}
         className="subject-row-toggle flex w-full min-w-0 cursor-pointer items-center gap-3 modal-nested-corners border-0 bg-transparent px-2 py-2 text-left text-text max-md:gap-[10px]"
       >
-        <span className="inline-flex size-10 shrink-0 items-center justify-center corners-[12px] bg-brand-subtle max-md:size-9 max-md:corners-[11px]" aria-hidden="true">
+        <span className="glass-solid inline-flex size-10 shrink-0 items-center justify-center corners-[12px] max-md:size-9 max-md:corners-[11px]" aria-hidden="true">
           {icon ? <Icon icon={icon} className="size-5 text-text max-md:size-[18px]" /> : null}
         </span>
         <span className="grid min-w-0 flex-1 gap-[3px]">
@@ -213,7 +254,6 @@ function SubjectRow({ subject, icon, overrides, onOverride, customs, onAddCustom
                     evaluation={evaluation}
                     override={overrides[evaluation.id] ?? null}
                     onOverride={(value) => onOverride(evaluation.id, value)}
-                    onInvalidChange={onInvalidChange}
                   />
                 ))}
                 {customs.map((custom, index) => (
@@ -232,7 +272,7 @@ function SubjectRow({ subject, icon, overrides, onOverride, customs, onAddCustom
             ) : null}
             <button
               type="button"
-              className="subject-add-grade inline-flex min-h-[42px] w-full items-center justify-center gap-[6px] corners-[14px] border border-dashed border-border-input bg-transparent px-3 font-body text-[14px] font-semibold text-text-secondary cursor-pointer transition-colors hover:bg-bg-subtle hover:text-text"
+              className="subject-add-grade engraved status-tag--dashed inline-flex min-h-[42px] w-full items-center justify-center gap-[6px] corners-[14px] border-0 px-3 font-body text-[14px] font-semibold text-text-secondary cursor-pointer transition-colors hover:text-text"
               onClick={onAddCustom}
             >
               <Icon icon="ph:plus" className="size-4" aria-hidden="true" />

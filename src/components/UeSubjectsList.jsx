@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { Icon } from '@iconify/react'
 import { trackGradesAction } from '../analytics'
 import { formatRank, formatScore, formatSignedPoints, listUeGroups } from '../gradesSubjects'
+import { useGradeView } from '../gradePrivacy'
 import { EvaluationRow, NewBadge, ScoreText } from './SubjectsList'
 import CardInfoTip from './CardInfoTip'
 import { readHistoryNav, writeHistoryNav } from '../appHistory'
@@ -12,6 +13,10 @@ import UeLink from './UeLink'
 import { useUeColor } from '../useUeColor'
 import { useContextMenu } from '../useContextMenu'
 import { r } from '../register.js'
+import SmoothSurface from './SmoothSurface'
+import { KEPT_PAGE_CLASS, settleAnimations } from '../keptPages'
+import { usePhoneViewport } from '../usePhoneViewport'
+import { useSwipeBack } from '../useSwipeBack'
 
 // UE tiles side by side, as many ≥320px as fit a row (one on a phone), in
 // UE order, a row's tiles at one height. Wrapping boxes, not grid columns:
@@ -224,7 +229,7 @@ function UeValidationTag({ ue, withTip = false }) {
   const tag = VALIDATION_TAGS[ue.validatedBy]
   if (!tag) return null
   return (
-    <span className="ue-validation-tag inline-flex items-center gap-[4px] whitespace-nowrap rounded-full bg-bg-subtle px-[7px] py-[3px] font-body dark:bg-white/[0.08] text-[12px] font-semibold leading-none text-text-secondary has-[button]:py-[1px] has-[button]:pr-[2px]">
+    <span className="glass-solid ue-validation-tag inline-flex items-center gap-[4px] whitespace-nowrap rounded-full px-[7px] py-[3px] font-body text-[12px] font-semibold leading-none text-text-secondary has-[button]:py-[1px] has-[button]:pr-[2px]">
       <Icon icon="ph:check" className="size-[12px] shrink-0" aria-hidden="true" />
       <span aria-hidden="true">{tag.label}</span>
       {withTip ? <CardInfoTip label={`${tag.label} : qu’est-ce que ça veut dire ?`}>{tag.tip}</CardInfoTip> : null}
@@ -236,7 +241,7 @@ function UeAdjustments({ ue, withTips = false }) {
   return ADJUSTMENTS.filter(({ key }) => ue[key] != null).map(({ key, label, sign, tip }) => {
     const points = formatSignedPoints(sign * ue[key])
     return (
-      <span key={key} className="inline-flex items-center gap-[3px] whitespace-nowrap rounded-full bg-bg-subtle px-[7px] py-[3px] font-body dark:bg-white/[0.08] text-[12px] font-semibold leading-none text-text-secondary has-[button]:py-[1px] has-[button]:pr-[2px]">
+      <span key={key} className="glass-solid inline-flex items-center gap-[3px] whitespace-nowrap rounded-full px-[7px] py-[3px] font-body text-[12px] font-semibold leading-none text-text-secondary has-[button]:py-[1px] has-[button]:pr-[2px]">
         {label} {points}{withTips ? ' inclus' : ''}
         {withTips ? <CardInfoTip label={`${label} ${points} : qu’est-ce que c’est ?`}>{tip(points)}</CardInfoTip> : null}
       </span>
@@ -247,7 +252,9 @@ function UeAdjustments({ ue, withTips = false }) {
 // Under the full view's title: credits, the UE's rank when the department
 // shows ranks, and its bonus or malus.
 function UeFullMeta({ ue, color }) {
-  const rank = formatRank(ue.rank)
+  // Réglages › Notes › « Rangs ».
+  const view = useGradeView()
+  const rank = view.ranks ? formatRank(ue.rank) : null
   if (!ue.ects?.total && !rank && ue.bonus == null && ue.malus == null && !VALIDATION_TAGS[ue.validatedBy]) return null
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -291,7 +298,7 @@ function UeModuleRow({ rowId, ueCode, module, isOpen, onToggle, icon, showPromoS
       >
         {/* Neutral: the card already carries the UE's colour. Outlined so the
             tile still reads on the card's tinted top. */}
-        <span className="inline-flex size-9 shrink-0 items-center justify-center corners-[11px] border border-border bg-bg-subtle" aria-hidden="true">
+        <span className="glass-solid inline-flex size-9 shrink-0 items-center justify-center corners-[11px] border" aria-hidden="true">
           {icon ? <Icon icon={icon} className="size-[18px] text-text-secondary" /> : null}
         </span>
         <span className="grid min-w-0 flex-1 gap-[3px]">
@@ -376,6 +383,12 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
   const backButtonRef = useRef(null)
   // Where the tile sat in the window, to land back on it when the view closes.
   const tileTopRef = useRef(0)
+  // A swipe back to the tiles under way (useSwipeBack, below): the tiles
+  // shown, the view kept, hidden; then the step back, without the morph.
+  const isPhone = usePhoneViewport()
+  const [revealingTiles, setRevealingTiles] = useState(false)
+  const viewScrollRef = useRef(0)
+  const swipedRef = useRef(false)
   const headingId = useId()
   const showPromoStats = Boolean(report?.showPromoStats)
   const rowId = (key) => `${headingId}-row-${key}`
@@ -502,6 +515,16 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
   // it came from.
   const collapse = () => {
     const code = expandedCode
+    // Back by a swipe: the tiles are on screen already, where the morph
+    // would have put them.
+    if (swipedRef.current) {
+      swipedRef.current = false
+      closeSubject()
+      setExpandedCode(null)
+      setRevealingTiles(false)
+      tileOf(code)?.querySelector('[data-ue-open]')?.focus({ preventScroll: true })
+      return
+    }
     withViewTransition(() => {
       closeSubject()
       setExpandedCode(null)
@@ -532,6 +555,39 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
     if (readHistoryNav().ue === expandedCode) window.history.back()
     else collapse()
   }
+
+  // iOS app, on a phone: a swipe from the screen's left edge goes back to
+  // the tiles, following the finger (src/swipeBack.js). As the finger
+  // starts, the tiles and the page's other sections show under the app's
+  // picture of the view, the tile where it was when the view opened; the
+  // view is kept as it is, hidden. Let go: the step back, or the view again
+  // at its scroll. What shows again doesn't play its entrance: the app's
+  // motion is the way in.
+  const settlePage = () => settleAnimations(document.getElementById(viewId)?.closest(`.${KEPT_PAGE_CLASS}`))
+  useSwipeBack(Boolean(expanded) && isPhone, {
+    reveal: () => {
+      const code = expandedCode
+      viewScrollRef.current = window.scrollY
+      flushSync(() => {
+        setRevealingTiles(true)
+        onFocusChange(false)
+      })
+      settlePage()
+      scrollElementTo(tileOf(code), tileTopRef.current)
+    },
+    back: () => {
+      swipedRef.current = true
+      requestCollapse()
+    },
+    stay: () => {
+      flushSync(() => {
+        setRevealingTiles(false)
+        onFocusChange(true)
+      })
+      settlePage()
+      window.scrollTo(0, viewScrollRef.current)
+    },
+  })
 
   // Back and forward on the grades page: the entry's UE, or the tiles. Read
   // through a ref so the listener sees the current view and subject.
@@ -584,10 +640,12 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
     ]
   })
 
-  if (expanded) {
-    return (
+  // Both while a swipe back shows the tiles under the view (kept mounted,
+  // hidden); each always in its own place, so neither mounts again.
+  const fullView = expanded ? (
       <UeFullView
         id={viewId}
+        hidden={revealingTiles}
         ue={expanded}
         headingId={headingId}
         backButtonRef={backButtonRef}
@@ -614,10 +672,12 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
           )
         })}
       </UeFullView>
-    )
-  }
+  ) : null
 
   return (
+    <>
+      {fullView}
+      {!expanded || revealingTiles ? (
     <div className="@container">
       <div className={COLUMNS_CLASSES}>
         {groups.map((ue) => {
@@ -682,7 +742,7 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
                     onClick={() => openFromTile(ue.code, newsModules[0])}
                     className="ue-card-news flex w-full min-w-0 items-center gap-2 corners-[14px] border-0 bg-transparent px-2 py-[8px] text-left text-text-muted cursor-pointer"
                   >
-                    <span className="shrink-0 rounded-full bg-brand px-[7px] py-[3px] font-body text-[11px] font-semibold leading-none text-bg">
+                    <span className="lent-button lent-button--tag shrink-0 rounded-full px-[7px] py-[3px] font-body text-[11px] font-semibold leading-none">
                       {newsCount} {newsCount > 1 ? 'nouvelles notes' : 'nouvelle note'}
                     </span>
                     <span className="min-w-0 flex-1 truncate font-body text-[13px] font-medium leading-none">{newsModules.map((module) => module.title).join(', ')}</span>
@@ -695,13 +755,16 @@ function UeSubjectsList({ report, subjectIcon = () => null, newEvaluationIds = n
         })}
       </div>
     </div>
+      ) : null}
+    </>
   )
 }
 
 // A UE over the whole page (its container: the sidebar stays), at least a
 // window tall: its header, bigger, then its subjects in a reading-width
 // column. The card is the tile's morph target.
-function UeFullView({ id, ue, headingId, backButtonRef, onClose, onKeyDown, hasNews, children }) {
+// `hidden`: out of sight, kept as it is (a swipe back showing the tiles).
+function UeFullView({ id, ue, headingId, backButtonRef, onClose, onKeyDown, hasNews, hidden = false, children }) {
   const color = useUeColor()(ue.color ?? '#341200')
   const titleId = `${headingId}-${ue.code}-full`
   return (
@@ -710,20 +773,21 @@ function UeFullView({ id, ue, headingId, backButtonRef, onClose, onKeyDown, hasN
       aria-labelledby={titleId}
       aria-describedby={`${headingId}-${ue.code}-full-state`}
       onKeyDown={onKeyDown}
-      className="ue-full-view ue-vt-card relative isolate min-h-[calc(100dvh-24px)] scroll-mt-3 overflow-clip corners-[28px] border border-white bg-widget-bg dark:border-white/[0.08] text-text shadow-md max-md:corners-[22px]"
-      style={morph('card', ue.code)}
+      className="ue-full-view ue-vt-card relative isolate min-h-[calc(100dvh-24px)] scroll-mt-3 overflow-clip corners-[28px] glass-solid glass--quiet border text-text max-md:corners-[22px]"
+      style={hidden ? { ...morph('card', ue.code), display: 'none' } : morph('card', ue.code)}
     >
       {hasNews ? <span className="latest-grade-wash" style={{ background: color, height: '240px' }} aria-hidden="true" /> : null}
       <div className="mx-auto w-full max-w-[820px] px-6 pb-10 pt-4 max-md:px-3 max-md:pt-3">
         {/* Stays in reach while the subjects scroll (the card clips with
             overflow: clip, not hidden, which would trap the sticky). */}
-        <div className="pointer-events-none sticky top-3 z-20 -ml-1">
+        <div className="pointer-events-none sticky top-[calc(var(--status-bar)+12px)] z-20 -ml-1">
           <button
             ref={backButtonRef}
             type="button"
             onClick={onClose}
-            className="ue-full-close pointer-events-auto inline-flex items-center gap-[6px] rounded-full border border-border bg-widget-bg/85 py-[7px] pr-[13px] pl-[10px] text-text shadow-[0_6px_18px_-8px_rgb(52_18_0/0.25)] backdrop-blur-md cursor-pointer"
+            className="material ue-full-close pointer-events-auto inline-flex items-center gap-[6px] rounded-full py-[7px] pr-[13px] pl-[10px] text-text cursor-pointer"
           >
+            <SmoothSurface />
             <Icon icon="ph:arrow-left" className="size-4" aria-hidden="true" />
             <span className="font-body text-[13px] font-semibold leading-none">Toutes les UE</span>
           </button>

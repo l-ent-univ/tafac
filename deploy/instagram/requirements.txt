@@ -1,0 +1,5 @@
+# What fetch.py needs, at exact releases (docs/BDE.md, « On the server »).
+# Instagram changes and Instaloader follows: when the posts stop coming,
+# raise its version here and build the image again.
+instaloader==4.16.1
+pillow==13.0.0

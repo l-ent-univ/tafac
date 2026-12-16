@@ -1,8 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Icon } from '@iconify/react'
 import { readHistoryNav, writeHistoryNav } from '../appHistory'
-import { getMailDraft, getMailFolders, getMailPrefs, getRecentMail, mailAction, mailFolderAction, onMailSessionExpired } from '../entApi'
+import { getMailDraft, getMailFolders, getMailPrefs, getRecentMail, mailAction, mailFolderAction } from '../entApi'
 import { newDraftSaver, useMailSend } from '../useMailSend'
+import { registerOpenComposer, takeKeptMail } from '../mailHeldDraft'
 import LoadingDots from './LoadingDots'
 import { MailThread } from './MailReader'
 import { fetchThread, loadMessage, prefetchMailThread, settledValue, threadCache, threadKey } from '../mailReadCache'
@@ -10,6 +12,8 @@ import { preloadMailPdf, printMail, saveMailPdf } from '../mailPrint'
 import MailToolbar, { PRIMARY_COMPOSE_CLASSES } from './MailToolbar'
 import ContextMenu from './ContextMenu'
 import ConfirmDialog from './ConfirmDialog'
+import SidePanelResizeHandle from './SidePanelResizeHandle'
+import { createSidePanelSizing, useSidePanelWidth } from '../sidePanelWidth'
 import SwipeableRow from './SwipeableRow'
 import Tooltip from './Tooltip'
 import { getSenderDomainCue } from './mailSender'
@@ -24,7 +28,6 @@ import { useContextMenu } from '../useContextMenu'
 import { trackMailAction, useMailPageReport } from '../analytics'
 import { createSearchReporter, describeMailLoad, toComposeKind, toFolderKind, toMailPageSource, toMailVia, toRemoveAction } from '../mailAnalytics'
 import {
-  SHIMMER_CLASSES,
   formatReceivedAt,
   getSenderLabel,
   parseDate,
@@ -32,6 +35,17 @@ import {
   storeHref,
 } from './widgetListUtils'
 import { r } from '../register.js'
+import SmoothSurface from './SmoothSurface'
+import { Skeleton } from 'skullet/react'
+import { isMacDesktopApp } from '../desktopApp'
+import { onDesktopCommand } from '../desktopMenu'
+import { isInHiddenPage, settleAnimations } from '../keptPages'
+import { usePageReturn, usePageShown } from '../pageVisit'
+import { usePullRefresh } from '../usePullRefresh'
+import { usePageRoot, usePageScroller } from '../usePageTop'
+import { usePhoneViewport } from '../usePhoneViewport'
+import { useSwipeBack } from '../useSwipeBack'
+import { SAMPLE_MAIL_ROWS, useSkeletonsForced } from '../skeletonSamples'
 
 // The composer and its editor (Tiptap) load the first time one opens: most
 // visits only read.
@@ -51,16 +65,19 @@ const WEBMAIL_HREF_KEY = 'l-ent:webmail-href'
 const fullDateFormatter = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeStyle: 'short' })
 
 // The reader beside the list (from 4xl) and its width: dragged from its
-// left edge and stored for the device, else a share of the window.
+// left edge and stored for the device, else a share of the window. The
+// list keeps 440px beside it (its 24px gutters included). In the desktop
+// app on macOS the panel reaches the window's edge and its content is 28px
+// narrower than its width (src/overrides.css): no narrower than 448px
+// there, so its toolbar (about 414px) stays on one line.
 const READER_BESIDE_QUERY = '(min-width: 1024px)'
-const READER_PANEL_WIDTH = 'clamp(380px, 40vw, 640px)'
-const READER_WIDTH_KEY = 'l-ent:mail-reader-width'
-const MIN_READER_WIDTH = 360
-const MAX_READER_WIDTH = 960
-// Room the list keeps beside a dragged reader (its 24px gutters included).
-const LIST_MIN_WIDTH = 440
-const READER_RIGHT_PX = 12
-const READER_KEYBOARD_STEP_PX = 16
+const READER_SIZING = createSidePanelSizing({
+  storageKey: 'l-ent:mail-reader-width',
+  defaultWidth: isMacDesktopApp() ? 'clamp(448px, 40vw, 640px)' : 'clamp(380px, 40vw, 640px)',
+  min: isMacDesktopApp() ? 448 : 360,
+  max: 960,
+  contentMin: 440,
+})
 
 const noop = () => {}
 // How long the pointer rests on a row before its thread is fetched ahead.
@@ -130,130 +147,6 @@ const TOAST_MS = 6000
 // « never » holds for both.
 const AUTO_OPENED_READ_DELAY_MS = 2000
 
-function readStoredReaderWidth() {
-  try {
-    const value = Number(JSON.parse(localStorage.getItem(READER_WIDTH_KEY) || 'null')?.value)
-    return Number.isFinite(value) ? value : null
-  } catch {
-    return null
-  }
-}
-
-function storeReaderWidth(width) {
-  try {
-    if (width == null) localStorage.removeItem(READER_WIDTH_KEY)
-    else localStorage.setItem(READER_WIDTH_KEY, JSON.stringify({ value: width }))
-  } catch {
-    // Storage unavailable
-  }
-}
-
-// The widest the reader gets in this window: the list keeps its room.
-function maxReaderWidth() {
-  const sidebarWidth = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width')) || 0
-  return Math.max(MIN_READER_WIDTH, Math.min(MAX_READER_WIDTH, window.innerWidth - sidebarWidth - LIST_MIN_WIDTH))
-}
-
-function clampReaderWidth(width) {
-  return Math.round(Math.min(maxReaderWidth(), Math.max(MIN_READER_WIDTH, width)))
-}
-
-// The CSS width: a dragged one still gives way to the list in a narrower
-// window (as clampReaderWidth does under the pointer).
-function readerWidthCss(width) {
-  if (width == null) return READER_PANEL_WIDTH
-  return `clamp(${MIN_READER_WIDTH}px, min(${width}px, 100vw - var(--sidebar-width, 280px) - ${LIST_MIN_WIDTH}px), ${MAX_READER_WIDTH}px)`
-}
-
-// Thin strip on the reader panel's left edge, as the sidebar's on its right
-// (Sidebar's SidebarResizeHandle): drag to resize, double-click for the
-// default width, or the arrow keys. Stored on release.
-function MailReaderResizeHandle({ width, onWidthChange, onResizingChange }) {
-  const [isDragging, setIsDragging] = useState(false)
-  const widthRef = useRef(width)
-  useEffect(() => {
-    widthRef.current = width
-  }, [width])
-  // Closed mid-drag (Escape): the page's resize cursor goes with it.
-  useEffect(() => {
-    if (!isDragging) return undefined
-    return () => {
-      document.documentElement.classList.remove('sidebar-resizing')
-      onResizingChange(false)
-    }
-  }, [isDragging, onResizingChange])
-
-  const handlePointerDown = (event) => {
-    if (event.button !== 0) return
-    event.preventDefault()
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    setIsDragging(true)
-    onResizingChange(true)
-    document.documentElement.classList.add('sidebar-resizing')
-  }
-
-  const handlePointerMove = (event) => {
-    if (!isDragging) return
-    const next = clampReaderWidth(window.innerWidth - READER_RIGHT_PX - event.clientX)
-    widthRef.current = next
-    onWidthChange(next)
-  }
-
-  const endDragging = (event) => {
-    if (!isDragging) return
-    event.currentTarget.releasePointerCapture?.(event.pointerId)
-    setIsDragging(false)
-    onResizingChange(false)
-    document.documentElement.classList.remove('sidebar-resizing')
-    onWidthChange(widthRef.current, { persist: true })
-  }
-
-  // The panel's measured width when none is stored (a share of the window).
-  const currentWidth = (target) => widthRef.current ?? target.closest('section')?.querySelector('.mail-reader-panel')?.getBoundingClientRect().width ?? MIN_READER_WIDTH
-
-  const handleKeyDown = (event) => {
-    const step = { ArrowLeft: READER_KEYBOARD_STEP_PX, ArrowRight: -READER_KEYBOARD_STEP_PX }[event.key]
-    if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault()
-      onWidthChange(event.key === 'Home' ? MIN_READER_WIDTH : maxReaderWidth(), { persist: true })
-      return
-    }
-    if (!step) return
-    event.preventDefault()
-    onWidthChange(clampReaderWidth(currentWidth(event.currentTarget) + step), { persist: true })
-  }
-
-  return (
-    <div
-      className="group hidden 4xl:block fixed top-6 bottom-6 z-30 w-3 translate-x-1/2"
-      style={{ right: `calc(${READER_RIGHT_PX}px + var(--mail-reader-width))` }}
-    >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Largeur du mail"
-        aria-valuemin={MIN_READER_WIDTH}
-        aria-valuemax={MAX_READER_WIDTH}
-        aria-valuenow={width ?? undefined}
-        tabIndex={0}
-        title="Glisser pour redimensionner, double-clic pour rétablir"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endDragging}
-        onPointerCancel={endDragging}
-        onDoubleClick={() => onWidthChange(null, { persist: true })}
-        onKeyDown={handleKeyDown}
-        className="flex h-full w-full justify-center cursor-col-resize touch-none outline-none"
-      >
-        <span
-          aria-hidden="true"
-          className={`sidebar-handle-tint h-full w-[3px] rounded-full transition-opacity duration-150 ${isDragging ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100'}`}
-        />
-      </div>
-    </div>
-  )
-}
-
 // A plain list: no card, a hairline under each row but the last.
 const ROW_CLASSES = 'min-w-0 border-b border-border last:border-b-0'
 const ITEM_CLASSES = 'mail-list-item flex flex-col gap-[3px] min-w-0 py-3'
@@ -319,38 +212,6 @@ function MailToast({ toast, onExpire, readerOpen }) {
           ) : null}
         </div>
       ) : null}
-    </div>
-  )
-}
-
-// « Se reconnecter »: App signs the student out and opens its login page,
-// the one way back to a webmail session (the server's CAS sign-in is what
-// expired, or the app's own session).
-function SignInAgainButton({ onClick }) {
-  return (
-    <button
-      type="button"
-      className="inline-flex shrink-0 items-center px-3 py-2 border border-white dark:border-[rgba(255,255,255,0.08)] rounded-full bg-widget-bg text-text cursor-pointer transition-[background-color] duration-120 ease-in-out hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-text"
-      onClick={onClick}
-    >
-      {/* On a span: index.css gives buttons the inherited font. */}
-      <span className="text-[13px] font-semibold leading-none">Se reconnecter</span>
-    </button>
-  )
-}
-
-// Over a list already loaded when the session has expired meanwhile: that
-// list stays to be read, the notice says why nothing more will load (rather
-// than « Mails indisponibles », which reads as an outage).
-function MailSessionNotice({ onSignInAgain, className = '' }) {
-  return (
-    <div className={`flex min-w-0 items-center gap-3 rounded-[14px] bg-bg-subtle px-4 py-3 ${className}`} role="status">
-      <Icon icon="ph:lock" className="size-[18px] shrink-0 text-text-muted" aria-hidden="true" />
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <p className="m-0 text-[14px] font-semibold leading-tight text-text">Session expirée</p>
-        <p className="m-0 text-[13px] font-medium leading-snug text-text-muted">{r('Reconnecte-toi pour retrouver tes mails', 'Reconnectez-vous pour retrouver vos mails')}</p>
-      </div>
-      {onSignInAgain ? <SignInAgainButton onClick={onSignInAgain} /> : null}
     </div>
   )
 }
@@ -462,7 +323,9 @@ const PILL_CLASSES = 'mail-folder-pill group relative inline-flex h-10 min-w-0 b
 // The mailbox's folders as Apple Mail's category pills: each an icon, the
 // one shown a dark pill wider than the others with its name (they ease
 // between the two). On a phone the others keep 44px and it takes the rest,
-// so its name fits however many folders there are. A dot on a folder holding unread mails (not Envoyés,
+// so its name fits however many folders there are. Each folder has its
+// colour (data-tint, .mail-folder-pill in overrides.css): its icon in it,
+// the shown one's pill washed with it. A dot on a folder holding unread mails (not Envoyés,
 // Brouillons or Corbeille, whose unread ones don't call for reading).
 // The last pill, « Dossiers » (when the student has folders of their own or
 // sub-folders), opens the tree's menu (`onOpenMenu(rect)`, under the pill);
@@ -526,6 +389,7 @@ function MailFolderPills({ folders, currentId, currentUnread, onSelect, onOpenMe
             key={folder.id}
             type="button"
             className={`${PILL_CLASSES} ${current ? 'mail-folder-pill--current grow-[2.6] text-text max-md:grow max-md:px-4' : 'grow bg-transparent text-text-muted hover:bg-bg-muted max-md:grow-0'}`}
+            data-tint={FOLDER_ICONS[folder.kind] ? folder.kind : 'folder'}
             aria-current={current || undefined}
             aria-label={unread > 0 && dot ? `${label}, ${unread} non lu${unread > 1 ? 's' : ''}` : label}
             {...pillProps(folder.id, () => onSelect(folder.id))}
@@ -548,6 +412,7 @@ function MailFolderPills({ folders, currentId, currentUnread, onSelect, onOpenMe
         <button
           type="button"
           className={`${PILL_CLASSES} ${currentMenuFolder ? 'mail-folder-pill--current grow-[2.6] text-text max-md:grow max-md:px-4' : 'grow bg-transparent text-text-muted hover:bg-bg-muted max-md:grow-0'}`}
+          data-tint={currentMenuFolder && FOLDER_ICONS[currentMenuFolder.kind] ? currentMenuFolder.kind : 'folder'}
           aria-current={currentMenuFolder ? true : undefined}
           aria-haspopup="menu"
           aria-label={currentMenuFolder
@@ -580,34 +445,34 @@ function MailSelection({ count, onClear }) {
   return (
     <div className="mail-reader-enter grid justify-items-center gap-4 px-4 pt-16 pb-10 text-center">
       <span className="relative inline-flex size-16 items-center justify-center" aria-hidden="true">
-        <span className="absolute inset-0 rotate-[-8deg] rounded-[16px] border border-border bg-bg-subtle" />
-        <span className="absolute inset-0 rotate-[5deg] rounded-[16px] border border-border bg-bg-muted" />
+        <span className="glass-solid absolute inset-0 rotate-[-8deg] rounded-[16px]" />
+        <span className="glass-solid absolute inset-0 rotate-[5deg] rounded-[16px]" />
         <span className="material relative inline-flex size-16 items-center justify-center rounded-[16px]">
           <Icon icon="ph:envelope-simple" className="size-7 text-text-muted" />
         </span>
       </span>
       <p className="m-0 text-[17px] font-semibold leading-tight text-text" role="status">{count} mails sélectionnés</p>
       <button type="button" className="material inline-flex h-9 items-center rounded-full px-4 cursor-pointer" onClick={onClear}>
+        <SmoothSurface />
         <span className="text-[13px] font-semibold leading-none text-text">Désélectionner</span>
       </button>
     </div>
   )
 }
 
+// While the list loads: a skeleton (skullet) measured from sample rows
+// drawn as real ones (MailRowContent), a bar per line of text.
 function MailListPlaceholder() {
   return (
-    <ul className="mail-skeleton-delayed m-0 p-0 list-none grid" role="status" aria-label="Chargement des mails">
-      {['w-[34%]', 'w-[26%]', 'w-[40%]', 'w-[30%]'].map((senderWidth) => (
-        <li key={senderWidth} className={`${ROW_CLASSES} ${ITEM_CLASSES}`} aria-hidden="true">
-          <span className="flex items-center gap-2 h-6">
-            <span className={`text-placeholder-shimmer size-6 rounded-[6px] ${SHIMMER_CLASSES}`} />
-            <span className={`text-placeholder-shimmer h-2.5 rounded-full ${senderWidth} ${SHIMMER_CLASSES}`} />
-          </span>
-          <span className={`text-placeholder-shimmer mt-1 h-2.5 w-[58%] rounded-full ${SHIMMER_CLASSES}`} />
-          <span className={`text-placeholder-shimmer mt-1 h-2 w-[86%] rounded-full ${SHIMMER_CLASSES}`} />
-        </li>
-      ))}
-    </ul>
+    <Skeleton loading label="Chargement des mails">
+      <ul className="m-0 p-0 list-none grid">
+        {SAMPLE_MAIL_ROWS.map((message) => (
+          <li key={message.id} className={`${ROW_CLASSES} ${ITEM_CLASSES} px-3`}>
+            <MailRowContent message={message} person={message.from} sender={message.from.name} timeLabel="10h12" />
+          </li>
+        ))}
+      </ul>
+    </Skeleton>
   )
 }
 
@@ -667,7 +532,7 @@ function MailListItem({ message, fallbackHref, now, onOpen, onContextMenu, onHov
         >
         <button
           type="button"
-          className={`${ITEM_CLASSES} w-full px-3 rounded-[10px] ${joinTop ? 'rounded-t-none' : ''} ${joinBottom ? 'rounded-b-none -mb-px relative' : ''} text-left border-0 cursor-pointer ${selected ? 'bg-bg-subtle' : 'bg-transparent'} text-inherit transition-[background-color] duration-[120ms] ease-in-out hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text`}
+          className={`${ITEM_CLASSES} w-full px-3 rounded-[10px] ${joinTop ? 'rounded-t-none' : ''} ${joinBottom ? 'rounded-b-none -mb-px relative' : ''} text-left border-0 cursor-pointer ${selected ? 'bg-card shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-text)_9%,transparent),0_1px_2px_rgb(0_0_0/0.06)] dark:bg-white/8 dark:shadow-[0_0_0_1px_rgb(255_255_255/0.06)]' : 'bg-transparent'} text-inherit transition-[background-color,box-shadow] duration-[120ms] ease-in-out hover:bg-card hover:shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-text)_9%,transparent),0_1px_2px_rgb(0_0_0/0.06)] dark:hover:bg-white/8 dark:hover:shadow-[0_0_0_1px_rgb(255_255_255/0.06)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text`}
           aria-label={ariaLabel}
           aria-current={selected || undefined}
           data-mail-id={message.id}
@@ -712,8 +577,6 @@ function MailListItem({ message, fallbackHref, now, onOpen, onContextMenu, onHov
 // inbox as an endless list, newest first, each message opening in the reader
 // (its own history entry: Back returns to the list, on the row it came
 // from). Older pages load as the end of the list nears the screen.
-// `onSignInAgain`: the « Se reconnecter » of an expired session (App's
-// sign-out, then its login page).
 // `sender`: the student's { name, email } (App's account), the composer's
 // « De : ». `composeRequest`: a mail another page asks to write (App's,
 // « Écrire au sujet de cette note » in « Mes notes », « … de ce cours » in
@@ -722,7 +585,8 @@ function MailListItem({ message, fallbackHref, now, onOpen, onContextMenu, onHov
 // `canAttachGrades`: the composer's « Une note… » (« Mes notes » in the app).
 // `planning`: { selection, user }, the composer's « Un cours… » (the
 // Planning in the app), null without.
-function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeRequest = null, onComposeRequestHandled = () => {}, arrivalSource = 'other', canAttachGrades = false, planning = null }) {
+function MailPage({ onReaderOpenChange, sender = null, composeRequest = null, onComposeRequestHandled = () => {}, arrivalSource = 'other', canAttachGrades = false, planning = null }) {
+  const skeletonsForced = useSkeletonsForced()
   // nextOffset: where the next page starts on the server.
   // `folder`: the folder the list is of (the one shown until another's
   // first page arrives).
@@ -733,17 +597,6 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
   // { key, text, onUndo }: the notice after an action (MailToast).
   const [toast, setToast] = useState(null)
   const toastTimerRef = useRef(null)
-  // A mail route answered that the session is gone (entApi's
-  // onMailSessionExpired: a 401, or the list's { authenticated: false }).
-  // The list already loaded stays, under a « Session expirée » notice, and
-  // the actions' failures say so; a list loaded again clears it. The ref:
-  // read by those failures, set before mailAction's answer reaches them.
-  const [isSessionExpired, setIsSessionExpired] = useState(false)
-  const sessionExpiredRef = useRef(false)
-  useEffect(() => onMailSessionExpired(() => {
-    sessionExpiredRef.current = true
-    setIsSessionExpired(true)
-  }), [])
   // The message shown in the reader, from the history entry (a reload keeps it).
   const [openId, setOpenId] = useState(() => readHistoryNav().mail)
   const openIdRef = useRef(openId)
@@ -757,7 +610,6 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     status: state.status,
     messageCount: state.messages.length,
     errorKind: state.errorKind,
-    sessionExpired: isSessionExpired,
   }))
   const arrivedOnMailRef = useRef(false)
   useEffect(() => {
@@ -827,12 +679,8 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
   // arriving on the page doesn't.
   const [hasOpenedMail, setHasOpenedMail] = useState(Boolean(openId))
   if (openId && !hasOpenedMail) setHasOpenedMail(true)
-  const [readerWidth, setReaderWidth] = useState(readStoredReaderWidth)
-  const [isResizingReader, setIsResizingReader] = useState(false)
-  const handleReaderWidthChange = useCallback((width, { persist = false } = {}) => {
-    setReaderWidth(width)
-    if (persist) storeReaderWidth(width)
-  }, [])
+  const readerWidth = useSidePanelWidth(READER_SIZING)
+  const isResizingReader = readerWidth.isResizing
   if (openId && openId !== panelId) setPanelId(openId)
   const searchWords = foldMailSearchText(query).split(/\s+/).filter(Boolean)
   const searchText = query.trim()
@@ -888,6 +736,15 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
   // Only the ones still shown (a refresh, a deletion, the search).
   const selection = selectedIds.filter((id) => visibleMessages.some((entry) => entry.id === id))
   const isMultiple = selection.length >= 2
+  // A swipe back to the list under way (useSwipeBack, below): the list
+  // shown, the reader hidden; and once back by a swipe, until a mail
+  // opens again.
+  const isPhone = usePhoneViewport()
+  const [revealingList, setRevealingList] = useState(false)
+  const [swipedBack, setSwipedBack] = useState(false)
+  const readerScrollRef = useRef(0)
+  if (revealingList && !openId) setRevealingList(false)
+  if (swipedBack && openId && !revealingList) setSwipedBack(false)
   const isPanelClosing = !openId && Boolean(panelId) && !isMultiple
   const panelRef = useRef(null)
   // The list's header stuck at the top (its blur showing): once the
@@ -897,7 +754,10 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
   useEffect(() => {
     const sentinel = headerSentinelRef.current
     if (!sentinel) return undefined
-    const observer = new IntersectionObserver(([entry]) => setIsHeaderStuck(!entry.isIntersecting))
+    const observer = new IntersectionObserver(([entry]) => {
+      // Kept behind another page, out of the layout: as it was.
+      if (!isInHiddenPage(sentinel)) setIsHeaderStuck(!entry.isIntersecting)
+    })
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [])
@@ -928,14 +788,8 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
         storeHref(WEBMAIL_HREF_KEY, result.webmailHref)
         setStoredWebmailHref(result.webmailHref)
       }
-      // A list again: the session is back (or was never gone).
-      if (result.status === 'ok') {
-        sessionExpiredRef.current = false
-        setIsSessionExpired(false)
-      }
       setState((current) => {
-        // The session gone: the list shown stays (another folder's too,
-        // asked for meanwhile), under the « Session expirée » notice.
+        // The session gone: the list shown stays while the app signs out.
         if (result.status === 'unauthenticated' && current.status === 'ok') return current
         if (!background || current.status !== 'ok' || current.folder !== folder) return { ...result, folder, nextOffset: result.messages.length }
         // Keep the last good list on a failed background refresh.
@@ -980,10 +834,15 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     await Promise.all([loadMail({ background: true, fresh: true }), loadFolders(), minimumSpin])
     setIsRefreshing(false)
   }, [isRefreshing, loadMail, loadFolders])
+  // Pulled down (the iOS app): the same refresh as the button's.
+  usePullRefresh(refresh)
 
   // A look at the folders every NEW_MAIL_CHECK_MS while the page is shown,
-  // and as soon as it's shown again.
+  // and as soon as it's shown again. Not while it is kept behind another
+  // page (the iOS app, src/pageVisit.js): back on it, see below.
+  const shown = usePageShown()
   useEffect(() => {
+    if (!shown) return undefined
     function checkIfShown() {
       if (document.visibilityState === 'visible') void loadFolders()
     }
@@ -993,7 +852,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
       window.clearInterval(intervalId)
       document.removeEventListener('visibilitychange', checkIfShown)
     }
-  }, [loadFolders])
+  }, [loadFolders, shown])
 
   // Another folder: the list shown stays, dimmed, until the new one's first
   // page replaces it at once (isFolderSwitching); its search starts over,
@@ -1129,7 +988,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
   }, [loadMail, loadFolders])
 
   useEffect(() => {
-    if (state.status === 'loading') return undefined
+    if (!shown || state.status === 'loading') return undefined
 
     function refreshIfStale() {
       if (document.visibilityState !== 'visible') return
@@ -1145,7 +1004,23 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
       window.clearInterval(intervalId)
       document.removeEventListener('visibilitychange', refreshIfStale)
     }
-  }, [loadMail, loadFolders, state.status])
+  }, [loadMail, loadFolders, state.status, shown])
+
+  // Back on the page where it is kept mounted (the iOS app): what its
+  // mount does for an arrival. The mail its entry names opens (« Accueil »'s
+  // « Mails récents »; without one, the page is as it was left), and the
+  // mailbox is looked at as when the window is shown again: the folders,
+  // and the list behind the one shown if it is stale.
+  usePageReturn(() => {
+    const { mail } = readHistoryNav()
+    if (mail && mail !== openIdRef.current) {
+      autoOpenedIdRef.current = null
+      trackMailAction('mail_opened', { from: arrivalSource === 'dashboard_card' ? 'widget' : 'history' })
+      setOpenId(mail)
+    }
+    void loadFolders()
+    if (state.status !== 'loading' && Date.now() - lastLoadAtRef.current >= MAIL_REFRESH_MS) void loadMail({ background: true })
+  })
 
   // A step back when the reader has its entry (forward reopens it);
   // popstate then closes it.
@@ -1233,11 +1108,20 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
 
   // The reader starts at the top; back on the list, the row it came from is
   // in view and focused.
-  const isReaderOpen = Boolean(openId) || isMultiple
+  const isReaderOpen = (Boolean(openId) && !revealingList) || isMultiple
   useEffect(() => {
     onReaderOpenChange?.(isReaderOpen)
   }, [isReaderOpen, onReaderOpenChange])
   useEffect(() => () => onReaderOpenChange?.(false), [onReaderOpenChange])
+
+  // « Messagerie » pressed again in the iOS app's tab bar (src/pageTop.js):
+  // a mail open, or several picked, goes back to the list first. The
+  // reader's panel, beside the list from 1024 px, scrolls by itself.
+  usePageRoot(isReaderOpen, () => {
+    if (isMultiple) setSelectedIds([])
+    else closeMail()
+  })
+  usePageScroller(panelRef)
 
   // From 1024 px the reader is a panel beside the list, which stays put.
   useEffect(() => {
@@ -1264,10 +1148,6 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     if (!onUndo && !busy) toastTimerRef.current = window.setTimeout(() => setToast(null), TOAST_MS)
   }, [])
   useEffect(() => () => window.clearTimeout(toastTimerRef.current), [])
-  // An action's failure notice: « Session expirée » when that's why (the
-  // 401 is reported before mailAction answers), else what didn't happen.
-  const failureText = useCallback((text) => (sessionExpiredRef.current ? 'Session expirée' : text), [])
-
   // The composer (MailComposer): { key, kind, message, saver, restore,
   // sendError } while one is open, `message` the mail answered or
   // forwarded, `saver` its draft's saves (newDraftSaver), `restore` the
@@ -1282,6 +1162,36 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     if (composerApiRef.current?.isDirty()) setPendingCompose(next)
     else setComposer(next)
   }, [])
+
+  // iOS app, on a phone (the reader in the list's place): a swipe from the
+  // screen's left edge goes back to the list, following the finger
+  // (src/swipeBack.js). As the finger starts, the list shows under the
+  // app's picture of the mail, where it will be once back (the mail's row
+  // in the middle, as the effect above puts it), the reader kept as it is
+  // out of sight. Let go: the step back, or the reader again at its scroll.
+  // Neither replays the list's or the mail's slide: the app's motion is
+  // the slide.
+  useSwipeBack(Boolean(openId) && !isMultiple && isPhone && !composer && !confirmation, {
+    reveal: () => {
+      readerScrollRef.current = window.scrollY
+      flushSync(() => {
+        setRevealingList(true)
+        setSwipedBack(true)
+      })
+      settleAnimations(sectionRef.current)
+      const row = sectionRef.current?.querySelector(`[data-mail-id="${CSS.escape(openId)}"]`)
+      row?.scrollIntoView({ block: 'center' })
+    },
+    back: closeMail,
+    stay: () => {
+      flushSync(() => {
+        setRevealingList(false)
+        setSwipedBack(false)
+      })
+      settleAnimations(sectionRef.current)
+      window.scrollTo(0, readerScrollRef.current)
+    },
+  })
   // A reply is to the thread's newest mail (the one the reader opens on),
   // its body most often already in the reader's cache.
   const startCompose = useCallback(async (kind) => {
@@ -1299,9 +1209,9 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
       trackMailAction('compose_opened', { kind: toComposeKind(kind) })
       showComposer({ key: Date.now(), kind, message, saver: newDraftSaver() })
     } catch {
-      showToast(failureText('Le mail n’a pas chargé'))
+      showToast('Le mail n’a pas chargé')
     }
-  }, [folderId, showComposer, showToast, failureText])
+  }, [folderId, showComposer, showToast])
   const closeComposer = useCallback(() => setComposer(null), [])
   const confirmPendingCompose = useCallback(() => {
     void composerApiRef.current?.saveNow()
@@ -1327,6 +1237,17 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
   const reopenComposer = useCallback((snapshot, sendError) => {
     showComposer({ key: Date.now(), kind: snapshot.kind, message: snapshot.message, saver: snapshot.saver, restore: snapshot, sendError })
   }, [showComposer])
+
+  // A mail kept through an expired session (App's sign-out,
+  // src/mailHeldDraft.js): the open composer's, once changed. Signed in
+  // again, it opens here as it was; another kept with it (a send taken
+  // back) goes to Brouillons.
+  useEffect(() => registerOpenComposer(() => (composerApiRef.current?.isDirty() ? composerApiRef.current.snapshot() : null)), [])
+  useEffect(() => {
+    const [first, ...others] = takeKeptMail()
+    for (const kept of others) void kept.saver.save(kept.state)
+    if (first) reopenComposer(first, null)
+  }, [reopenComposer])
   const handleSent = useCallback((snapshot) => {
     const origin = snapshot.state?.origin
     if (origin?.messageId) {
@@ -1372,13 +1293,31 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
   useEffect(() => {
     if (!composeRequest || handledComposeRef.current === composeRequest) return
     handledComposeRef.current = composeRequest
-    // About a class (the Planning), an absence (« Assiduité ») or a grade
-    // (« Mes notes »).
-    trackMailAction('compose_opened', { kind: ['course', 'absence'].includes(composeRequest.kind) ? composeRequest.kind : 'grade' })
+    // A blank one (the desktop app's « Nouveau message », ⌘N): as the
+    // page's own button.
+    if (composeRequest.kind === 'new') {
+      void startCompose('new')
+      onComposeRequestHandled()
+      return
+    }
+    // About a class or a week (the Planning), an absence (« Assiduité »),
+    // a BDE to bring on Tafac (« Accueil »'s card) or a grade (« Mes notes »).
+    trackMailAction('compose_opened', { kind: ['course', 'timetable', 'absence', 'bde'].includes(composeRequest.kind) ? composeRequest.kind : 'grade' })
     showComposer({ key: Date.now(), kind: 'new', message: null, saver: newDraftSaver(), restore: composeRequest })
     onComposeRequestHandled()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composeRequest])
+
+  // The desktop app's menu (src/desktopMenu.js): « Rechercher » (⌘F) in
+  // the list's search field, « Actualiser » (⌘R) as its button.
+  const searchInputRef = useRef(null)
+  useEffect(() => onDesktopCommand(({ command }) => {
+    if (command === 'find') {
+      searchInputRef.current?.focus()
+      searchInputRef.current?.select()
+    }
+    if (command === 'refresh') void refresh()
+  }), [refresh])
 
   // A draft (a row of Brouillons) opens in the composer, not the reader:
   // its fields, its text and its files as saved, saved over from there.
@@ -1415,9 +1354,9 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
         },
       })
     } catch {
-      showToast(failureText('Le brouillon n’a pas chargé'))
+      showToast('Le brouillon n’a pas chargé')
     }
-  }, [showComposer, showToast, failureText])
+  }, [showComposer, showToast])
   useEffect(() => {
     resumeDraftRef.current = resumeDraft
   }, [resumeDraft])
@@ -1540,9 +1479,9 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     void mailAction(messageIdsOf(ids), action).then((ok) => {
       if (ok) return
       patchMessages(ids, (entry) => ({ [key]: before.get(entry.id) ?? !value }))
-      showToast(failureText(key === 'unread' ? 'Le mail n’a pas pu être marqué' : 'Le drapeau n’a pas pu être changé'))
+      showToast(key === 'unread' ? 'Le mail n’a pas pu être marqué' : 'Le drapeau n’a pas pu être changé')
     })
-  }, [findMessage, messageIdsOf, patchMessages, showToast, failureText, cancelPendingRead])
+  }, [findMessage, messageIdsOf, patchMessages, showToast, cancelPendingRead])
 
   // Trash or junk: out of the list at once, the next mail (or the one above)
   // in the reader if the open one went, and a notice to bring them back to
@@ -1661,7 +1600,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
       void done.then((ok) => {
         if (ok) return
         if (folderIdRef.current === from) restore()
-        showToast(failureText(failedText))
+        showToast(failedText)
       })
       return
     }
@@ -1670,16 +1609,16 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
       // After the action itself: undone only once it went through, back to
       // the folder they were in.
       void done.then((ok) => (ok ? mailAction(actionIds, 'move', { folder: from }) : true)).then((ok) => {
-        if (!ok) showToast(failureText(plural ? 'Les mails n’ont pas pu être remis' : 'Le mail n’a pas pu être remis'))
+        if (!ok) showToast(plural ? 'Les mails n’ont pas pu être remis' : 'Le mail n’a pas pu être remis')
         else if (folderIdRef.current === from) restore()
       })
     })
     void done.then((ok) => {
       if (ok) return
       if (folderIdRef.current === from) restore()
-      showToast(failureText(failedText))
+      showToast(failedText)
     })
-  }, [state.messages, search, visibleMessages, openId, closeMail, showToast, failureText, messageIdsOf])
+  }, [state.messages, search, visibleMessages, openId, closeMail, showToast, messageIdsOf])
 
   // « Déplacer » picked a folder: the mails filed there, out of this list
   // as a deletion would take them, « Annuler » moving them back.
@@ -1725,11 +1664,11 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     }
     void mailFolderAction(id, 'read').then((ok) => {
       if (ok) return
-      showToast(failureText('Les mails n’ont pas pu être marqués comme lus'))
+      showToast('Les mails n’ont pas pu être marqués comme lus')
       if (folderIdRef.current === id) void loadMail({ background: true, fresh: true })
       void loadFolders()
     })
-  }, [state.folder, folders, cancelPendingRead, showToast, failureText, loadMail, loadFolders])
+  }, [state.folder, folders, cancelPendingRead, showToast, loadMail, loadFolders])
 
   // « Vider la corbeille », « Vider les indésirables » (confirmed first):
   // all of it deleted for good, then the list empty, with a plain notice —
@@ -1741,7 +1680,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     const ok = await mailFolderAction(id, 'empty')
     if (ok) trackMailAction('empty_folder', { folder_kind: kind })
     if (!ok) {
-      showToast(failureText(kind === 'trash' ? 'La corbeille n’a pas pu être vidée' : 'Les indésirables n’ont pas pu être vidés'))
+      showToast(kind === 'trash' ? 'La corbeille n’a pas pu être vidée' : 'Les indésirables n’ont pas pu être vidés')
       return
     }
     // Its count at once; the tree (the trash's sub-folders gone) with the
@@ -1755,7 +1694,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     }
     showToast(kind === 'trash' ? 'Corbeille vidée' : 'Indésirables vidés')
     void loadFolders()
-  }, [folders, showToast, failureText, closeMail, loadFolders])
+  }, [folders, showToast, closeMail, loadFolders])
 
   // The confirmation dialog's « Supprimer » / « Vider ».
   const confirmPending = useCallback(() => {
@@ -1807,9 +1746,9 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
       setToast(null)
     } catch {
       if (pdf) trackMailAction('pdf', { result: 'error' })
-      showToast(failureText(pdf ? 'Le PDF n’a pas pu être créé' : 'Le mail n’a pas pu être imprimé'))
+      showToast(pdf ? 'Le PDF n’a pas pu être créé' : 'Le mail n’a pas pu être imprimé')
     }
-  }, [folderId, showToast, failureText])
+  }, [folderId, showToast])
 
   const contextMenuItems = (() => {
     if (!contextMenu) return []
@@ -1975,7 +1914,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
     <section
       ref={sectionRef}
       className={`relative w-full grid gap-4 pt-4 px-6 pb-6 4xl:pt-0 max-md:px-3 max-md:pt-5 max-md:pb-5 ${isResizingReader ? '' : '4xl:transition-[padding-right] 4xl:duration-[340ms] 4xl:ease-[cubic-bezier(0.32,0.72,0,1)]'} ${openId || isMultiple ? '4xl:pr-[calc(var(--mail-reader-width)+24px)]' : ''}`}
-      style={{ '--mail-reader-width': readerWidthCss(readerWidth) }}
+      style={{ '--mail-reader-width': readerWidth.css }}
       aria-labelledby="mail-page-title" aria-busy={state.status === 'loading' || undefined}
       {...pageMenuProps()}>
       {/* Under 1024 px the reader takes the list's place; above, it sits in
@@ -1985,6 +1924,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
         <div
           ref={panelRef}
           className={`mail-reader-panel @container/reader card-corners border max-4xl:contents 4xl:fixed 4xl:top-3 4xl:right-3 4xl:bottom-3 4xl:z-30 4xl:w-[var(--mail-reader-width)] 4xl:overflow-y-auto 4xl:overscroll-contain 4xl:p-5 ${isPanelClosing ? 'is-closing max-4xl:hidden' : ''}`}
+          style={revealingList ? { display: 'none' } : undefined}
           onAnimationEnd={(event) => {
             if (event.target === event.currentTarget && isPanelClosing) setPanelId(null)
           }}
@@ -2009,10 +1949,6 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
             onToggleFlag={() => setMessagesFlag(targetIds, 'flagged', !targetState?.flagged, 'toolbar')}
             onClose={isMultiple || isPanelClosing ? null : closeMail}
           />
-          {/* On a phone the list (and its notice) is hidden behind the
-              reader: the notice over the mail then. Beside the list, the
-              list's own is in view. */}
-          {isSessionExpired && !isPanelClosing ? <MailSessionNotice className="4xl:hidden" onSignInAgain={onSignInAgain} /> : null}
           {isMultiple ? (
             <MailSelection count={selection.length} onClear={() => setSelectedIds([])} />
           ) : panelId ? (
@@ -2031,10 +1967,18 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
         </div>
       ) : null}
       {openId || isMultiple ? (
-        <MailReaderResizeHandle width={readerWidth} onWidthChange={handleReaderWidthChange} onResizingChange={setIsResizingReader} />
+        <SidePanelResizeHandle
+          sizing={READER_SIZING}
+          width={readerWidth.width}
+          onWidthChange={readerWidth.onWidthChange}
+          onResizingChange={readerWidth.onResizingChange}
+          cssVar="--mail-reader-width"
+          panelSelector=".mail-reader-panel"
+          label="Largeur du mail"
+        />
       ) : null}
 
-      <div className={openId || isMultiple ? 'contents max-4xl:hidden' : 'contents'}>
+      <div className={(openId || isMultiple) && !revealingList ? 'contents max-4xl:hidden' : 'contents'}>
       {/* Above the page's top: the header is stuck once it's scrolled past. */}
       <span ref={headerSentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px" aria-hidden="true" />
 
@@ -2043,7 +1987,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
           takes the section's top padding inside (a negative margin back), so
           it keeps it when stuck: at 4xl 33px, level with the reader's
           toolbar (the panel's 12px inset, 1px border and 20px padding). */}
-      <div className={`gd-header ${hasOpenedMail ? 'mail-pop-in' : ''} sticky top-0 z-20 -mx-6 -mt-4 grid gap-4 px-6 pt-4 pb-4 max-md:-mx-3 max-md:-mt-5 max-md:px-3 max-md:pt-5 4xl:mt-0 4xl:pt-[33px] ${isHeaderStuck ? 'is-stuck' : ''}`}>
+      <div className={`gd-header mail-list-header ${hasOpenedMail && !swipedBack ? 'mail-pop-in' : ''} sticky top-[var(--status-bar)] z-20 -mx-6 -mt-4 grid gap-4 px-6 pt-4 pb-4 max-md:-mx-3 max-md:-mt-5 max-md:px-3 max-md:pt-5 4xl:mt-0 4xl:pt-[33px] ${isHeaderStuck ? 'is-stuck' : ''}`}>
       {/* The other pages' tinted top, its own layer behind (as the
           planning's): the band clips its spread to its height, which would
           cut the pills' tooltips hanging under it. */}
@@ -2056,8 +2000,11 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
           named group (search): a plain one would also show the refresh
           button's tooltip whenever the row is hovered. */}
       {/* Above the folder pills (z-10): the refresh button's glass makes its
-          own stacking context, so its tooltip couldn't rise over them. */}
-      <div className="group/search relative z-10 flex min-w-0 items-center" data-searching={query ? '' : undefined}>
+          own stacking context, so its tooltip couldn't rise over them.
+          iOS app: the row's two buttons are of the system's glass
+          (src/iosGlass.js); the field is a field, the folders' pills change
+          width as one is picked: the page's. */}
+      <div data-ios-glass="" className="group/search relative z-10 flex min-w-0 items-center" data-searching={query ? '' : undefined}>
         {/* Folded away too while a mail is open beside the list (from 4xl):
             the reader takes the room, the search and the button keep theirs.
             Still read out (folded, not removed). */}
@@ -2067,15 +2014,16 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
         >
           Messagerie
         </h1>
-        <MailSearchField value={query} onChange={setQuery} label="Rechercher dans les mails" className="flex-1" />
+        <MailSearchField value={query} onChange={setQuery} label="Rechercher dans les mails" inputRef={searchInputRef} className="flex-1" />
         <button
           type="button"
-          className="mobile-tab-bar group relative ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted cursor-pointer transition-[color] duration-150 hover:text-text disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text/20"
+          className="material group relative ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted cursor-pointer transition-[color] duration-150 hover:text-text disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text/20"
           aria-label="Actualiser"
           aria-busy={isRefreshing || undefined}
           disabled={isRefreshing}
           onClick={() => void refresh()}
         >
+          <SmoothSurface />
           <Icon icon="ph:arrows-clockwise" className={`size-[18px] ${isRefreshing ? 'mail-refresh-spin' : ''}`} aria-hidden="true" />
           <Tooltip title="Actualiser" side="bottom-end" className="max-4xl:hidden" />
         </button>
@@ -2089,8 +2037,9 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
           aria-label="Nouveau message"
           onClick={() => void startCompose('new')}
         >
+          <SmoothSurface />
           <Icon icon="ph:pencil-simple" className="size-[18px] shrink-0" aria-hidden="true" />
-          <span className="whitespace-nowrap text-[14px] font-semibold leading-none max-sm:hidden" aria-hidden="true">Nouveau message</span>
+          <span className="whitespace-nowrap text-[14px] font-medium leading-none max-sm:hidden" aria-hidden="true">Nouveau message</span>
         </button>
       </div>
 
@@ -2107,11 +2056,8 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
       ) : null}
       </div>
 
-      {/* Over the list already loaded, which stays to be read (with no list,
-          the whole-page state below says it instead). */}
-      {isSessionExpired && state.status === 'ok' ? <MailSessionNotice onSignInAgain={onSignInAgain} /> : null}
-
       {state.status === 'loading' ? <MailListPlaceholder /> : null}
+
 
       {state.status === 'ok' && visibleMessages.length === 0 && isSearching && !isSearchPending ? (
         <p className="m-0 py-10 text-center text-[14px] font-medium text-text-muted" role="status">Aucun mail ne correspond</p>
@@ -2126,6 +2072,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
             className="material inline-flex h-8 items-center gap-1.5 rounded-full px-3 cursor-pointer"
             onClick={() => setConfirmation({ kind: 'empty', folder: state.folder })}
           >
+            <SmoothSurface />
             {/* The red on the icon and the text: .material sets the button's
                 colour outside Tailwind's layers. */}
             <Icon icon="ph:trash" className="size-[14px] shrink-0 text-[#d1342f] dark:text-[#ff6b63]" aria-hidden="true" />
@@ -2135,6 +2082,8 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
       ) : null}
 
       {state.status === 'ok' && visibleMessages.length > 0 ? (
+        // Held as a skeleton from the debug panel (« Simuler le chargement »).
+        <Skeleton loading={skeletonsForced || undefined} label="Chargement des mails">
         <div className={`${hasOpenedMail ? 'mail-pop-in' : ''} grid min-w-0`}>
           <ul
             key={state.folder}
@@ -2168,9 +2117,10 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
                   <span className="text-[13px] font-medium">Les mails plus anciens n’ont pas chargé</span>
                   <button
                     type="button"
-                    className="inline-flex shrink-0 items-center px-3 py-2 border border-white dark:border-[rgba(255,255,255,0.08)] rounded-full bg-widget-bg text-text-secondary cursor-pointer transition-[background-color] duration-120 ease-in-out hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-text"
+                    className="material inline-flex shrink-0 items-center px-3 py-2 rounded-full text-text-secondary cursor-pointer focus-visible:outline-2 focus-visible:outline-text"
                     onClick={() => setMoreStatus('idle')}
                   >
+                    <SmoothSurface />
                     {/* The font on a span: index.css gives buttons `font: inherit`, outside Tailwind's layers. */}
                     <span className="text-[13px] font-medium leading-none">Réessayer</span>
                   </button>
@@ -2181,6 +2131,7 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
             </div>
           ) : null}
         </div>
+        </Skeleton>
       ) : null}
 
       {isSearchPending && state.status === 'ok' ? (
@@ -2201,18 +2152,9 @@ function MailPage({ onReaderOpenChange, onSignInAgain, sender = null, composeReq
         </div>
       ) : null}
 
-      {/* No list to keep: an expired session (said so, with the way back
-          in) or the mail not answering. A failed first load counts as the
-          former when another mail route said the session is gone. */}
-      {state.status === 'unauthenticated' || (state.status === 'error' && isSessionExpired) ? (
-        <PageEmptyState
-          icon="ph:lock"
-          title="Session expirée"
-          action={onSignInAgain ? <SignInAgainButton onClick={onSignInAgain} /> : null}
-        >
-          {r('Reconnecte-toi pour retrouver tes mails', 'Reconnectez-vous pour retrouver vos mails')}
-        </PageEmptyState>
-      ) : state.status === 'error' || state.status === 'disabled' ? (
+      {/* The mail not answering. An expired session ('unauthenticated')
+          shows nothing here: the app signs out (App's onSessionExpired). */}
+      {state.status === 'error' || state.status === 'disabled' ? (
         <PageEmptyState icon="ph:envelope-simple" title="Mails indisponibles">La messagerie ne répond pas, réessaie dans un moment</PageEmptyState>
       ) : null}
       </div>

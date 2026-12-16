@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-passwords"
+version = "0.0.0"
+description = "Tafac's iOS app: a login the university accepted, offered to be saved for tafac.fr"
+license = "AGPL-3.0-only"
+edition = "2021"
+publish = false
+links = "tauri-plugin-passwords"
+
+[dependencies]
+tauri = { version = "2" }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

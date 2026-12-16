@@ -4,8 +4,9 @@ import { startOfWeek, toDayKey } from './planningDates'
 import { mergeEvents, toPlanningEvent } from './planningEvents'
 import { ICS_FILE_NAME, ICS_MIME_TYPE, buildIcsCalendar } from './planningIcs'
 import { fetchUpcomingEvents } from './upcomingClasses'
+import { readKeptBdeEvents } from './useStudentBde'
 
-// The most days /ade/upcoming gives in one request (the server's cap).
+// The days exported: the next two months.
 const EXPORT_DAYS = 60
 // A notice (nothing to export, or it failed) stays this long.
 const NOTICE_MS = 4000
@@ -26,7 +27,10 @@ function saveFile(text) {
 // the group's next 60 days from this week's Monday, asked afresh (the page
 // only holds the weeks visited), saved as a file for Google Agenda, Apple
 // Calendrier or Outlook (planningIcs). `state`: 'idle', 'loading', then
-// 'empty' (no class to export) or 'error' for a few seconds. `from`: where
+// 'empty' (no class to export) or 'error' for a few seconds. With them,
+// on the student's own planning (not a room's or a person's, asked by its
+// `resourceId`), their BDE's events over those days (useStudentBde's kept
+// answer, as the planning shows them). `from`: where
 // the export is ('header', 'settings'), reported with its result
 // (ics_exported, an outcome only: never what the file holds).
 export function usePlanningExport(selection, { from = 'header' } = {}) {
@@ -54,12 +58,18 @@ export function usePlanningExport(selection, { from = 'header' } = {}) {
         lookaheadDays: EXPORT_DAYS,
       })
       const classes = mergeEvents(events.map(toPlanningEvent))
-      if (classes.length === 0) {
+      const firstDay = startOfWeek(toDayKey(Date.now()))
+      const bde = selection.resourceId ? { association: null, events: [] } : readKeptBdeEvents()
+      // Without a BDE of their own: the others' for the whole establishment.
+      const bdeEvents = bde.events
+        .filter((event) => event.endDay >= firstDay)
+        .map((event) => ({ ...event, bdeName: event.from?.name ?? bde.association?.name ?? null }))
+      if (classes.length === 0 && bdeEvents.length === 0) {
         trackPlanningAction('ics_exported', { from, result: 'empty' })
         setState('empty')
         return
       }
-      saveFile(buildIcsCalendar(classes, { now: Date.now() }))
+      saveFile(buildIcsCalendar(classes, { now: Date.now(), bdeEvents }))
       trackPlanningAction('ics_exported', { from, result: 'ok' })
       setState('idle')
     } catch {

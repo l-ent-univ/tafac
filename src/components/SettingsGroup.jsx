@@ -1,5 +1,6 @@
 import { Icon } from '@iconify/react'
-import { CARD_CLASSES, MUTED_FILL_CLASSES } from '../settingsStyles'
+import { CARD_CLASSES, MUTED_FILL_CLASSES, ROW_CLASSES } from '../settingsStyles'
+import Switch from './Switch'
 
 // A row's left side: an icon in a muted circle (or `media`, e.g. an avatar,
 // in its place), the label, and a description under it.
@@ -21,14 +22,25 @@ export function RowText({ icon, media = null, label, description }) {
   )
 }
 
-// Titled white card; its rows are split by hairlines.
+// A row whose whole surface toggles the switch.
+export function SwitchRow({ icon, label, description, checked, onChange }) {
+  return (
+    <label className={`${ROW_CLASSES} cursor-pointer`}>
+      <RowText icon={icon} label={label} description={description} />
+      <Switch checked={checked} onChange={onChange} />
+    </label>
+  )
+}
+
+// Titled card of solid glass; its rows split by engraved hairlines, inset
+// from both sides (.settings-rows).
 export default function SettingsGroup({ title, footer, children }) {
   return (
     <div className="flex flex-col gap-[7px]">
       {title ? (
         <h4 className="m-0 px-1 font-body text-[13px] font-semibold leading-none text-text-60">{title}</h4>
       ) : null}
-      <div className={`${CARD_CLASSES} divide-y divide-[var(--color-border)]`}>
+      <div className={`${CARD_CLASSES} settings-rows`}>
         {children}
       </div>
       {footer ? (

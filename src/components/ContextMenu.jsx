@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '@iconify/react'
+import { hasNativeMenu, showNativeMenu } from '../iosMenu'
+import { useClosedWithPage } from '../pageVisit'
 
 // Kept this far from the window's edges.
 const EDGE_MARGIN = 12
@@ -13,7 +15,9 @@ const EDGE_MARGIN = 12
 // `detail` (a muted count at the end), `checked` (the one shown, ticked)
 // and `hint` (a tooltip: the folder's path); for a colour, `swatch` (a
 // CSS colour drawn as a dot in the icon's place; an empty string draws the
-// « none » dot). `title`: an optional muted
+// « none » dot); `image`, a picture's address drawn in the icon's place
+// (the admin panel's roles); `labelStyle`, the label's own style (a font, shown in
+// it). `title`: an optional muted
 // line on top (what the actions apply to); `above`: it grows upwards from
 // (x, y), for a button at the screen's foot. A long list scrolls inside the
 // menu. Closes on a pick, a click elsewhere, Escape, a scroll (of the page,
@@ -22,9 +26,42 @@ const EDGE_MARGIN = 12
 // `button { font: inherit }`, outside Tailwind's layers. `anchor`: the
 // button it was opened from, if any: a press on it is left to that button
 // (which closes it, as a toggle), not taken as a click elsewhere.
+//
+// In the iOS app the menu is the system's (src/iosMenu.js), opened at the
+// same point with the same items; this one draws nothing then, and only
+// passes on what was picked. Where the system can't (an older iOS, a list
+// it couldn't draw), it is this one as everywhere else.
 function ContextMenu({ x, y, items, title = null, label, above = false, anchor = null, onClose }) {
   const menuRef = useRef(null)
   const [position, setPosition] = useState({ left: x, top: y, originX: '0px', originY: '0px' })
+  const [isNative, setIsNative] = useState(() => hasNativeMenu(items))
+
+  // The menu as it was opened: what is picked is looked up in the items of
+  // the moment, and the system's menu isn't opened again at each render.
+  const latest = useRef({ items, onClose })
+  useEffect(() => {
+    latest.current = { items, onClose }
+  })
+  const opened = useRef({ x, y, title, items })
+  useEffect(() => {
+    if (!isNative) return undefined
+    let live = true
+    const menu = showNativeMenu(opened.current)
+    void menu.result.then((answer) => {
+      if (!live) return
+      if (!answer.shown) {
+        setIsNative(false)
+        return
+      }
+      const { items: current, onClose: close } = latest.current
+      close()
+      if (answer.id != null) current.find((item) => item !== 'separator' && String(item.id) === answer.id)?.onSelect?.()
+    })
+    return () => {
+      live = false
+      menu.close()
+    }
+  }, [isNative])
 
   useLayoutEffect(() => {
     const menu = menuRef.current
@@ -37,9 +74,11 @@ function ContextMenu({ x, y, items, title = null, label, above = false, anchor =
     const top = Math.max(EDGE_MARGIN, Math.min(above ? y - height : y, window.innerHeight - height - EDGE_MARGIN))
     setPosition({ left, top, originX: `${x - left}px`, originY: `${y - top}px` })
     menu.querySelector('[role^="menuitem"]:not(:disabled)')?.focus({ preventScroll: true })
-  }, [x, y, above])
+  }, [x, y, above, isNative])
 
   useEffect(() => {
+    // The system's menu closes itself.
+    if (isNative) return undefined
     function handlePointerDown(event) {
       if (anchor?.contains(event.target)) return
       if (!menuRef.current?.contains(event.target)) onClose()
@@ -73,12 +112,17 @@ function ContextMenu({ x, y, items, title = null, label, above = false, anchor =
       window.removeEventListener('scroll', handleScroll, true)
       window.removeEventListener('blur', onClose)
     }
-  }, [onClose, anchor])
+  }, [onClose, anchor, isNative])
+
+  // A page's own menu goes with it, where a page left stays mounted (the
+  // iOS app, src/pageVisit.js).
+  const pageShown = useClosedWithPage(onClose)
+  if (!pageShown || isNative) return null
 
   return createPortal(
     <div
       ref={menuRef}
-      className="context-menu fixed z-60 min-w-[232px] max-w-[300px] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain p-[5px] border border-border corners-[16px] bg-context-bg shadow-[0_1px_3px_rgb(52_18_0/0.08),0_18px_44px_-12px_var(--color-shadow)] backdrop-blur-[16px] animate-context-menu-in"
+      className="context-menu glass glass--menu fixed z-60 min-w-[232px] max-w-[300px] max-h-[calc(var(--app-h)-24px)] overflow-y-auto overscroll-contain p-[5px] border corners-[16px] animate-context-menu-in"
       role="menu"
       aria-label={label}
       style={{ left: position.left, top: position.top, '--context-origin-x': position.originX, '--context-origin-y': position.originY }}
@@ -108,8 +152,10 @@ function ContextMenu({ x, y, items, title = null, label, above = false, anchor =
               style={item.swatch ? { backgroundColor: item.swatch } : undefined}
               aria-hidden="true"
             />
+          ) : item.image ? (
+            <img src={item.image} alt="" className="size-[18px] shrink-0 object-contain" draggable={false} />
           ) : item.icon ? <Icon icon={item.icon} className={`size-[16px] shrink-0 ${item.destructive ? '' : 'text-text-muted'}`} aria-hidden="true" /> : null}
-          <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-tight">{item.label}</span>
+          <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-tight" style={item.labelStyle}>{item.label}</span>
           {item.detail != null ? <span className="shrink-0 text-[12px] font-semibold leading-none tabular-nums text-text-muted">{item.detail}</span> : null}
           {item.checked ? <Icon icon="ph:check" className="size-[14px] shrink-0 text-text" aria-hidden="true" /> : null}
         </button>

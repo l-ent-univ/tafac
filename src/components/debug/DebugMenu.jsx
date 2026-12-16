@@ -3,38 +3,35 @@ import { Icon } from '@iconify/react'
 import universityConfig from '@university'
 import { getPapillonUrl, PAPILLON_DEBUG_KEY, readPapillonDebugOverride } from '../../papillon'
 import { isServiceNoticeHiddenByDebug, SERVICE_NOTICE_DEBUG_KEY } from '../../serviceNoticeDebug'
+import { setLoadingSimulated, useLoadingSimulated } from '../../loadingDebug'
 import { getLoadedUniversityId, writeUniversityChoice } from '../../universityRuntime'
 import { replayChangelogEntry } from '../../changelogStore'
-import { listHeroImages } from '../../heroImage'
+import { listHeroImages, listWallpaperFolderImages } from '../../heroImage'
 import { persistTheme } from '../../theme'
 import { findProfilePhotoCandidate } from '../../profilePhoto'
 import { MUTED_FILL_CLASSES } from '../../settingsStyles'
 import {
   getAccountInfo,
-  getAdeAlerts,
-  getAdeCalendarMetadata,
-  getAdeStatus,
-  getAdeTimetable,
   getAdeTree,
-  getAdeUpcoming,
+  getApps,
   getAverageGrade,
   getGrades,
   getLatestGrade,
-  getLayout,
-  getMarketplaceEntries,
-  getPlanning,
   getStudentProfilePictureMeta,
+  getTimetable,
+  getTimetableResources,
+  getTimetableTree,
   logoutFromEnt,
-  requestEnt,
-  searchAde,
+  requestApi,
 } from '../../entApi'
 import { DebugButton, DebugField, DebugRow, DebugSection, DebugSegmented, DebugSwitchRow } from './DebugControls'
 import CloseButton from '../CloseButton'
 import DebugOutput from './DebugOutput'
 import { clearClientRuntimeState, getErrorMessage, resolveDebugImagePreviewFromSnapshot } from './debugUtils'
-import { NEXT_CLASS_LOOKAHEAD_DAYS } from '../../upcomingClasses'
+import { NEXT_CLASS_LOOKAHEAD_DAYS, planningResources } from '../../upcomingClasses'
+import { addDays } from '../../planningDates'
 
-const DEFAULT_REQUEST_PATH = '/api/v4-3/dlm/layout.json'
+const DEFAULT_REQUEST_PATH = '/__ent_auth/account'
 // Both read once, at load (src/papillon.js, src/serviceNoticeDebug.js):
 // their toggles write the override, then reload.
 const PAPILLON_OVERRIDE = readPapillonDebugOverride()
@@ -44,15 +41,14 @@ const IS_SERVICE_NOTICE_HIDDEN = isServiceNoticeHiddenByDebug()
 const THEME_OPTIONS = [['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']]
 const ENT_CALLS = [
   ['Account', getAccountInfo],
-  ['Layout', getLayout],
-  ['Planning', getPlanning],
-  ['Marketplace', getMarketplaceEntries],
+  ['Apps', getApps],
   ['Grades', getGrades],
   ['Latest Grade', getLatestGrade],
   ['Average Grade', getAverageGrade],
 ]
 const SECTIONS = [
   ['debug-session', 'Session'],
+  ['debug-login-code', 'Code'],
   ['debug-university', 'Université'],
   ['debug-appearance', 'Apparence'],
   ['debug-display', 'Affichage'],
@@ -93,6 +89,7 @@ export default function DebugMenu({
   onThemeChange,
   establishment,
   heroImage,
+  wallpaperFolder = 'university',
   hasCustomBackground,
   onHeroShift,
   debugNextClass,
@@ -103,9 +100,12 @@ export default function DebugMenu({
   onShowIosPrompt,
   onShowUpdatePrompt,
   onShowWelcomeFromLent,
+  loginCodePreview,
+  onLoginCodePreviewChange,
   selectedTp,
 }) {
   const [outputTab, setOutputTab] = useState('api')
+  const simulateLoading = useLoadingSimulated()
   const [imagePreview, setImagePreview] = useState(null)
   const [requestPath, setRequestPath] = useState(DEFAULT_REQUEST_PATH)
   const [adeSearchQuery, setAdeSearchQuery] = useState('')
@@ -253,27 +253,21 @@ export default function DebugMenu({
         : 'Connecté'
       : 'Déconnecté'
 
-  const heroImages = listHeroImages(establishment)
+  const heroImages = wallpaperFolder === 'tafac' ? listWallpaperFolderImages('tafac') : listHeroImages(establishment)
   const heroImageIndex = heroImages.findIndex((image) => image.src === heroImage.src)
   const heroStatus = hasCustomBackground
-    ? 'Fond personnalisé actif : la rotation est ignorée'
+    ? 'Fond fixe choisi dans Réglages : la rotation est ignorée'
     : heroImages.length > 1
       ? `${heroImageIndex + 1} / ${heroImages.length}${heroImage.credit?.author ? ` · ${heroImage.credit.author}` : ''}`
       : heroImages.length === 1 ? 'Une seule photo configurée' : 'Aucune photo : image générique'
   const canShiftHero = !hasCustomBackground && heroImages.length >= 2
   const loadedUniversityId = getLoadedUniversityId()
-  const selectedAdeResourceId = selectedTp?.resourceId ?? undefined
+  // The planning's routes (tonAPI's answers), and the group picker's tree.
+  const today = new Date().toISOString().slice(0, 10)
   const adeCalls = [
-    ['ADE Status', () => getAdeStatus()],
-    ['ADE Calendar', () => getAdeCalendarMetadata({ resourceId: selectedAdeResourceId })],
-    ['ADE Tree', () => getAdeTree()],
-    ['ADE Timetable', () => getAdeTimetable({ force: true, resourceId: selectedAdeResourceId })],
-    ['ADE Upcoming', () => getAdeUpcoming({
-      date: new Date().toISOString().slice(0, 10),
-      lookaheadDays: NEXT_CLASS_LOOKAHEAD_DAYS,
-      selection: selectedTp,
-    })],
-    ['ADE Alerts', () => getAdeAlerts()],
+    ['Timetable', () => getTimetable({ from: today, to: addDays(today, NEXT_CLASS_LOOKAHEAD_DAYS - 1), resources: planningResources(selectedTp) })],
+    ['Timetable Tree', () => getTimetableTree()],
+    ['Picker Tree', () => getAdeTree()],
   ]
   // The button whose answer the output shows.
   const callTone = (label) => (debugState.label === label ? 'active' : 'default')
@@ -286,19 +280,19 @@ export default function DebugMenu({
       return
     }
 
-    void runDebugAction(`GET ${path}`, () => requestEnt(path))
+    void runDebugAction(`GET ${path}`, () => requestApi(path))
   }
 
   function handleAdeSearch(event) {
     event.preventDefault()
-    void runDebugAction(`ADE Search: ${adeSearchQuery}`, () => searchAde(adeSearchQuery))
+    void runDebugAction(`Timetable Resources: ${adeSearchQuery}`, () => getTimetableResources({ q: adeSearchQuery }))
   }
 
   return (
     // Above the landing header (z-40); the sheets and prompts it opens
     // (z-50) still come on top.
     <aside
-      className="card-corners fixed top-3 right-3 bottom-3 z-[45] flex w-[min(560px,calc(100vw-24px))] flex-col overflow-hidden border border-border bg-bg text-text font-body shadow-[0_24px_80px_var(--color-shadow)] xl:w-[min(1160px,calc(100vw-24px))] max-md:inset-2 max-md:w-auto"
+      className="glass-solid glass--quiet card-corners fixed top-3 right-3 bottom-3 z-[45] flex select-text w-[min(560px,calc(100vw-24px))] flex-col overflow-hidden border text-text font-body xl:w-[min(1160px,calc(100vw-24px))] max-md:inset-2 max-md:w-auto"
       role="dialog"
       aria-modal="false"
       aria-label="Menu debug"
@@ -326,7 +320,7 @@ export default function DebugMenu({
             <button
               key={id}
               type="button"
-              className={`h-8 shrink-0 rounded-full border border-border bg-widget-bg px-3 text-[13px] font-medium text-text cursor-pointer transition-colors duration-[120ms] hover:bg-bg-subtle ${id === 'debug-output' ? 'xl:hidden' : ''}`}
+              className={`glass-solid h-8 shrink-0 rounded-full border px-3 text-[13px] font-medium text-text cursor-pointer transition-colors duration-[120ms] ${id === 'debug-output' ? 'xl:hidden' : ''}`}
               onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
             >
               {label}
@@ -417,6 +411,38 @@ export default function DebugMenu({
             </DebugRow>
           </DebugSection>
 
+          {/* The login's code step (two-factor), shown in place of the
+              page for one way of getting the code and one state of the
+              form. Nothing is requested: sending a code and typing one
+              play out on timers (App.jsx). */}
+          <DebugSection id="debug-login-code" title="Code de vérification">
+            <DebugRow label="Méthode" hint="Affiche l’étape du code de la connexion, sans requête">
+              <DebugSegmented
+                label="Méthode"
+                options={[['app', 'Application'], ['sms', 'SMS'], ['mail', 'Mail']]}
+                value={loginCodePreview?.method ?? null}
+                onChange={(method) => onLoginCodePreviewChange({
+                  method,
+                  state: method === 'app' && ['sending', 'sent'].includes(loginCodePreview?.state) ? 'idle' : loginCodePreview?.state ?? 'idle',
+                })}
+              />
+            </DebugRow>
+            <DebugRow label="État" hint="Envoi et envoyé : SMS et mail seulement">
+              <DebugSegmented
+                label="État"
+                options={[['idle', 'Repos'], ['sending', 'Envoi'], ['sent', 'Envoyé'], ['checking', 'Vérification'], ['refused', 'Refusé']]}
+                value={loginCodePreview?.state ?? null}
+                onChange={(state) => onLoginCodePreviewChange({
+                  method: ['sending', 'sent'].includes(state) && (loginCodePreview?.method ?? 'app') === 'app' ? 'sms' : loginCodePreview?.method ?? 'app',
+                  state,
+                })}
+              />
+            </DebugRow>
+            <DebugRow label="Aperçu" hint="« Retour » sur la page le quitte aussi">
+              <DebugButton onClick={() => onLoginCodePreviewChange(null)} disabled={!loginCodePreview}>Quitter</DebugButton>
+            </DebugRow>
+          </DebugSection>
+
           <DebugSection id="debug-university" title="Université">
             {/* Forgets the university picked on this device and reloads on
                 the neutral page (src/universityRuntime.js). Signed out
@@ -474,6 +500,15 @@ export default function DebugMenu({
           </DebugSection>
 
           <DebugSection id="debug-display" title="Affichage">
+            <DebugRow label="Design system" hint="Chaque token et composant, sur /dev/design">
+              <DebugButton onClick={() => window.open('/dev/design', '_blank', 'noopener')}>Ouvrir</DebugButton>
+            </DebugRow>
+            <DebugSwitchRow
+              label="Simuler le chargement"
+              hint="Mes notes et Assiduité restent sur leur chargement"
+              checked={simulateLoading}
+              onChange={setLoadingSimulated}
+            />
             <DebugSwitchRow
               label="Prochain cours fictif"
               hint="Carte « Prochain cours » de démo, rien n’est chargé"
@@ -583,7 +618,7 @@ export default function DebugMenu({
             </form>
             <form className="flex items-end gap-2 px-4 py-3" onSubmit={handleCustomRequest}>
               <DebugField
-                label="Endpoint ENT"
+                label="Route de l’API"
                 type="text"
                 mono
                 value={requestPath}

@@ -1,5 +1,6 @@
 import { copyToClipboard, getContextMenuEntry } from './useContextMenu'
 import { describeLink, linkMenuItems, normalizeMenu, selectionMenuItems } from './contextMenuItems'
+import { isDesktopApp } from './desktopApp'
 
 // What ContextMenuHost opens for a press, worked out from the page (the
 // places registered with useContextMenu, the link or selection under the
@@ -56,8 +57,10 @@ export function selectionAt(doc, x, y) {
 // The menu for a press on `target`. `host`: where the places are looked up
 // from (the target itself, or the frame it's in). `selectionText`: the
 // selection under the pointer. `touch`: a long press (only places that take
-// one; no selection or link menus).
-export function resolveMenu({ target, host = target, selectionText = '', touch = false, inFrame = false }) {
+// one; no selection or link menus). `point`: where it was pressed ({ x, y },
+// the window's), given to the place's menu (a planning's slot: the hour
+// there); null from the keyboard.
+export function resolveMenu({ target, host = target, selectionText = '', touch = false, inFrame = false, point = null }) {
   if (typeof target?.closest !== 'function') return null
   if (target.closest(EDITABLE_SELECTOR)) return null
   const chain = registrationsFrom(host)
@@ -94,11 +97,29 @@ export function resolveMenu({ target, host = target, selectionText = '', touch =
   }
 
   if (!own) return null
-  const menu = normalizeMenu(own.entry.build(own.key, { services, target }))
+  const menu = normalizeMenu(own.entry.build(own.key, { services, target, point }))
   return menu && { ...menu, label: menu.label ?? menu.title ?? 'Actions', kind: 'place' }
 }
 
 export const hasEscapeModifier = (event) => event.shiftKey || event.altKey || event.metaKey
+
+// Desktop app only (src/desktopApp.js): the webview's own right-click menu
+// (Reload, Back…) has nothing for a student. It still opens on a field
+// (paste), on selected text (copy, look up), or with ⇧/⌥ held like
+// everywhere in the app (Inspect, while developing). The app's own menus
+// handle the event first and cancel it where they open. Returns the
+// unbinding.
+export function blockNativeContextMenu(target) {
+  const handleContextMenu = (event) => {
+    if (event.defaultPrevented || hasEscapeModifier(event)) return
+    if (event.target?.closest?.(EDITABLE_SELECTOR)) return
+    const doc = event.target?.ownerDocument ?? document
+    if (String(doc.getSelection?.() ?? '').trim()) return
+    event.preventDefault()
+  }
+  target.addEventListener('contextmenu', handleContextMenu)
+  return () => target.removeEventListener('contextmenu', handleContextMenu)
+}
 
 // A mail's body (MailReader's frame, same origin, no scripts of its own):
 // its links, addresses and selection get the app's menu too. Bound on each
@@ -127,8 +148,10 @@ export function bindFrameContextMenu(frame) {
   }
   doc.addEventListener('pointerdown', handlePointerDown, true)
   doc.addEventListener('contextmenu', handleContextMenu)
+  const unblockNativeMenu = isDesktopApp() ? blockNativeContextMenu(doc) : () => {}
   return () => {
     doc.removeEventListener('pointerdown', handlePointerDown, true)
     doc.removeEventListener('contextmenu', handleContextMenu)
+    unblockNativeMenu()
   }
 }

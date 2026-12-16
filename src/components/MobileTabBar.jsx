@@ -1,19 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon, iconLoaded, loadIcons } from '@iconify/react'
 import { track } from '../analytics'
 import { useChangelog } from '../changelogStore'
-import { getMobileTabItems, openNavItemLink } from '../navItems'
+import { getMobileTabItems, openNavItemLink, pickTabBarShortcuts } from '../navItems'
+import { hasNativeTabBar, useIosTabBar } from '../iosTabBar'
+import { useIosQuickActions } from '../iosQuickActions'
+import { pressTabAgain } from '../iosPageTop'
 
 // How long the "unavailable" bubble stays above a greyed-out tab.
 const NOTICE_DURATION_MS = 3200
 
 // « Accueil » (HomeDraftPage): selected unless another in-app page
 // (grades…) is shown. Tapping the selected tab scrolls back to the top.
-const HOME_TAB = { id: 'home', label: 'Accueil', icon: 'ph:house', page: 'home' }
+const HOME_TAB = { id: 'home', label: 'Accueil', icon: 'ph:house', iconActive: 'ph:house-fill', page: 'home' }
 
-// The bar's icons, all Phosphor (as the sidebar's), regular weight: the tab
-// shown is told by its lens (.mobile-tab-bar-item--selected). Moodle, without
-// a Phosphor logo, is its graduation cap.
+// The bar's icons, all Phosphor (as the sidebar's): regular, the tab shown
+// filled (its `iconActive`) on its lens (.mobile-tab-bar-item--selected), as
+// the sidebar's. Moodle, without a Phosphor logo, is its graduation cap.
 const TAB_ICONS = {
   moodle: 'ph:graduation-cap',
 }
@@ -22,20 +25,15 @@ function getTabIcon(item) {
   return TAB_ICONS[item.id] ?? item.icon
 }
 
+function getShownIcon(item) {
+  return item.selected ? TAB_ICONS[item.id] ?? item.iconActive ?? item.icon : getTabIcon(item)
+}
+
 // Up to three tabs: a compact pill sized to roomy tabs. From four on, like
 // iOS, the bar spans the screen (up to 420px) and the tabs share it equally,
 // so the spacing stays even and the selected tab keeps a generous lens.
 // Full class strings, so Tailwind sees them.
 const WIDE_BAR_MIN_TABS = 4
-
-// « Assiduité » (the ScoDoc absences) on the bar only when the student
-// asked for it (Réglages › Apparence, `showAssiduity`), in Moodle's place:
-// six tabs don't fit a phone. Moodle stays otherwise.
-function pickShortcuts(shortcuts, showAssiduity) {
-  return showAssiduity
-    ? shortcuts.filter((item) => item.id !== 'moodle')
-    : shortcuts.filter((item) => item.id !== 'assiduity')
-}
 
 function getTabSizeClasses(count) {
   return count >= WIDE_BAR_MIN_TABS ? 'flex-1 basis-0 min-w-0 px-1' : 'min-w-[84px] px-3.5'
@@ -45,16 +43,20 @@ function getTabSizeClasses(count) {
 // shown wherever the desktop sidebar isn't. Home first, then the same
 // shortcuts as the sidebar (grades, planning, mail, Moodle); a greyed-out tab
 // explains itself in a bubble instead of a hover tooltip.
-function MobileTabBar({ establishment, gradesSupported = true, activePage = 'home', showAssiduity = false, onNavigatePage }) {
-  const shortcuts = pickShortcuts(getMobileTabItems(establishment, { gradesSupported }), showAssiduity)
+// In the iOS app the bar is the system's (src/iosTabBar.js): same tabs, same
+// presses, and the page only keeps the bar's place and the bubble.
+function MobileTabBar({ establishment, gradesSupported = true, demoAccount = false, activePage = 'home', showAssiduity = false, onNavigatePage }) {
+  const shortcuts = pickTabBarShortcuts(getMobileTabItems(establishment, { gradesSupported, demo: demoAccount }), showAssiduity)
   const items = [HOME_TAB, ...shortcuts].map((item) => (
     item.page ? { ...item, selected: item.page === activePage } : item
   ))
   const tabSizeClasses = getTabSizeClasses(items.length)
-  const iconNames = items.map(getTabIcon)
+  const iconNames = [...new Set(items.flatMap((item) => [getTabIcon(item), item.iconActive].filter(Boolean)))]
   const iconKey = iconNames.join(',')
   const [noticeItem, setNoticeItem] = useState(null)
   const { unseenIds } = useChangelog()
+  const isNative = hasNativeTabBar()
+  const slotRef = useRef(null)
   // Icons come from the Iconify API on first use: the bar stays hidden until
   // all of them are in, so it never shows blank tabs (and stays hidden if
   // they can't load at all).
@@ -81,13 +83,12 @@ function MobileTabBar({ establishment, gradesSupported = true, activePage = 'hom
     return () => window.clearTimeout(timeoutId)
   }, [noticeItem])
 
-  if (shortcuts.length === 0 || !areIconsReady) {
-    return null
-  }
-
   const handleSelect = (event, item) => {
     if (item.selected) {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      // The system's bar: back to the page's first screen, or to its top,
+      // as UIKit's (src/iosPageTop.js).
+      if (isNative) pressTabAgain()
+      else window.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
 
@@ -111,9 +112,34 @@ function MobileTabBar({ establishment, gradesSupported = true, activePage = 'hom
     }
   }
 
+  useIosTabBar({
+    slotRef,
+    // The bar's own icons, as below: the system's bar draws them too.
+    items: items.map((item) => ({ ...item, tabIcon: getTabIcon(item), tabIconSelected: TAB_ICONS[item.id] ?? item.iconActive ?? item.icon })),
+    newIds: items.filter((item) => item.announcedBy && unseenIds.includes(item.announcedBy)).map((item) => item.id),
+    onPress: (id) => {
+      const item = items.find((candidate) => candidate.id === id)
+      if (item) handleSelect({ preventDefault() {} }, item)
+    },
+    onPressAgain: pressTabAgain,
+    enabled: shortcuts.length > 0,
+  })
+
+  // iOS app: the home screen's quick actions, from these same tabs.
+  useIosQuickActions(items)
+
+  // The system's bar waits for its icons itself (src/iosTabBar.js).
+  if (shortcuts.length === 0 || (!isNative && !areIconsReady)) {
+    return null
+  }
+
   return (
+    // iOS app: where the system's bar really is. It lies along the screen's
+    // bottom edge, 49 points and the safe area tall, its pill (62 points)
+    // from its top: lower than the page's own. Higher, its place took the
+    // presses of what the page puts just over the bar (the mail's toolbar).
     <nav
-      className="4xl:hidden pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+14px)] z-30 flex flex-col items-center gap-2 px-4"
+      className={`4xl:hidden pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center gap-2 px-4 ${isNative ? 'bottom-[calc(env(safe-area-inset-bottom)_-_13px)]' : 'bottom-[calc(env(safe-area-inset-bottom)+14px)]'}`}
       aria-label="Raccourcis"
     >
       {noticeItem ? (
@@ -124,9 +150,12 @@ function MobileTabBar({ establishment, gradesSupported = true, activePage = 'hom
           ) : null}
         </p>
       ) : null}
+      {/* iOS app: where the system's bar is. It takes presses, so what the
+          page puts over it is told from the page under it. */}
+      {isNative ? <div ref={slotRef} data-native-bar="" className="pointer-events-auto h-[62px] w-full" aria-hidden="true" /> : (
       <div className={`mobile-tab-bar pointer-events-auto flex items-center gap-1 rounded-full p-1.5 animate-modal-card-in ${items.length >= WIDE_BAR_MIN_TABS ? 'w-full max-w-[420px]' : 'max-w-full'}`}>
         {items.map((item) => {
-          const className = `mobile-tab-bar-item flex h-[54px] ${tabSizeClasses} flex-col items-center justify-center gap-[3px] rounded-full border-0 text-text no-underline cursor-pointer transition-[background-color,transform] duration-150 ease-out active:scale-[0.94] ${item.selected ? 'mobile-tab-bar-item--selected' : 'bg-transparent'} ${item.disabled ? 'opacity-45' : ''}`
+          const className = `mobile-tab-bar-item flex h-[54px] ${tabSizeClasses} flex-col items-center justify-center gap-[3px] rounded-full border-0 text-text no-underline cursor-pointer transition-[background-color,box-shadow,outline-color,transform] duration-200 ease-out active:scale-[0.94] ${item.selected ? 'mobile-tab-bar-item--selected' : 'bg-transparent'} ${item.disabled ? 'opacity-45' : ''}`
           // Just launched (as in the sidebar): a blue dot on the icon, no
           // room for the word.
           const isNew = Boolean(item.announcedBy) && unseenIds.includes(item.announcedBy)
@@ -135,11 +164,17 @@ function MobileTabBar({ establishment, gradesSupported = true, activePage = 'hom
               {/* `ssr`: draw on the first render. The bar only mounts once these icons
                   are loaded, so there's nothing to wait for. */}
               <span className="relative flex">
-                <Icon icon={getTabIcon(item)} ssr className="h-[22px] w-[22px]" aria-hidden="true" />
+                <Icon icon={getShownIcon(item)} ssr className="h-[22px] w-[22px]" aria-hidden="true" />
                 {isNew ? <span className="mobile-tab-bar-new-dot changelog-new-dot nav-new-pulse absolute -right-[3px] -top-[2px] h-[9px] w-[9px] rounded-full" aria-hidden="true" /> : null}
               </span>
-              {/* Font on the label: index.css gives buttons `font: inherit` outside Tailwind's layers. */}
-              <span className="font-body text-[11px] font-semibold leading-none whitespace-nowrap">{item.shortLabel ?? item.label}</span>
+              {/* Font on the label: index.css gives buttons `font: inherit` outside Tailwind's layers.
+                  Medium, semibold once selected, the two weights stacked and
+                  cross-fading (as the sidebar's: Collab Sans has no variable
+                  axis); read once. */}
+              <span className="grid font-body text-[11px] leading-none whitespace-nowrap">
+                <span className={`col-start-1 row-start-1 text-center font-medium transition-opacity duration-200 ease-out motion-reduce:transition-none ${item.selected ? 'opacity-0' : 'opacity-100'}`} aria-hidden="true">{item.shortLabel ?? item.label}</span>
+                <span className={`col-start-1 row-start-1 text-center font-semibold transition-opacity duration-200 ease-out motion-reduce:transition-none ${item.selected ? 'opacity-100' : 'opacity-0'}`}>{item.shortLabel ?? item.label}</span>
+              </span>
               {isNew ? <span className="sr-only">, nouveau</span> : null}
             </>
           )
@@ -169,6 +204,7 @@ function MobileTabBar({ establishment, gradesSupported = true, activePage = 'hom
           )
         })}
       </div>
+      )}
     </nav>
   )
 }

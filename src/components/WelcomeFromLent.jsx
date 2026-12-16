@@ -2,31 +2,19 @@ import { useState } from 'react'
 import { Icon } from '@iconify/react'
 import transitionDoneImage from '../assets/login/transition-done.webp'
 import { r } from '../register.js'
-
-// What a transferred setting looks like to a student. Several keys share a
-// label (favourites and pins are both "Favoris"). The weather city still
-// moves over, it just isn't listed.
-const SETTING_LABELS = {
-  'l-ent:establishment': 'Établissement',
-  'l-ent:student-tp': 'Groupe',
-  'l-ent:ade-lookahead-days': 'Planning',
-  'l-ent:greeting-hidden': 'Widgets',
-  'l-ent:hidden-widgets': 'Widgets',
-  'l-ent:show-app-descriptions': 'Applications',
-  'l-ent:anonymous-analytics': 'Confidentialité',
-  'l-ent:favorites-order': 'Favoris',
-  'l-ent:local-pins': 'Favoris',
-  'l-ent:local-favorites': 'Favoris',
-  'l-ent:grade-colors': 'Couleurs',
-  'l-ent:class-colors': 'Couleurs',
-}
+import { isNativeApp } from '../desktopApp'
+import { isIphoneBrowser } from '../appStore'
+import { settingLabels } from '../settingsTransfer'
 
 function isMobile() {
   return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
 }
 
+// Installed already: the web app on the home screen, or the app itself
+// (iOS, desktop).
 function isStandalone() {
-  return window.matchMedia('(display-mode: standalone)').matches
+  return isNativeApp()
+    || window.matchMedia('(display-mode: standalone)').matches
     || window.navigator.standalone === true
 }
 
@@ -35,7 +23,7 @@ function isStandalone() {
 // do. Same frame as the PWA install/update prompts.
 export default function WelcomeFromLent({ visible, importedKeys = [], signedIn = false, onInstall, onDismiss }) {
   const [animatingOut, setAnimatingOut] = useState(false)
-  const labels = [...new Set(importedKeys.map((key) => SETTING_LABELS[key]).filter(Boolean))]
+  const labels = settingLabels(importedKeys)
   const showInstall = Boolean(onInstall) && isMobile() && !isStandalone()
 
   // `then` runs once the sheet is gone (the install prompt opens after it).
@@ -62,7 +50,7 @@ export default function WelcomeFromLent({ visible, importedKeys = [], signedIn =
         aria-modal="true"
         aria-labelledby="welcome-from-lent-title"
       >
-        <div className="max-w-[420px] mx-auto corners-[20px] bg-widget-bg border border-border overflow-hidden shadow-[0_-8px_40px_var(--color-shadow)]">
+        <div className="glass-solid glass--quiet max-w-[420px] mx-auto corners-[20px] border overflow-hidden">
           <img
             src={transitionDoneImage}
             alt="Le logo Tafac avec une coche"
@@ -86,7 +74,7 @@ export default function WelcomeFromLent({ visible, importedKeys = [], signedIn =
                 {labels.map((label) => (
                   <li
                     key={label}
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-bg-subtle px-2.5 py-1 text-[0.8rem] font-body font-medium text-text"
+                    className="glass-solid inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[0.8rem] font-body font-medium text-text"
                   >
                     <Icon icon="ph:check" className="h-3 w-3 text-success-text" aria-hidden="true" />
                     {label}
@@ -103,11 +91,16 @@ export default function WelcomeFromLent({ visible, importedKeys = [], signedIn =
               <button
                 type="button"
                 onClick={() => dismiss(onInstall)}
-                className="mt-1 flex w-full items-center gap-3 corners-[16px] border border-border bg-bg-subtle px-3.5 py-3 text-left text-text transition-colors hover:bg-bg cursor-pointer"
+                className="glass-solid mt-1 flex w-full items-center gap-3 corners-[16px] border px-3.5 py-3 text-left text-text transition-colors cursor-pointer"
               >
                 <Icon icon="ph:device-mobile-speaker" className="h-5 w-5 shrink-0 text-text-muted" aria-hidden="true" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-body leading-snug">
-                  <span className="text-[0.9rem] font-semibold">{r("Ajoute Tafac à ton écran d'accueil", "Ajoutez Tafac à votre écran d'accueil")}</span>
+                  {/* On an iPhone, the install sheet offers the App Store's app. */}
+                  <span className="text-[0.9rem] font-semibold">
+                    {isIphoneBrowser()
+                      ? r('Télécharge l’app Tafac', 'Téléchargez l’app Tafac')
+                      : r("Ajoute Tafac à ton écran d'accueil", "Ajoutez Tafac à votre écran d'accueil")}
+                  </span>
                   <span className="text-[0.8rem] text-text-muted">{r("Puis supprime l'ancienne icône l'ent", "Puis supprimez l'ancienne icône l'ent")}</span>
                 </span>
                 <Icon icon="ph:caret-right" className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />

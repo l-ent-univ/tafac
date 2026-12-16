@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { createEntAuthApp } from '../server/entAuthApp.js'
 import { parseAttendanceQr } from '../src/attendanceQr.js'
-import { loadServerConfig } from '../universities/index.js'
 
 const ORIGIN = 'https://sport.example'
 const QR = `${ORIGIN}/local/apsolu/attendance/qrcode.php?keycode=abc123`
@@ -34,38 +33,9 @@ test('anything else is refused', () => {
   assert.equal(parseAttendanceQr(QR, null), null)
 })
 
-async function withApp(universityId, run) {
-  const app = createEntAuthApp(await loadServerConfig(universityId), {
-    analytics: {},
-    session: { secret: 'b'.repeat(44), production: false },
-  })
-  const server = app.listen(0)
-  try {
-    await run(`http://127.0.0.1:${server.address().port}`)
-  } finally {
-    server.close()
-  }
-}
-
-const open = (base, url, cookie = '') => fetch(
-  `${base}/__ent_auth/attendance/open?url=${encodeURIComponent(url)}`,
-  { redirect: 'manual', headers: { cookie } },
-)
-
-test('the route refuses a foreign link, and hands a signed-out or demo student the QR page', () => withApp('univ-rennes', async (base) => {
-  const qr = 'https://mon-espace.siuaps.univ-rennes.fr/local/apsolu/attendance/qrcode.php?keycode=abc'
-  const login = await fetch(`${base}/__ent_auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'demo@tafac.fr', password: 'tafac-demo' }),
-  })
-  const demoCookie = login.headers.getSetCookie().map((cookie) => cookie.split(';')[0]).join('; ')
-
-  assert.equal((await open(base, 'https://evil.example/')).headers.get('location'), '/')
-  assert.equal((await open(base, qr)).headers.get('location'), qr)
-  assert.equal((await open(base, qr, demoCookie)).headers.get('location'), qr)
-}))
-
-test('a university without the feature has no such route', () => withApp('univ-exemple', async (base) => {
-  assert.equal((await open(base, 'https://x.example/')).status, 404)
-}))
+// The gateway has its own copy of the site's address (launch/targets.rs).
+test('the gateway and the page name the same APSOLU site', () => {
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+  const [, origin] = read('universities/univ-rennes/shared.js').match(/attendanceQrOrigin = '([^']+)'/)
+  assert.ok(read('back/crates/tafac-gateway/src/launch/targets.rs').includes(`attendance_qr: Some("${origin}")`))
+})
