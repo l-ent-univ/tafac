@@ -29,6 +29,9 @@ pub(crate) struct Words<'a> {
 pub(crate) const MOODLE: Words<'static> =
     Words { title: "Connexion Moodle", heading: "Connexion a Moodle en cours", body: "Ouverture de votre session universitaire pour Moodle..." };
 
+pub(crate) const ATTENDANCE: Words<'static> =
+    Words { title: "Présence SIUAPS", heading: "Enregistrement de ta présence", body: "Connexion au site du SIUAPS..." };
+
 pub(crate) fn posting(words: &Words<'_>, action: &str, fields: &[(String, String)]) -> String {
     // A name given twice keeps its last value, as a form read into an
     // object does.

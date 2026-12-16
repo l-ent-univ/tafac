@@ -569,7 +569,7 @@ impl Gateway {
         let translated = match route {
             // A sign-in was answered above, and so were the routes of
             // settled.rs and Tafac's own.
-            Moved::Login | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::StudentPicture | Moved::CertificateStatus | Moved::Certificate => return None,
+            Moved::Login | Moved::Launch | Moved::LaunchPreview | Moved::AttendanceQr | Moved::MoodleView | Moved::StudentPicture | Moved::CertificateStatus | Moved::Certificate => return None,
             Moved::Universities | Moved::UniversityLogo | Moved::Analytics | Moved::AppIcons | Moved::Bde | Moved::Mail | Moved::PortalProxy | Moved::NotFound => return None,
             // The session ends: nothing to check of it after.
             Moved::Logout => return Some(self.sign_out(&held, &value, &node).await),
@@ -663,7 +663,7 @@ impl Gateway {
                 }
                 eprintln!("[tafac] session: signed out, no CAS ticket to ask the university with");
                 let over = self.expired(route, &session.university, true);
-                return Some(if route == Moved::Launch { translate::launch::expired(&over) } else { over });
+                return Some(if matches!(route, Moved::Launch | Moved::AttendanceQr) { translate::launch::expired(&over) } else { over });
             }
         }
         Some(self.for_nobody(route, asked))

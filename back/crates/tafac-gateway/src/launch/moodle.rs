@@ -114,7 +114,14 @@ pub(crate) enum Prepared {
 }
 
 pub(crate) async fn prepare(browser: &mut Browser, relay: &Relay<'_>, moodle: &Federated, target: &Url) -> Prepared {
-    let Some(mut current) = moodle.entry(target) else { return Prepared::Broken };
+    let Some(start) = moodle.entry(target) else { return Prepared::Broken };
+    walk_from(browser, relay, moodle, start).await
+}
+
+// The walk from any way into a site behind the federation: Moodle's entry,
+// or another site's (launch/attendance.rs). `moodle.base`: the site whose
+// Shibboleth takes the last form.
+pub(crate) async fn walk_from(browser: &mut Browser, relay: &Relay<'_>, moodle: &Federated, mut current: Url) -> Prepared {
     // The form to post at the next step, and the page it was on.
     let mut form: Option<(Vec<(String, String)>, Url)> = None;
     for _ in 0..STEPS {

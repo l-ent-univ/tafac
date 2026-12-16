@@ -540,6 +540,10 @@ fn federation_answer(received: &Received<'_>, port: &str) -> Answer {
     let page = |body: String| Answer::of("200 OK", "text/html; charset=utf-8", body);
     let idp = format!("http://127.0.0.1:{port}/idp/sso");
     match (method, path.split('?').next().unwrap_or_default()) {
+        // Another site's discovery, told which university: straight to it.
+        ("GET", "/Shibboleth.sso/DS") if query_of(path, "providerId").as_deref() == Some(IDP_ENTITY) => {
+            Answer::redirect(&format!("{idp}?relay={}", percent_encoded("cookie:kept-by-the-site")))
+        }
         ("GET", "/wayf/") => page(format!(
             r#"<html><body><form action="/wayf/select" method="post"><input type="hidden" name="return" value="{}">
             <select name="user_idp"><option value="urn:test:another">Une autre</option><option value="{IDP_ENTITY}">Le campus</option></select>
@@ -732,7 +736,7 @@ fn campus_answer(received: &Received<'_>, port: &str, state: &State) -> Answer {
     if path.starts_with("/ade/") {
         return ade_answer(received, port, state);
     }
-    if path.starts_with("/wayf/") || path.starts_with("/idp/") {
+    if path.starts_with("/wayf/") || path.starts_with("/idp/") || path.starts_with("/Shibboleth.sso/DS") {
         return federation_answer(received, port);
     }
     Answer::of("404 Not Found", "text/plain", String::new())

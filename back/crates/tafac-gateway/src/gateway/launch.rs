@@ -20,9 +20,9 @@ use url::Url;
 
 use super::{Asked, Gateway};
 use crate::launch::moodle::{self, Prepared, SignIn};
-use crate::launch::targets::Targets;
+use crate::launch::targets::{own, Targets};
 use crate::launch::walk::{self, Launched, Relay};
-use crate::launch::{self, site};
+use crate::launch::{self, attendance, site};
 use crate::session::{handed, Held};
 use crate::tonapi::bounded;
 use crate::translate::launch as answers;
@@ -94,6 +94,54 @@ impl Gateway {
             // session that is gone, not a service asking for more.
             Ok(Launched::AtCasForm(address)) => Settled::Lost { otherwise: answers::redirect(address.as_str()) },
             Ok(Launched::Broken) | Err(_) => Settled::Lost { otherwise: to_target() },
+        }
+    }
+
+    // The APSOLU site of the university's attendance QR, and the QR's link
+    // when `url` is one of that site's. The answer otherwise: 404 for a
+    // university without one, « / » for a link that isn't an attendance QR.
+    fn attendance_asked(university: &University, asked: &Asked<'_>) -> Result<(Url, Url), http::Response<Vec<u8>>> {
+        let Some(origin) = own(&university.settings.university.id).attendance_qr.and_then(|origin| Url::parse(origin).ok()) else {
+            return Err(super::nobody::not_found());
+        };
+        match targets_asked(asked.query).as_slice() {
+            [written] => attendance::link(written, &origin).map(|link| (origin, link)),
+            _ => None,
+        }
+        .ok_or_else(|| answers::redirect(answers::APP_PATH))
+    }
+
+    // GET /__ent_auth/attendance/open, for nobody: the QR's page, where the
+    // student signs in by hand.
+    pub(super) fn attendance_for_nobody(university: &University, asked: &Asked<'_>) -> http::Response<Vec<u8>> {
+        match Self::attendance_asked(university, asked) {
+            Ok((_, link)) => answers::redirect(link.as_str()),
+            Err(answer) => answer,
+        }
+    }
+
+    // GET /__ent_auth/attendance/open: signed in to the APSOLU site, then on
+    // the QR's page, where the visit itself records the presence. The browser
+    // must make that visit: APSOLU keeps a hash of its IP and User-Agent with
+    // each presence, so made from here every student would have the same one.
+    // Any failure opens the QR's page.
+    pub(super) async fn attendance_qr(&self, held: &Held<'_>, asked: &Asked<'_>) -> Settled {
+        let Held { session, university, .. } = held;
+        let (origin, link) = match Self::attendance_asked(university, asked) {
+            Ok(asked) => asked,
+            Err(answer) => return Settled::Answer(answer),
+        };
+        let to_link = || answers::redirect(link.as_str());
+        if site::is_cross_site(asked.headers) {
+            return Settled::Answer(to_link());
+        }
+        let targets = Targets::of(&university.settings);
+        let relay = Relay { targets: &targets, cas_host: &university.cas_host };
+        let Some(mut browser) = launch::browser(handed::cas_cookies(university, session), self.net) else { return Settled::Answer(to_link()) };
+        let Some(idp) = attendance::idp(&university.settings) else { return Settled::Answer(to_link()) };
+        match bounded(WALK_PATIENCE, attendance::prepare(&mut browser, &relay, &origin, idp, &link)).await {
+            Ok(Prepared::Handoff(handoff)) => Settled::Answer(answers::attendance(&handoff)),
+            Ok(Prepared::AtCasForm | Prepared::Broken) | Err(_) => Settled::Lost { otherwise: to_link() },
         }
     }
 

@@ -7,6 +7,11 @@ use http::HeaderMap;
 
 use super::{asked, body_of, cookie_set, never, Node, GET, NO_HEADERS};
 use crate::testing::*;
+use crate::launch::attendance;
+use crate::launch::moodle::Prepared;
+use crate::launch::targets::Targets;
+use crate::launch::walk::Relay;
+use crate::session::cookie::Codec;
 use crate::{Gateway, ANSWERED_BY};
 
 const LAUNCH: &str = "/__ent_auth/launch";
@@ -447,4 +452,47 @@ fn moodles_view_is_told_what_it_may_show() {
     assert_eq!(policy["home"], "https://foad.univ-rennes.fr/my/");
     assert_eq!(policy["signIn"], serde_json::json!(["ident-shib.univ-rennes1.fr", "sso-cas.univ-rennes.fr", "wayf.univ-rennes.fr"]));
     assert!(node.got().is_empty());
+}
+
+const ATTENDANCE: &str = "/__ent_auth/attendance/open";
+
+// The campus goes by Rennes' id: its attendance QR is Rennes'.
+const QR: &str = "https://mon-espace.siuaps.univ-rennes.fr/local/apsolu/attendance/qrcode.php?keycode=abc";
+
+#[test]
+fn an_attendance_qr_that_isnt_the_sites_asks_nothing_and_nobody_gets_the_qrs_page() {
+    let campus = campus();
+    let gateway = campus.server_gateway();
+    let ask = |target: &str, cookie: &str| get(&gateway, &Node::default(), ATTENDANCE, target, cookie, &NO_HEADERS).unwrap();
+    assert_eq!(sent_to(&ask("https://ailleurs.exemple.test/", &campus.alive())), "/");
+    let demo = campus.cookie(serde_json::json!({ "mode": "demo" }), &[]);
+    assert_eq!(sent_to(&ask(QR, &demo)), QR);
+    let cross = get(&gateway, &Node::default(), ATTENDANCE, QR, &campus.alive(), &from("cross-site")).unwrap();
+    assert_eq!(sent_to(&cross), QR);
+    assert!(campus.paths().is_empty());
+}
+
+#[test]
+fn the_attendance_sites_sign_in_is_walked_and_its_relay_state_is_the_address() {
+    let campus = campus();
+    let settings = campus.federated_settings();
+    let origin = url::Url::parse(&format!("http://127.0.0.1:{}", campus.port())).unwrap();
+    let link = origin.join("local/apsolu/attendance/qrcode.php?keycode=abc").unwrap();
+    let targets = Targets::of(&settings);
+    let relay = Relay { targets: &targets, cas_host: "localhost" };
+    let cookie = campus.alive();
+    let university = crate::universities::University::of(campus.federated_settings()).unwrap();
+    let session = Codec::new(SECRET).read(&cookie, crate::gateway::now_ms()).unwrap();
+    let mut browser = crate::launch::browser(crate::session::handed::cas_cookies(&university, &session), tonapi_providers::NetSettings { https_only: false, user_agent: Some(crate::node::USER_AGENT) }).unwrap();
+    let idp = attendance::idp(&settings).unwrap();
+    let handoff = match block_on(attendance::prepare(&mut browser, &relay, &origin, idp, &link)) {
+        Prepared::Handoff(handoff) => handoff,
+        Prepared::AtCasForm => panic!("cas form, cookies {:?}", campus.seen.lock().unwrap()),
+        Prepared::Broken => panic!("broken {:?}", campus.seen.lock().unwrap()),
+    };
+    assert_eq!(handoff.action.path(), "/moodle/Shibboleth.sso/SAML2/POST");
+    let states: Vec<&str> = handoff.fields.iter().filter(|(name, _)| name == "RelayState").map(|(_, value)| value.as_str()).collect();
+    let target = url::Url::parse(states[0]).unwrap();
+    assert_eq!((states.len(), target.path()), (1, "/auth/shibboleth/index.php"));
+    assert_eq!(target.query_pairs().next().unwrap().1, link.as_str());
 }

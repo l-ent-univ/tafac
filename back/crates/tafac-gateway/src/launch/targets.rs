@@ -39,31 +39,35 @@ pub(crate) struct Own {
     // moodle.signInDomains: where Moodle's does, besides Moodle and the CAS
     // (the federation's WAYF, the university's IdP).
     pub moodle_sign_in: &'static [&'static str],
+    // The APSOLU site of the attendance QR (features.attendanceQr), as the
+    // page's settings name it (universities/<id>/shared.js).
+    pub attendance_qr: Option<&'static str>,
 }
 
 const OWN: &[(&str, Own)] = &[
     // Its Moodle (AMeTICE) signs in at the CAS itself, and its mail is
     // Microsoft's, not one of Tafac's.
-    ("univ-amu", Own { launch: &["univ-amu.fr"], mail_sign_in: &[], moodle_sign_in: &[] }),
+    ("univ-amu", Own { launch: &["univ-amu.fr"], mail_sign_in: &[], moodle_sign_in: &[], attendance_qr: None }),
     // umpv.fr: the university's newer name, on its webmail's host. No
     // webmail of Tafac's there, and its Moodle signs in at the CAS itself.
-    ("univ-montp3", Own { launch: &["univ-montp3.fr", "umpv.fr"], mail_sign_in: &[], moodle_sign_in: &[] }),
+    ("univ-montp3", Own { launch: &["univ-montp3.fr", "umpv.fr"], mail_sign_in: &[], moodle_sign_in: &[], attendance_qr: None }),
     (
         "univ-rennes",
         Own {
             launch: &["univ-rennes.fr", "univ-rennes1.fr", "iut-lannion.loxya.app"],
             mail_sign_in: &["partage.renater.fr", "univ-rennes1.fr", "univ-rennes.fr"],
             moodle_sign_in: &["wayf.univ-rennes.fr", "ident-shib.univ-rennes1.fr"],
+            attendance_qr: Some("https://mon-espace.siuaps.univ-rennes.fr"),
         },
     ),
     // Cursus signs in at the CAS itself: no federation to go through.
-    ("univ-rennes-2", Own { launch: &["univ-rennes2.fr"], mail_sign_in: &["partage.renater.fr", "uhb.fr", "univ-rennes2.fr"], moodle_sign_in: &[] }),
+    ("univ-rennes-2", Own { launch: &["univ-rennes2.fr"], mail_sign_in: &["partage.renater.fr", "uhb.fr", "univ-rennes2.fr"], moodle_sign_in: &[], attendance_qr: None }),
     // univ-paris3.fr: the university's former name, still on some hosts.
     // No webmail of Tafac's there, and iCampus signs in at the CAS itself.
-    ("univ-sorbonne-nouvelle", Own { launch: &["sorbonne-nouvelle.fr", "univ-paris3.fr"], mail_sign_in: &[], moodle_sign_in: &[] }),
+    ("univ-sorbonne-nouvelle", Own { launch: &["sorbonne-nouvelle.fr", "univ-paris3.fr"], mail_sign_in: &[], moodle_sign_in: &[], attendance_qr: None }),
 ];
 
-const NONE_OF_ITS_OWN: Own = Own { launch: &[], mail_sign_in: &[], moodle_sign_in: &[] };
+const NONE_OF_ITS_OWN: Own = Own { launch: &[], mail_sign_in: &[], moodle_sign_in: &[], attendance_qr: None };
 
 pub(crate) fn own(university: &str) -> &'static Own {
     OWN.iter().find_map(|(id, own)| (*id == university).then_some(own)).unwrap_or(&NONE_OF_ITS_OWN)

@@ -23,6 +23,7 @@
 // browser (a jar, one request at a time) and its settings, nothing else.
 // The routes are in gateway/launch.rs, their answers in translate/launch.rs.
 
+pub(crate) mod attendance;
 pub(crate) mod html;
 pub(crate) mod moodle;
 pub(crate) mod page;

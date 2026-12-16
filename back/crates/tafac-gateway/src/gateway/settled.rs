@@ -30,7 +30,7 @@ use crate::translate::settled::Settled;
 impl Gateway {
     // Whether a route is one of these.
     pub(super) fn settles(route: Moved) -> bool {
-        matches!(route, Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::StudentPicture | Moved::CertificateStatus | Moved::Certificate)
+        matches!(route, Moved::Launch | Moved::LaunchPreview | Moved::AttendanceQr | Moved::MoodleView | Moved::StudentPicture | Moved::CertificateStatus | Moved::Certificate)
     }
 
     // The answer to one of them. `value`: the session's cookie as the
@@ -49,6 +49,7 @@ impl Gateway {
         let settled = match route {
             Moved::Launch => self.launch(&held, asked).await,
             Moved::LaunchPreview => self.launch_preview(&held, asked).await,
+            Moved::AttendanceQr => self.attendance_qr(&held, asked).await,
             Moved::MoodleView => Settled::Answer(translate::moodle_view::translate(held.university)),
             Moved::StudentPicture => self.student_picture(&held, asked.query).await,
             Moved::CertificateStatus => self.certificate_status(&held).await,
@@ -60,7 +61,7 @@ impl Gateway {
             Settled::Lost { otherwise } => match self.lost(route, &held, value, node).await {
                 // The relay is opened as a page: to the login form, which
                 // says why, rather than the JSON the other routes answer.
-                Some(over) if route == Moved::Launch => return Some(translate::launch::expired(&over)),
+                Some(over) if matches!(route, Moved::Launch | Moved::AttendanceQr) => return Some(translate::launch::expired(&over)),
                 Some(over) => return Some(over),
                 None => otherwise,
             },
@@ -74,7 +75,7 @@ impl Gateway {
     // with the word that the session expired; the other routes say what
     // every route says (mod.rs).
     fn ended_already(&self, route: Moved, asked: &Asked<'_>, value: &str) -> Option<http::Response<Vec<u8>>> {
-        if !matches!(route, Moved::Launch | Moved::LaunchPreview) {
+        if !matches!(route, Moved::Launch | Moved::LaunchPreview | Moved::AttendanceQr) {
             return self.found_expired_already(route, value);
         }
         let session = self.codec.read(value, now_ms())?;
@@ -84,6 +85,7 @@ impl Gateway {
         let university = self.universities.get(&session.university)?;
         let for_nobody = match route {
             Moved::Launch => Self::launch_for_nobody(university, asked),
+            Moved::AttendanceQr => Self::attendance_for_nobody(university, asked),
             _ => Self::preview_for_nobody(university, asked),
         };
         Some(translate::launch::told_expired(for_nobody))

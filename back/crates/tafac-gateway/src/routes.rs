@@ -48,6 +48,7 @@ pub enum Moved {
     GradesTranscript,
     Launch,
     LaunchPreview,
+    AttendanceQr,
     MoodleView,
     StudentPicture,
     CertificateStatus,
@@ -154,6 +155,8 @@ pub const ROUTES: &[Route] = &[
     // Tafac's own relay: a service opened signed in (launch/).
     moved("GET", "/__ent_auth/launch", Moved::Launch),
     moved("GET", "/__ent_auth/launch-preview", Moved::LaunchPreview),
+    // The attendance QR's site, signed in to (launch/attendance.rs).
+    moved("GET", "/__ent_auth/attendance/open", Moved::AttendanceQr),
     // The planning: tonAPI's own answers, read by the page as they are.
     moved("GET", "/__ent_auth/timetable", Moved::Timetable),
     moved("GET", "/__ent_auth/timetable/tree", Moved::TimetableTree),
@@ -268,7 +271,7 @@ pub fn read_only_may_ask(route: Moved) -> bool {
         | Moved::Logout => true,
         // Answered whoever asks, with a session or without: as for anyone.
         Moved::Login | Moved::Universities | Moved::UniversityLogo | Moved::Analytics => true,
-        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::MoodleView | Moved::AppIcons | Moved::Bde | Moved::PortalProxy | Moved::NotFound => false,
+        Moved::Mail | Moved::Launch | Moved::LaunchPreview | Moved::AttendanceQr | Moved::MoodleView | Moved::AppIcons | Moved::Bde | Moved::PortalProxy | Moved::NotFound => false,
     }
 }
 
@@ -312,6 +315,7 @@ mod tests {
         for (path, route) in [
             ("/__ent_auth/launch", Moved::Launch),
             ("/__ent_auth/launch-preview", Moved::LaunchPreview),
+            ("/__ent_auth/attendance/open", Moved::AttendanceQr),
             ("/__ent_auth/moodle/view", Moved::MoodleView),
             ("/__ent_auth/student-pic", Moved::StudentPicture),
             ("/__ent_auth/documents/school-certificate/status", Moved::CertificateStatus),

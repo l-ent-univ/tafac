@@ -163,6 +163,10 @@ impl Gateway {
                 Some(university) => Self::launch_for_nobody(university, asked),
                 None => translate::launch::redirect(translate::launch::APP_PATH),
             },
+            Moved::AttendanceQr => match self.universities.get(university) {
+                Some(university) => Self::attendance_for_nobody(university, asked),
+                None => not_found(),
+            },
             Moved::LaunchPreview => match self.universities.get(university) {
                 Some(university) => Self::preview_for_nobody(university, asked),
                 None => translate::launch::invalid_target(""),

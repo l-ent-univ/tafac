@@ -83,6 +83,12 @@ pub(crate) fn handoff(handoff: &Handoff) -> http::Response<Vec<u8>> {
     answer(200).header(CONTENT_TYPE, "text/html; charset=utf-8").header(CACHE_CONTROL, "no-store").body(page.into_bytes()).unwrap()
 }
 
+// The sign-in to the attendance QR's site, handed to the browser.
+pub(crate) fn attendance(handoff: &Handoff) -> http::Response<Vec<u8>> {
+    let page = page::posting(&page::ATTENDANCE, handoff.action.as_str(), &handoff.fields);
+    answer(200).header(CONTENT_TYPE, "text/html; charset=utf-8").header(CACHE_CONTROL, "no-store").body(page.into_bytes()).unwrap()
+}
+
 // What the session can do, as the session check says it: a session held
 // here always has its CAS ticket.
 fn with_ticket(body: &mut serde_json::Value) {

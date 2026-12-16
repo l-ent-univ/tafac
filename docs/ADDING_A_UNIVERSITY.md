@@ -89,6 +89,7 @@ export const features = {
   grades: false,     // notes ScoDoc — true | false | 'disabled' (pastille visible, données démo)
   mail: false,       // widget « Mails récents » (lecture de la boîte de réception via le webmail)
   moodleDeadlines: false, // widget « Échéances Moodle » (devoirs/tests à rendre) — distinct de `moodle`
+  attendanceQr: false, // « Scanner ma présence » : QR de présence APSOLU (requiert `attendanceQr.origin` et `moodle.wayfEntityId`)
   sidebarLatestGrade: false, // « Dernière note » en bas de la barre latérale, qui ouvre « Mes notes » sur cette note (requiert `grades`)
   weather: { enabled: true, defaultCity: 'Paris' },
   serviceCategories: false, // filtres par catégorie au-dessus de la grille d'applications (voir services.categories)
@@ -157,6 +158,8 @@ Le serveur de Tafac est la passerelle Rust de `back/` (`back/README.md`), qui de
 3. **Dans Tafac** : `node scripts/universities-directory.mjs` (la liste et les `features` que la passerelle lit, `universities/directory.json`).
 
 Ce que la page lit (les `features`, les liens, les textes) reste dans `shared.js` et `client.js`.
+
+`attendanceQr.origin` (`shared.js`, avec `features.attendanceQr`) : le site APSOLU dont l'accueil scanne le QR de présence. La passerelle en a sa copie (`attendance_qr`, `launch/targets.rs`) et s'y connecte avec l'IdP que tonAPI nomme (`idp-entity-id`) ; le SP doit accepter une URL en `RelayState`. Sur le site web et la PWA seulement.
 
 ## Icônes des applications
 

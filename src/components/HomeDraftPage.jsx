@@ -8,6 +8,7 @@ import homeworkIcon from '../assets/home-icons/homework.png'
 import mailIcon from '../assets/home-icons/mail.png'
 import menuIcon from '../assets/home-icons/menu.png'
 import { trackDashboardReturn, trackDashboardView } from '../analytics'
+import AttendanceScanButton from './AttendanceScanButton'
 import { isWidgetAvailable } from '../dashboardWidgets'
 import { getGrades, onGradesRefreshed, peekGrades } from '../entApi'
 import { listGradesSemesters } from '../gradesReport'
@@ -351,6 +352,7 @@ function HomeDraftPage({
         <MailLaunchCard onOpen={onOpenMailPage} />
         <PlanningLaunchCard onOpen={onOpenPlanningPage} />
         <GradesLaunchCard onOpen={onOpenGradesPage} />
+        <AttendanceScanButton />
       </div>
       {appsBelow ? null : appsSlot}
       {anyCard ? (
