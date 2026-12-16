@@ -37,6 +37,9 @@ function newHistoryMarker() {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+// The current sign-in's marker.
+export const historyMarker = () => historySession.marker
+
 // The signed-in user (null once signed out). True when that's a change: a
 // new marker was made, and what belonged to the previous sign-in (the mail
 // read cache) should go too. Idempotent, cheap: App calls it while rendering,
