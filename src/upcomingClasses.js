@@ -49,12 +49,15 @@ export function getTodayDateString() {
   return formatDateOnly(new Date())
 }
 
+// The group's resources, then the courses added beside it (a major, a minor,
+// options: `extraResources`, src/profileStorage.js).
 export function buildResourceIdsFromSelection(selection) {
   const candidates = [
     selection?.tpResourceId,
     selection?.tdResourceId,
     selection?.yearResourceId,
     selection?.resourceId,
+    ...(selection?.extraResources ?? []).map((entry) => entry.resourceId),
   ]
 
   return candidates.filter((value, index) => {

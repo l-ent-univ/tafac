@@ -25,6 +25,7 @@ import LicensesPage from './LicensesPage'
 import McpSettings from './McpSettings'
 import { readAdvancedSettings, writeAdvancedSettings } from '../mcpSetup'
 import HomeLayoutSetting from './HomeLayoutSetting'
+import PlanningExtraCourses from './PlanningExtraCourses'
 import SegmentedControl from './SegmentedControl'
 import { r } from '../register.js'
 import { PALETTES } from '../theme'
@@ -812,6 +813,7 @@ function AccountModal({
   onAssiduityTabChange = null,
   assiduityTabReplacesMoodle = false,
   planningSelection = null,
+  onPlanningExtraResourcesChange = null,
   anonymousAnalytics = true,
   onAnonymousAnalyticsChange = null,
   // { auto }: Réglages › Messagerie, with the in-app mail page (null
@@ -1094,6 +1096,13 @@ function AccountModal({
               <p className="m-0 px-1 font-body text-[13px] font-semibold leading-[1.2] text-[#b91c1c] dark:text-[var(--color-error)]" role="alert">
                 {planningState.errorMessage}
               </p>
+            ) : null}
+
+            {onPlanningExtraResourcesChange && planningSelection?.resourceId ? (
+              <PlanningExtraCourses
+                extraResources={planningSelection.extraResources ?? []}
+                onChange={onPlanningExtraResourcesChange}
+              />
             ) : null}
 
             {typeof onShowPlanningWeekendChange === 'function' ? (

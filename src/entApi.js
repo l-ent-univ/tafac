@@ -1833,6 +1833,12 @@ export async function findScodocTpInYear(yearResourceId, tpAliases, options = {}
   return year ? findTpUnderYear(year, tpAliases, options) : null
 }
 
+// A node's children in the groups' tree, as it is (getAdeTree reshapes a
+// year's and a TD's for the group picker): Réglages' added courses browse it.
+export async function getPlanningGroupChildren(id) {
+  return findTreePath(adeTreeRoot(await loadTree('group')), id)?.at(-1)?.children ?? []
+}
+
 // « Salles et personnels »: the rooms, staff and groups of the tree, those
 // of `kinds` ('room', 'person', 'group'), as { groups, items }
 // (src/planningTree.js's buildDirectory). `supported`: false where the
