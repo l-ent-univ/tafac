@@ -36,6 +36,11 @@ export function getLoadedUniversityId() {
   return state.loadedId
 }
 
+// The university a login without a pick is for (the neutral page).
+export function getDefaultUniversityId() {
+  return state.defaultUniversity
+}
+
 // Several universities on this server: the login page offers a picker.
 export function isMultiUniversity() {
   return state.mode === 'multi'
@@ -69,6 +74,17 @@ export function writeUniversityChoice(id, storage = globalThis.localStorage) {
   } catch {
     // Storage blocked: the choice lasts for this page only.
   }
+}
+
+// A university's link on the login page: /<slug> (its landing page, for
+// search engines and a new tab), but a plain click goes straight to its
+// form: picked, then the page boots again for it (src/universityBoot.js) on
+// the login page.
+export function openUniversityLogin(event, entry) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  writeUniversityChoice(entry.id)
+  window.location.assign('/login')
 }
 
 // Sent with the requests that can run signed out (session, login): the

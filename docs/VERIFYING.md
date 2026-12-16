@@ -4,7 +4,7 @@ Chaque version publiée prouve d’où viennent ses fichiers : le code de la pag
 
 ## Ce qui est publié
 
-À chaque release, le CI (`.github/workflows/ci.yml`, job `docker-publish`) :
+À chaque release, le CI (`.github/workflows/ci.yml`) construit l’image pour amd64 et pour arm64, chacune sur une machine de son architecture (jobs `docker-platform`), puis les réunit sous les tags de la release (job `docker-publish`), qui :
 
 - signe la provenance de l’image Docker (`ghcr.io/l-ent-univ/l-ent`) ;
 - sort de l’image le frontend qu’elle sert, sur amd64 et arm64, et vérifie qu’ils sont identiques octet par octet ;

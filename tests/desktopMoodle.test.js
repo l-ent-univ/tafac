@@ -66,6 +66,15 @@ test('a dialog anywhere covers it, unless it isn’t rendered', () => {
   assert.equal(isSlotCovered(...Object.values(fakePage({ dialogs: [closed] }))), false)
 })
 
+test('the system\'s alert over the app covers it (iOS)', () => {
+  const { slot, doc } = fakePage()
+  const classes = new Set()
+  doc.body = { classList: { contains: (name) => classes.has(name) } }
+  assert.equal(isSlotCovered(slot, doc), false)
+  classes.add('native-alert-open')
+  assert.equal(isSlotCovered(slot, doc), true)
+})
+
 test('a menu counts when it reaches the slot', () => {
   const inSidebar = element({ left: 20, top: 500, right: 280, bottom: 700 })
   assert.equal(isSlotCovered(...Object.values(fakePage({ popups: [inSidebar] }))), false)

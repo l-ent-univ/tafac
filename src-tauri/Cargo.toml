@@ -18,17 +18,24 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # unstable: a second web view in the window (src/moodle.rs, Window::add_child).
 tauri = { version = "2", features = ["macos-private-api", "unstable", "webview-data-url"] }
-tokio = { version = "1", features = ["net", "time", "io-util", "sync"] }
-hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-http-body-util = "0.1"
+tokio = { version = "1", features = ["time", "sync"] }
 bytes = "1"
 http = "1"
 cookie = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# A photo among the last answers the iOS app saves (src/head_start.rs).
+base64 = "0.21"
 rand = "0.8"
 tauri-plugin-opener = "2"
+# The app's server (src/bridge.rs): the page's API through tonAPI, the
+# page's files, the remote settings. Without its HTTP server, which is
+# tafac.fr's.
+tafac-gateway = { path = "../back/crates/tafac-gateway", default-features = false, features = ["app"] }
+# The notifications' dates (src/notifications.rs: a class moved, a work's
+# due date), in the university's time; the gateway's own versions.
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+chrono-tz = { version = "0.10", default-features = false }
 
 # Desktop only: iOS has one window, and its updates are the App Store's.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
@@ -70,9 +77,7 @@ version = "3"
 default-features = false
 features = ["apple-native"]
 
-# iOS: the phone's time zone, for the Node inside the app (src/node.rs).
 [target.'cfg(target_os = "ios")'.dependencies]
-iana-time-zone = "0.1"
 # The web view below the status bar (src/ios_chrome.rs).
 objc2 = "0.6"
 # The system's tab bar under the page (plugins/tabbar, in Swift).
@@ -83,12 +88,41 @@ tauri-plugin-menu = { path = "plugins/menu" }
 tauri-plugin-glass = { path = "plugins/glass" }
 # The system's pull to refresh on the page (plugins/refresh).
 tauri-plugin-refresh = { path = "plugins/refresh" }
+# The swipe from the left edge back to where a view came from (plugins/swipeback).
+tauri-plugin-swipeback = { path = "plugins/swipeback" }
 # Moodle's own web view over the page (plugins/moodle, in Swift).
 tauri-plugin-moodle = { path = "plugins/moodle" }
 # The system's share sheet for a file downloaded (plugins/share).
 tauri-plugin-share = { path = "plugins/share" }
+# A login the university accepted, offered to be saved for tafac.fr
+# (plugins/passwords).
+tauri-plugin-passwords = { path = "plugins/passwords" }
 
-# iOS: the Keychain, as on macOS.
+# The status bar's tap and the selected tab pressed again take the page's
+# part to its top (plugins/scrolltop).
+tauri-plugin-scrolltop = { path = "plugins/scrolltop" }
+
+# A new grade or mail told by a notification, checked in the background
+# (plugins/notifications).
+tauri-plugin-notifications = { path = "plugins/notifications" }
+
+# The home screen's widget: its classes, where the extension reads them
+# (plugins/widget).
+tauri-plugin-widget = { path = "plugins/widget" }
+
+# iOS: the kept login in the Keychain, readable while the phone is locked
+# (src/keychain.rs): the system's own calls, which the keyring crate below
+# makes without saying so.
+[target.'cfg(target_os = "ios")'.dependencies.security-framework-sys]
+version = "2"
+
+[target.'cfg(target_os = "ios")'.dependencies.core-foundation]
+version = "0.10"
+
+[target.'cfg(target_os = "ios")'.dependencies.core-foundation-sys]
+version = "0.8"
+
+# iOS: the Keychain, as on macOS (the session secret).
 [target.'cfg(target_os = "ios")'.dependencies.keyring]
 version = "3"
 default-features = false
@@ -114,6 +148,16 @@ features = ["windows-native"]
 version = "3"
 default-features = false
 features = ["sync-secret-service"]
+
+# The gateway's made-up campus, for the bridge's tests.
+[dev-dependencies]
+tafac-gateway = { path = "../back/crates/tafac-gateway", default-features = false, features = ["testing"] }
+
+# The Mac's tests of the iOS Keychain's calls (src/keychain.rs).
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+security-framework-sys = "2"
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
 
 [profile.release]
 codegen-units = 1

@@ -112,7 +112,7 @@ function ContextMenuHost() {
       const fresh = snapshot && Date.now() - snapshot.at < SNAPSHOT_MS
       const selectionText = fromKeyboard || touch ? '' : fresh ? snapshot.text : selectionAt(document, event.clientX, event.clientY)
       snapshot = null
-      const next = resolveMenu({ target, selectionText, touch })
+      const next = resolveMenu({ target, selectionText, touch, point: fromKeyboard ? null : { x: event.clientX, y: event.clientY } })
       if (!next) return
       event.preventDefault()
       if (touch) swallowClick = true
@@ -139,7 +139,7 @@ function ContextMenuHost() {
       const target = event.target
       const current = { x: event.clientX, y: event.clientY, fired: false, timer: 0 }
       current.timer = window.setTimeout(() => {
-        const next = resolveMenu({ target, touch: true })
+        const next = resolveMenu({ target, touch: true, point: { x: current.x, y: current.y } })
         if (!next) {
           press = null
           return

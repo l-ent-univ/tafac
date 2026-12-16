@@ -13,8 +13,8 @@ export const university = {
   shortName: 'Rennes 2',
   // /rennes2: this university's landing page (its button to its login).
   slug: 'rennes2',
-  // Open to everyone since a real sign-in was checked (2026-10-30); grades
-  // come later (features.grades).
+  // Open to everyone since 2026-10-30; grades come later
+  // (features.grades).
   devOnly: false,
   // The 2016 logo is a square badge (the striped "2" over its name), shown
   // taller than a wordmark (login, landing, sidebar).
@@ -95,7 +95,7 @@ export const moodleOrigin = 'https://cursus.univ-rennes2.fr'
 
 export const gradesCopy = {}
 
-// Look of the automatic icons (server/appIcons.js), see univ-exemple/shared.js.
+// Look of the automatic icons (server/appIcons.js), see univ-rennes/shared.js.
 export const appIcons = {
   style: 'phosphor-duotone',
   colorMode: 'soft',

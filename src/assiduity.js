@@ -35,18 +35,74 @@ export function readJustificationWindow(notice) {
 
 const HOUR_MS = 3600 * 1000
 
-// The delay runs on working days only, Monday to Friday: a weekend's hours
-// don't count (public holidays still do).
+// Easter Sunday of `year` (Gregorian calendar, anonymous algorithm), as
+// [month (0–11), day].
+function easterSunday(year) {
+  const a = year % 19
+  const b = Math.floor(year / 100)
+  const c = year % 100
+  const d = Math.floor(b / 4)
+  const e = b % 4
+  const f = Math.floor((b + 8) / 25)
+  const g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30
+  const i = Math.floor(c / 4)
+  const k = c % 4
+  const l = (32 + 2 * e + 2 * i - h - k) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const month = Math.floor((h + l - 7 * m + 114) / 31)
+  const day = ((h + l - 7 * m + 114) % 31) + 1
+  return [month - 1, day]
+}
+
+const FIXED_HOLIDAYS = [
+  [0, 1], // Jour de l'an
+  [4, 1], // Fête du Travail
+  [4, 8], // Victoire 1945
+  [6, 14], // Fête nationale
+  [7, 15], // Assomption
+  [10, 1], // Toussaint
+  [10, 11], // Armistice
+  [11, 25], // Noël
+]
+// Days after Easter Sunday: lundi de Pâques, Ascension, lundi de Pentecôte.
+const EASTER_OFFSETS = [1, 39, 50]
+
+// "month-day" keys of a year's French public holidays (the eleven of the
+// whole country; Alsace-Moselle's two more aren't counted).
+const holidaysByYear = new Map()
+function publicHolidayKeys(year) {
+  let keys = holidaysByYear.get(year)
+  if (!keys) {
+    const [easterMonth, easterDay] = easterSunday(year)
+    const movable = EASTER_OFFSETS.map((offset) => {
+      const date = new Date(year, easterMonth, easterDay + offset)
+      return [date.getMonth(), date.getDate()]
+    })
+    keys = new Set([...FIXED_HOLIDAYS, ...movable].map(([month, day]) => `${month}-${day}`))
+    holidaysByYear.set(year, keys)
+  }
+  return keys
+}
+
+// A French public holiday (« jour férié »), on the local calendar.
+export function isPublicHoliday(date) {
+  return publicHolidayKeys(date.getFullYear()).has(`${date.getMonth()}-${date.getDate()}`)
+}
+
+// The delay runs on working days only, Monday to Friday: neither a
+// weekend's hours nor a public holiday's count.
 function isBusinessDay(date) {
   const day = date.getDay()
-  return day !== 0 && day !== 6
+  return day !== 0 && day !== 6 && !isPublicHoliday(date)
 }
 
 function nextMidnight(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
 }
 
-// `start` plus `hours` of working days: a day at a time, a weekend skipped.
+// `start` plus `hours` of working days: a day at a time, a weekend or a
+// public holiday skipped.
 function addBusinessHours(start, hours) {
   const cursor = new Date(start.getTime())
   let left = hours * HOUR_MS

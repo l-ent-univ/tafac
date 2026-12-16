@@ -184,15 +184,17 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
   const [listRef] = useFitListItems()
   useWidgetLoadReport('mail', preview ? null : getLoadOutcome(state))
 
-  const loadMail = useCallback(async ({ background = false } = {}) => {
+  const loadMail = useCallback(async ({ background = false, fresh = false } = {}) => {
     if (loadingRef.current) return
     loadingRef.current = true
     if (!background) {
       setState((current) => ({ ...current, status: 'loading' }))
     }
 
+    let old = false
     try {
-      const result = await getRecentMail()
+      const result = await getRecentMail({ fresh })
+      old = result.refreshing === true
       lastLoadAtRef.current = Date.now()
       setNow(new Date())
       if (result.webmailHref) {
@@ -203,6 +205,11 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
       setState((current) => (background && result.status === 'error' && current.status === 'ok' ? current : result))
     } finally {
       loadingRef.current = false
+    }
+    // An old list the app gave as it opened (src-tauri/src/head_start.rs):
+    // shown, and the one that comes replaces it.
+    if (old && !fresh) {
+      void loadMail({ background: true, fresh: true })
     }
   }, [])
 

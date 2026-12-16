@@ -1,0 +1,285 @@
+.onboarding-completion-page {
+  animation: onboarding-completion-page-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.onboarding-completion-panel {
+  animation: onboarding-completion-panel-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.dashboard-reveal-shell {
+  animation: dashboard-reveal-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Page switch from the sidebar / tab bar. The page itself only rises: an
+   opacity below 1 on it would cut the widgets' backdrop blur off from the
+   wallpaper until the end. The fade comes from a veil in the page colour
+   laid over the column, which clears instead. Coming back from display:none
+   restarts the rise. */
+.page-enter {
+  animation: page-enter-in 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.page-switch-veil {
+  background-color: var(--color-bg);
+  opacity: 0;
+  animation: page-switch-veil-out 320ms ease-out backwards;
+}
+
+/* iOS app: a page switch as the system's tab bar makes one. The page comes
+   up to its size from a little smaller, around the middle of the screen,
+   while the veil clears a little faster: a short fade and a touch of scale,
+   no rise. A page is kept behind the others once visited (KeptPage) and
+   comes back where it was scrolled to (--page-scroll, useKeptPages.js):
+   the middle of the screen is that far down it. Back from display:none
+   the effect plays again; the animations inside the page are ended as it
+   shows (settleAnimations), so nothing in it arrives twice. */
+:root[data-ios-app] .app-column > .page-enter {
+  transform-origin: 50% calc(var(--page-scroll, 0px) + 45vh);
+  animation: page-enter-ios 300ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+:root[data-ios-app] .page-switch-veil {
+  animation-duration: 240ms;
+}
+
+.account-modal-layout-panel {
+  animation: account-modal-layout-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.account-modal-layout-panel--compact {
+  animation-duration: 300ms;
+}
+
+/* Réglages › Notifications: the lock screen on top, Tafac's lake
+   wallpaper, the date and the time, and what each notification says in
+   the system's frosted banners. One switched off fades back, greyed and a
+   little smaller. */
+.notifications-stage {
+  font-family: -apple-system, system-ui, var(--font-body);
+}
+
+.notifications-stage__wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.06) 50%, rgb(0 0 0 / 0.16));
+}
+
+.notifications-stage__date,
+.notifications-stage__time {
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.2);
+}
+
+.notifications-stage__time {
+  font-family: var(--font-display);
+}
+
+.notification-banner {
+  background: rgb(246 246 246 / 0.74);
+  color: #111111;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.14);
+  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.notification-banner > * {
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:where([data-theme="dark"]) .notification-banner {
+  background: rgb(34 34 36 / 0.7);
+  color: #ffffff;
+}
+
+.notification-banner__when {
+  opacity: 0.55;
+}
+
+/* The app's icon in the picture's corner, ringed in the banner's frost. */
+.notification-banner__app {
+  box-shadow: 0 0 0 1.5px rgb(246 246 246 / 0.95), 0 1px 3px rgb(0 0 0 / 0.18);
+}
+
+:where([data-theme="dark"]) .notification-banner__app {
+  box-shadow: 0 0 0 1.5px rgb(34 34 36 / 0.95), 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+/* Its frost kept (the wallpaper stays behind it), what it says faded. */
+.notification-banner:not([data-on]) {
+  background: rgb(246 246 246 / 0.5);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  transform: scale(0.965);
+}
+
+:where([data-theme="dark"]) .notification-banner:not([data-on]) {
+  background: rgb(34 34 36 / 0.5);
+}
+
+.notification-banner:not([data-on]) > * {
+  opacity: 0.4;
+  filter: saturate(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-banner,
+  .notification-banner > * {
+    transition: none;
+  }
+}
+
+/* Réglages on a phone: the whole screen, rising from the bottom edge as
+   it opens; then a section slides in from the right over the list, the
+   list back in from the left, as iOS's screens. */
+.settings-screen-in {
+  animation: settings-screen-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes settings-screen-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.settings-screen-push {
+  animation: settings-screen-push 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.settings-screen-pop {
+  animation: settings-screen-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes settings-screen-push {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes settings-screen-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
+@keyframes onboarding-completion-page-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes onboarding-completion-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+    filter: blur(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes dashboard-reveal-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes page-enter-in {
+  from {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes page-enter-ios {
+  from {
+    transform: scale(0.965);
+  }
+}
+
+@keyframes page-switch-veil-out {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes account-modal-layout-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes onboarding-completion-page-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes onboarding-completion-panel-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+    filter: blur(10px);
+  }
+}
+
+.onboarding-completion-page--leaving {
+  animation: onboarding-completion-page-out 280ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.onboarding-completion-panel--leaving {
+  animation: onboarding-completion-panel-out 280ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-handle-button,
+  .sidebar-handle-button svg,
+  .onboarding-completion-page,
+  .onboarding-completion-page--leaving,
+  .onboarding-completion-panel,
+  .onboarding-completion-panel--leaving,
+  .dashboard-reveal-shell,
+  .page-enter,
+  .page-switch-veil,
+  .sidebar-panel,
+  .account-modal-layout-panel,
+  .settings-screen-in,
+  .settings-screen-push,
+  .settings-screen-pop {
+    transition: none;
+    animation: none !important;
+  }
+}

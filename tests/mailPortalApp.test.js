@@ -22,11 +22,11 @@ test('the webmail’s app is told by its link, wrapped or not', () => {
   assert.equal(isMailPortalApp({ href: 'https://cas.example.fr/login?service=https%3A%2F%2Fwebmail.univ-rennes2.fr%2F' }, options), true)
   // Its resolved launch link, the portal's own being the ENT's.
   assert.equal(isMailPortalApp({ href: '/__ent_proxy/app/42' }, { ...options, resolvedHref: 'https://webmail.univ-rennes2.fr/' }), true)
-  assert.equal(isMailPortalApp({ fname: 'demo-messagerie', href: 'https://outlook.office.com/mail/' }, options), true)
+  assert.equal(isMailPortalApp({ fname: 'demo-messagerie', href: 'https://tafac.fr/' }, options), true)
 })
 
 test('other apps aren’t the webmail, whatever their title', () => {
-  assert.equal(isMailPortalApp({ title: 'Messagerie', href: 'https://outlook.office.com/mail/' }, options), false)
+  assert.equal(isMailPortalApp({ title: 'Messagerie', href: 'https://tafac.fr/' }, options), false)
   assert.equal(isMailPortalApp({ href: 'https://moodle.univ-rennes2.fr/' }, options), false)
   assert.equal(isMailPortalApp(null, options), false)
 })

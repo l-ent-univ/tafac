@@ -1,4 +1,5 @@
 import { isIosApp } from './desktopApp'
+import { markFrame as markPageFrame } from './iosFrameMark'
 import { bezierOf, entrance, glassMessage, pictureKeys, rectsOverlap, transformedBox } from './iosGlassModel'
 import { hexColor, paintContent, paintSpin, readContent } from './iosGlassPaint'
 
@@ -119,7 +120,6 @@ export function enableIosGlass(doc = document, win = window) {
   let queue = Promise.resolve()
   let count = 0
   let timer = 0
-  let beat = 0
   const ids = new WeakMap()
   let found = []
   let facts = new WeakMap()
@@ -408,24 +408,8 @@ export function enableIosGlass(doc = document, win = window) {
     }
   }
 
-  // A mark on the frame the page is about to paint, which the app can see
-  // arrive: the page's theme-color, its channels' two last bits changed
-  // (nothing to the eye). WebKit hands the app that colour with the frame
-  // itself. null where the colour isn't one this can mark.
-  function markFrame() {
-    const metas = [...doc.querySelectorAll('meta[name="theme-color"]')]
-    const meta = metas.find((candidate) => !candidate.media || win.matchMedia(candidate.media).matches) ?? metas[0]
-    const read = /^#([0-9a-f]{6})$/i.exec(meta?.content?.trim() ?? '')
-    if (!read) return null
-    const color = parseInt(read[1], 16)
-    let marked = color
-    while (marked === color) {
-      beat = (beat + 1) % 64
-      marked = (color & 0xfcfcfc) | (beat & 3) | (((beat >> 2) & 3) << 8) | (((beat >> 4) & 3) << 16)
-    }
-    meta.content = `#${marked.toString(16).padStart(6, '0')}`
-    return meta.content
-  }
+  // A mark on the frame the page is about to paint (src/iosFrameMark.js).
+  const markFrame = () => markPageFrame(doc, win)
 
   // The app is told what the page's next frame shows, and waits for that
   // frame (`after`: its mark) to show it: the glass is the app's, there at

@@ -4,7 +4,7 @@ import { trackPlanningAction, trackPlanningNavigation } from '../analytics'
 import { WEEKDAY_LETTERS, addDays, dayText, daysBetween, monthLabel, parseDayKey, sameWeekday, shortWeekRangeText, shortWeekdayText, startOfWeek, toDayKey, weekRangeText, weekdayIndex } from '../planningDates'
 import { LABEL_COLUMN } from '../planningGrid'
 import { SECONDARY_BUTTON } from '../scodocPageUtils'
-import { HAS_PLANNING_DIRECTORY } from '../usePlanningDirectory'
+import { DIRECTORY_TITLE, HAS_PLANNING_DIRECTORY } from '../usePlanningDirectory'
 import Dropdown from './Dropdown'
 import PlanningDirectoryButton from './PlanningDirectoryButton'
 import PlanningExportButton from './PlanningExportButton'
@@ -208,7 +208,7 @@ function PhoneViewMenu({ view, onChangeView, onOpenDirectory = null, absencesSho
       onChange={onChangeView}
       actions={[
         ...(onToggleAbsences ? [{ id: 'absences', label: absencesShown ? 'Masquer les absences' : 'Afficher les absences', icon: 'ph:user-minus', onSelect: onToggleAbsences }] : []),
-        ...(HAS_PLANNING_DIRECTORY && onOpenDirectory ? [{ id: 'directory', label: 'Salles et personnels', icon: 'ph:user-list', onSelect: onOpenDirectory }] : []),
+        ...(HAS_PLANNING_DIRECTORY && onOpenDirectory ? [{ id: 'directory', label: DIRECTORY_TITLE, icon: 'ph:user-list', onSelect: onOpenDirectory }] : []),
       ]}
       label="Affichage"
       align="end"
