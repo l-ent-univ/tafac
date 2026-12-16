@@ -1271,6 +1271,11 @@ function parseGradeValue(val) {
   return Number.isFinite(n) ? n : null
 }
 
+// The latest semester's relevé, or null.
+export async function getCurrentReleve() {
+  return resolveGradesReleve(await getGrades()).releve ?? null
+}
+
 function getCurrentGradesReleve(gradesData = null) {
   const semestres = Array.isArray(gradesData?.semestres) ? gradesData.semestres : []
 

@@ -22,6 +22,7 @@ export const UNIVERSITY_SETTING_KEYS = [
   'l-ent:grade-colors',
   'l-ent:class-colors',
   'l-ent:planning-accents',
+  'l-ent:web-notifications',
   'l-ent:grades-seen-ids',
   'l-ent:grades-dept-message-dismissed',
   'l-ent:moodle-href',
