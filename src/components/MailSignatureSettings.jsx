@@ -135,11 +135,11 @@ function MailSignatureSettings({ autoSignature }) {
       </label>
       {/* Unfolds with the switch (its grid row from 0fr to 1fr); folded, inert. */}
       <div
-        className={`grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${enabled ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+        className={`settings-unfold grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${enabled ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
         inert={!enabled}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="flex flex-col gap-4 border-t border-[var(--color-border)] px-4 pb-4 pt-[13px]">
+          <div className="flex flex-col gap-4 px-4 pb-4 pt-[13px]">
             <KindPicker value={kind} onChange={setMailSignatureKind} />
             {kind === 'custom' ? (
               <CustomSignatureEditor saved={savedCustom} maxLength={data?.maxLength ?? 2000} draft={customText} onDraftChange={setDraft} />

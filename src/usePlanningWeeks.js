@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getRequestErrorKind } from './entApi'
 import { buildResourceIdsFromSelection, fetchUpcomingEvents } from './upcomingClasses'
 import { assignAccent } from './eventAccents'
+import { keepAssigned, readAssigned } from './planningAccents'
 import { startOfWeek } from './planningDates'
 import { mergeEvents, toPlanningEvent } from './planningEvents'
 import { shouldAskWeek } from './planningStates'
+import { usePullRefresh } from './usePullRefresh'
 
 // The planning's weeks, as the iOS app keeps them (PlanningEvents): one
-// /ade/upcoming request a week (its Monday and the six days after, the
+// /timetable request a week (its Monday and the six days after, the
 // student's groups), kept in memory for the visit, by account and groups.
 // A week that failed is asked again no sooner than 30 seconds later
 // (RETRY_AFTER_MS), at once on `retry`; one asked again (a refresh) keeps
@@ -48,6 +50,14 @@ function askWeek(scope, selection, monday, { force = false, retry = false } = {}
   return promise
 }
 
+// Every week known for this account asked again (a pull to refresh), each
+// keeping its classes meanwhile. → a promise settled once they all answered.
+function refreshWeeks(scope, selection) {
+  const prefix = `${scope}::`
+  const mondays = [...weeks.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+  return Promise.all(mondays.map((monday) => askWeek(scope, selection, monday, { force: true })))
+}
+
 // The classes of the weeks of `mondays` for this account, from the cache
 // or asked now (the same requests as the Planning's), outside a page: a
 // mail about a grade looks for its module's teachers there. A week that
@@ -67,6 +77,8 @@ export function usePlanningWeeks({ selection, user }) {
     listeners.add(listener)
     return () => listeners.delete(listener)
   }, [])
+
+  usePullRefresh(() => (selection ? refreshWeeks(scope, selection) : undefined))
 
   const load = useCallback((monday, { force = false, retry = false } = {}) => {
     if (!selection) return
@@ -109,32 +121,21 @@ export function usePlanningWeeks({ selection, user }) {
   return { events, statusOn, errorKindOn, load, retry }
 }
 
-// The courses' accents (eventAccents), in the order they are first seen
-// here, kept in this browser so a course keeps its colour.
-const ACCENTS_KEY = 'l-ent:planning-accents'
-
-function readAssigned() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(ACCENTS_KEY) ?? '{}')
-    return stored && typeof stored === 'object' ? stored : {}
-  } catch {
-    return {}
-  }
-}
+// The courses' accents, kept in this browser (src/planningAccents.js).
+export { readAssigned }
 
 export function useEventAccents(events) {
   const [assigned, setAssigned] = useState(readAssigned)
 
   useEffect(() => {
-    let next = assigned
+    // The colours handed out elsewhere since this one read them (another
+    // card, the iOS app's widget) are kept: they'd be written over.
+    const stored = readAssigned()
+    let next = Object.keys(stored).some((key) => !(key in assigned)) ? { ...stored, ...assigned } : assigned
     for (const event of events) next = assignAccent(next, event.title).assigned
     if (next === assigned) return
     setAssigned(next)
-    try {
-      localStorage.setItem(ACCENTS_KEY, JSON.stringify(next))
-    } catch {
-      // Storage unavailable: the colours last for the visit.
-    }
+    keepAssigned(next)
   }, [events, assigned])
 
   return useCallback((title) => assignAccent(assigned, title).index, [assigned])

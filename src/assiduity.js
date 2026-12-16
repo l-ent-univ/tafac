@@ -33,9 +33,107 @@ export function readJustificationWindow(notice) {
   return days ? Number(days[1]) * 24 || null : null
 }
 
+const HOUR_MS = 3600 * 1000
+
+// Easter Sunday of `year` (Gregorian calendar, anonymous algorithm), as
+// [month (0–11), day].
+function easterSunday(year) {
+  const a = year % 19
+  const b = Math.floor(year / 100)
+  const c = year % 100
+  const d = Math.floor(b / 4)
+  const e = b % 4
+  const f = Math.floor((b + 8) / 25)
+  const g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30
+  const i = Math.floor(c / 4)
+  const k = c % 4
+  const l = (32 + 2 * e + 2 * i - h - k) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const month = Math.floor((h + l - 7 * m + 114) / 31)
+  const day = ((h + l - 7 * m + 114) % 31) + 1
+  return [month - 1, day]
+}
+
+const FIXED_HOLIDAYS = [
+  [0, 1], // Jour de l'an
+  [4, 1], // Fête du Travail
+  [4, 8], // Victoire 1945
+  [6, 14], // Fête nationale
+  [7, 15], // Assomption
+  [10, 1], // Toussaint
+  [10, 11], // Armistice
+  [11, 25], // Noël
+]
+// Days after Easter Sunday: lundi de Pâques, Ascension, lundi de Pentecôte.
+const EASTER_OFFSETS = [1, 39, 50]
+
+// "month-day" keys of a year's French public holidays (the eleven of the
+// whole country; Alsace-Moselle's two more aren't counted).
+const holidaysByYear = new Map()
+function publicHolidayKeys(year) {
+  let keys = holidaysByYear.get(year)
+  if (!keys) {
+    const [easterMonth, easterDay] = easterSunday(year)
+    const movable = EASTER_OFFSETS.map((offset) => {
+      const date = new Date(year, easterMonth, easterDay + offset)
+      return [date.getMonth(), date.getDate()]
+    })
+    keys = new Set([...FIXED_HOLIDAYS, ...movable].map(([month, day]) => `${month}-${day}`))
+    holidaysByYear.set(year, keys)
+  }
+  return keys
+}
+
+// A French public holiday (« jour férié »), on the local calendar.
+export function isPublicHoliday(date) {
+  return publicHolidayKeys(date.getFullYear()).has(`${date.getMonth()}-${date.getDate()}`)
+}
+
+// The delay runs on working days only, Monday to Friday: neither a
+// weekend's hours nor a public holiday's count.
+function isBusinessDay(date) {
+  const day = date.getDay()
+  return day !== 0 && day !== 6 && !isPublicHoliday(date)
+}
+
+function nextMidnight(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+}
+
+// `start` plus `hours` of working days: a day at a time, a weekend or a
+// public holiday skipped.
+function addBusinessHours(start, hours) {
+  const cursor = new Date(start.getTime())
+  let left = hours * HOUR_MS
+  for (let guard = 0; left > 0 && guard < 400; guard += 1) {
+    const midnight = nextMidnight(cursor)
+    if (!isBusinessDay(cursor)) {
+      cursor.setTime(midnight.getTime())
+      continue
+    }
+    const step = Math.min(left, midnight.getTime() - cursor.getTime())
+    cursor.setTime(cursor.getTime() + step)
+    left -= step
+  }
+  return cursor
+}
+
+// The working hours between two moments (0 when `to` is the earlier).
+function businessHoursBetween(from, to) {
+  const cursor = new Date(from.getTime())
+  let total = 0
+  for (let guard = 0; cursor < to && guard < 400; guard += 1) {
+    const end = Math.min(nextMidnight(cursor).getTime(), to.getTime())
+    if (isBusinessDay(cursor)) total += end - cursor.getTime()
+    cursor.setTime(end)
+  }
+  return total / HOUR_MS
+}
+
 // The unjustified absences still inside the department's window, soonest
-// deadline first: { entry, deadline (Date), hoursLeft, share (0–1 of the
-// window still left) }.
+// deadline first: { entry, deadline (Date), hoursLeft (real hours till the
+// deadline), share (0–1 of the window's working hours still left) }.
 export function listOpenJustifications(entries, windowHours, now = new Date()) {
   if (!(windowHours > 0)) return []
   const nowMs = now.getTime()
@@ -44,10 +142,11 @@ export function listOpenJustifications(entries, windowHours, now = new Date()) {
     .map((entry) => {
       const start = absenceStart(entry)
       if (!start) return null
-      const deadline = new Date(start.getTime() + windowHours * 3600 * 1000)
-      const hoursLeft = (deadline.getTime() - nowMs) / 3600 / 1000
-      // Not yet begun (a clock off by a little): the whole window.
-      const share = Math.min(1, hoursLeft / windowHours)
+      const deadline = addBusinessHours(start, windowHours)
+      const hoursLeft = (deadline.getTime() - nowMs) / HOUR_MS
+      // Over a weekend the window doesn't shrink. Not yet begun (a clock
+      // off by a little): the whole window.
+      const share = Math.min(1, businessHoursBetween(now, deadline) / windowHours)
       return hoursLeft > 0 ? { entry, deadline, hoursLeft, share } : null
     })
     .filter(Boolean)

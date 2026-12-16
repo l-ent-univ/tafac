@@ -1,6 +1,7 @@
 import universityConfig from '@university'
 import { branding as neutralBranding } from '../universities/neutral.js'
 import { getListedUniversities, getLoadedUniversityId, isMultiUniversity, readSeoPage } from './universityRuntime'
+import { APP_STORE_URL } from './appStore'
 
 export const APP_NAME = universityConfig.branding.appName
 export const APP_DEFAULT_TITLE = universityConfig.branding.defaultTitle
@@ -63,6 +64,21 @@ function buildStructuredData(siteUrl, imageUrl, branding) {
       isAccessibleForFree: true,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
       sameAs: [universityConfig.branding.about?.repoUrl].filter(Boolean),
+    },
+    // The iPhone app, on the App Store (src/appStore.js).
+    {
+      '@context': 'https://schema.org',
+      '@type': 'MobileApplication',
+      name: APP_NAME,
+      url: APP_STORE_URL,
+      installUrl: APP_STORE_URL,
+      image: imageUrl,
+      description: branding.seoDescription,
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'iOS',
+      inLanguage: 'fr-FR',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
     },
   ]
 }

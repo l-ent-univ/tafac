@@ -1,0 +1,16 @@
+[package]
+name = "tauri-plugin-swipeback"
+version = "0.0.0"
+description = "Tafac's iOS app: the swipe from the screen's left edge back to where a view came from"
+license = "AGPL-3.0-only"
+edition = "2021"
+publish = false
+links = "tauri-plugin-swipeback"
+
+[dependencies]
+tauri = { version = "2" }
+serde = "1"
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

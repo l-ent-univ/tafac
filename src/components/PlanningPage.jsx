@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushPlanningNavigation, trackPlanningAction, trackPlanningNavigation, usePlanningPageReport } from '../analytics'
 import { describePlanningLoad, toPlanningPageSource, toPlanningView } from '../planningAnalytics'
 import { addDays, daysBetween, startOfWeek, toDayKey } from '../planningDates'
@@ -10,6 +10,9 @@ import { useHistorySheet } from '../useHistorySheet'
 import { useHistoryValue } from '../useHistoryValue'
 import { NEW_MARK_DIRECTORY, useNewMark } from '../useNewMark'
 import { classCopyText } from '../contextMenuItems'
+import { bdeEventCopyText, bdePlanningEvents, eventFormAt, readBdeEvents, withBdeEvents } from '../bdeEvents'
+import { halfHourAt } from '../planningGrid'
+import { useCanEditBde } from '../useCanAdminister'
 import { prepareCourseMail } from '../courseMail'
 import { copyToClipboard, useContextMenu } from '../useContextMenu'
 import PlanningDayPage from './PlanningDayPage'
@@ -17,12 +20,20 @@ import PlanningDirectoryPanel from './PlanningDirectoryPanel'
 import PlanningDirectorySheet from './PlanningDirectorySheet'
 import PlanningViewedFrame, { PlanningViewedBar } from './PlanningViewedFrame'
 import PlanningEventSheet from './PlanningEventSheet'
+import BdeEventSheet from './BdeEventSheet'
 import PlanningHeader from './PlanningHeader'
 import PlanningListView from './PlanningListView'
 import PlanningShareSheet from './PlanningShareSheet'
 import SidePanelResizeHandle from './SidePanelResizeHandle'
 import SwipePager from './SwipePager'
 import { createSidePanelSizing, useSidePanelWidth } from '../sidePanelWidth'
+import { onDesktopCommand } from '../desktopMenu'
+import { isInHiddenPage } from '../keptPages'
+import { usePageInterval, usePageReturn, usePageShown } from '../pageVisit'
+
+// A BDE's event added from the grid: the panel's form, loaded only when
+// asked (src/components/admin/).
+const PlanningEventCreator = lazy(() => import('./admin/PlanningEventCreator.jsx'))
 
 // The view (one day, two side by side, or the week's list), kept in this
 // browser.
@@ -97,13 +108,11 @@ function useWideLayout() {
   return useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => false)
 }
 
-// The time, once a minute: the now line and what "today" is.
+// The time, once a minute while the page is shown (src/pageVisit.js): the
+// now line and what "today" is.
 function useNow() {
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60 * 1000)
-    return () => window.clearInterval(timer)
-  }, [])
+  usePageInterval(() => setNow(Date.now()), 60 * 1000)
   return now
 }
 
@@ -132,7 +141,7 @@ function useFontsReady() {
 // selected day's week as an agenda, its pages swiped by weeks, the day
 // picked scrolled to.
 // `selection`: the student's group (profileStorage), its weeks asked of
-// /ade/upcoming (usePlanningWeeks). `showWeekend`: the week's Saturday and
+// the planning (usePlanningWeeks). `showWeekend`: the week's Saturday and
 // Sunday even without classes (Mon compte). `onOpenAccount`: Mon compte,
 // where a student without a group chooses it. `initialDay`: a day to open on
 // ("YYYY-MM-DD", the dashboard's "Prochain cours"), handed back with
@@ -147,7 +156,15 @@ function useFontsReady() {
 // place of the student's.
 // `onOpenPlanningSettings`: Réglages › Planning, where the student changes
 // their group (offered on the panel's « Formations »).
-function PlanningPage({ selection = null, user = null, showWeekend = false, onOpenAccount = null, initialDay = null, onInitialDayHandled = () => {}, arrivalSource = 'other', onComposeMail = null, onSidePanelOpenChange = null, onOpenPlanningSettings = null }) {
+// `bde`, `bdeEvents`: the student's BDE and its events, as useStudentBde
+// gives them (App.jsx: the BDE of « Accueil »'s card and of « Vie
+// étudiante »), shown among the classes of the student's own planning
+// (not a room's or a person's), the same for every university: they're
+// Tafac's, not the timetable's. `onOpenBde`: « Vie étudiante », from an
+// event's sheet. For an admin of Tafac's panel or that BDE's responsable or secretary, a
+// right click (a long press) on the grid of their own planning offers
+// « Nouvel événement du BDE », at that day and hour (PlanningEventCreator).
+function PlanningPage({ selection = null, user = null, showWeekend = false, onOpenAccount = null, initialDay = null, onInitialDayHandled = () => {}, arrivalSource = 'other', onComposeMail = null, onSidePanelOpenChange = null, onOpenPlanningSettings = null, bde = null, bdeEvents = null, onOpenBde = null }) {
   const now = useNow()
   const todayKey = toDayKey(now)
   const isWide = useWideLayout()
@@ -166,6 +183,18 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
     onInitialDayHandled()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDay])
+  // Where the page is kept mounted (the iOS app, src/pageVisit.js), back on
+  // it another day than it was left: today, as a mount opens on, unless a
+  // day is asked. The same day, it is as it was left.
+  const shown = usePageShown()
+  const shownOnRef = useRef(todayKey)
+  useEffect(() => {
+    if (shown) shownOnRef.current = todayKey
+  }, [shown, todayKey])
+  usePageReturn(() => {
+    const today = toDayKey(Date.now())
+    if (!initialDay && today !== shownOnRef.current) setSelectedDay(today)
+  })
   // « Salles et personnels »: a side panel on a wide screen, its button
   // toggling it. Gone with the wide layout (a phone has its sheet).
   const [isDirectoryWanted, setIsDirectoryWanted] = useState(false)
@@ -188,6 +217,12 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
   )
   const { events, statusOn, errorKindOn, load, retry } = usePlanningWeeks({ selection: shownSelection, user })
   const accentFor = useEventAccents(events)
+  // What the grid and the list show: the classes, and the BDE's events
+  // among them on the student's own planning. `events` alone stays the
+  // classes' (their colours, a class's occurrences, the shared image, the
+  // analytics).
+  const bdeEntries = useMemo(() => bdePlanningEvents(readBdeEvents(bdeEvents), bde), [bdeEvents, bde])
+  const shownEvents = useMemo(() => (viewed ? events : withBdeEvents(events, bdeEntries)), [viewed, events, bdeEntries])
   // Anonymous analytics: page_viewed, then how the week it opens on loaded
   // (categories only, never its classes or which week it is).
   const [arrivalMonday] = useState(() => startOfWeek(initialDay ?? todayKey))
@@ -206,7 +241,10 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
   useLayoutEffect(() => {
     const element = daysRef.current
     if (!element) return undefined
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth))
+    const observer = new ResizeObserver(() => {
+      // Kept behind another page, out of the layout: the width it had.
+      if (!isInHiddenPage(element)) setWidth(element.clientWidth)
+    })
     observer.observe(element)
     setWidth(element.clientWidth)
     return () => observer.disconnect()
@@ -221,8 +259,9 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
 
   const sheet = useHistorySheet('tafacPlanningSheet')
   const [openEvent, setOpenEvent] = useState(null)
+  const openBde = openEvent?.kind === 'bde'
   // The open class's next 30 days, for its occurrences.
-  const occurrenceWeeks = openEvent ? Array.from({ length: 6 }, (_, index) => startOfWeek(addDays(openEvent.day, index * 7))) : []
+  const occurrenceWeeks = openEvent && !openBde ? Array.from({ length: 6 }, (_, index) => startOfWeek(addDays(openEvent.day, index * 7))) : []
   useEffect(() => {
     for (const monday of occurrenceWeeks) load(monday)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -244,6 +283,18 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
     })
     setViewedEntry(null)
   }, [])
+  // The desktop app's « Rechercher » (⌘F, src/desktopMenu.js): the panel,
+  // opened on its search field (or that field, already open).
+  useEffect(() => onDesktopCommand(({ command }) => {
+    if (command !== 'find' || !isWide) return
+    if (isDirectoryWanted) {
+      document.querySelector('.side-panel input')?.focus()
+      return
+    }
+    trackPlanningAction('directory_opened')
+    setIsDirectoryWanted(true)
+    setViewedEntry(null)
+  }), [isWide, isDirectoryWanted])
   const closeDirectory = useCallback(() => {
     setIsDirectoryWanted(false)
     setViewedEntry(null)
@@ -308,7 +359,7 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
   useEffect(() => () => onSidePanelOpenChange?.(false), [onSidePanelOpenChange])
 
   const openSheet = useCallback((event) => {
-    trackPlanningAction('course_opened', { view: toPlanningView(view) })
+    if (event.kind !== 'bde') trackPlanningAction('course_opened', { view: toPlanningView(view) })
     setOpenEvent(event)
     sheet.open()
   }, [sheet, view])
@@ -350,8 +401,17 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
   // A class's right-click menu (a long press; `key`: its id): its sheet,
   // its day on its own (from the week), a mail about it, the class as text.
   const eventMenuProps = useContextMenu((id) => {
-    const event = events.find((entry) => entry.id === id)
+    const event = shownEvents.find((entry) => entry.id === id)
     if (!event) return null
+    // A BDE's event: its sheet, its day, the event as text.
+    if (event.kind === 'bde') {
+      return [
+        { id: 'open', label: 'Voir le détail', icon: 'ph:eye', onSelect: () => openSheet(event) },
+        isWeek ? { id: 'day', label: 'Afficher le jour', icon: 'ph:calendar-blank', onSelect: () => openDay(event.day) } : null,
+        'separator',
+        { id: 'copy', label: 'Copier', icon: 'ph:copy', onSelect: () => void copyToClipboard(bdeEventCopyText(event.event, event.association.name)) },
+      ]
+    }
     return [
       { id: 'open', label: 'Voir le détail', icon: 'ph:eye', onSelect: () => openSheet(event) },
       isWeek ? { id: 'day', label: 'Afficher le jour', icon: 'ph:calendar-blank', onSelect: () => openDay(event.day) } : null,
@@ -361,10 +421,21 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
     ]
   })
 
+  // « Nouvel événement du BDE », on the grid's empty room (`key`: its day),
+  // where the person may add the BDE's events: the form at that day, from
+  // the half hour pressed (the slot's own top is the grid's).
+  const canAddBdeEvent = useCanEditBde(viewed ? null : bde)
+  const [newBdeEvent, setNewBdeEvent] = useState(null)
+  const slotMenuProps = useContextMenu(canAddBdeEvent ? (day, { target, point }) => {
+    const slot = target?.closest?.('[data-menu]')
+    const hour = point && slot ? halfHourAt(point.y - slot.getBoundingClientRect().top) : 18
+    return [{ id: 'new-bde-event', label: 'Nouvel événement du BDE', icon: 'ph:calendar-plus', onSelect: () => setNewBdeEvent(eventFormAt(day, hour)) }]
+  } : null)
+
   const stepDays = useCallback((day, count) => addDays(day, count * dayCount), [dayCount])
   // The week's columns, for its pages and their headers alike.
   const shownDay = isWeek ? null : selectedDay
-  const columnsFor = useCallback((monday) => weekColumns(events, monday, { showWeekend, shownDay }), [events, showWeekend, shownDay])
+  const columnsFor = useCallback((monday) => weekColumns(shownEvents, monday, { showWeekend, shownDay }), [shownEvents, showWeekend, shownDay])
   // The week's pages are its Mondays; moving by weeks selects the Monday.
   const pageValue = byWeek ? startOfWeek(selectedDay) : selectedDay
   const stepPage = byWeek ? stepWeeks : stepDays
@@ -453,7 +524,7 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
             <PlanningListView
               monday={start}
               selectedDay={selectedDay}
-              events={events}
+              events={shownEvents}
               statusOn={statusOn}
               accentFor={accentFor}
               now={now}
@@ -468,7 +539,7 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
             <PlanningDayPage
               days={isWeek ? columnsFor(start) : Array.from({ length: dayCount }, (_, index) => addDays(start, index))}
               width={width}
-              events={events}
+              events={shownEvents}
               statusOn={statusOn}
               accentFor={accentFor}
               now={now}
@@ -476,13 +547,22 @@ function PlanningPage({ selection = null, user = null, showWeekend = false, onOp
               weekBlocks={isWide}
               onOpen={openSheet}
               menuProps={eventMenuProps}
+              slotMenuProps={canAddBdeEvent ? slotMenuProps : null}
               onRetry={retry}
               onOpenAccount={onOpenAccount}
             />
           ))}
         />
       </div>
-      {sheet.isOpen && openEvent ? (
+      {newBdeEvent && bde ? (
+        <Suspense fallback={null}>
+          <PlanningEventCreator association={bde} initial={newBdeEvent} onClose={() => setNewBdeEvent(null)} />
+        </Suspense>
+      ) : null}
+      {sheet.isOpen && openBde ? (
+        <BdeEventSheet event={openEvent.event} association={openEvent.association} onClose={sheet.close} onOpenBde={onOpenBde} />
+      ) : null}
+      {sheet.isOpen && openEvent && !openBde ? (
         <PlanningEventSheet
           event={openEvent}
           accent={accentFor(openEvent.title)}

@@ -16,8 +16,9 @@ const DRAG_THRESHOLD = 3
 // pressed anywhere on the switch, it follows the pointer along the track
 // and, let go, settles on the nearer side, which is the new value. A drag
 // doesn't also count as a click. On a touch screen a vertical swipe still
-// scrolls the page (touch-action: pan-y).
-function Switch({ checked, onChange, small = false, label }) {
+// scrolls the page (touch-action: pan-y). `disabled`: shown faded, it
+// doesn't move.
+function Switch({ checked, onChange, small = false, label, disabled = false }) {
   const travel = small ? TRAVEL.small : TRAVEL.regular
   const [dragX, setDragX] = useState(null)
   const dragRef = useRef(null)
@@ -29,7 +30,7 @@ function Switch({ checked, onChange, small = false, label }) {
   }
 
   const handlePointerDown = (event) => {
-    if (event.button !== 0) return
+    if (disabled || event.button !== 0) return
     event.currentTarget.setPointerCapture?.(event.pointerId)
     dragRef.current = { startX: event.clientX, from: checked ? travel : 0, moved: false, x: checked ? travel : 0 }
   }
@@ -74,6 +75,7 @@ function Switch({ checked, onChange, small = false, label }) {
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled || undefined}
       data-dragging={dragging || undefined}
       data-shown={dragging ? (shownOn ? 'on' : 'off') : undefined}
       onClick={handleClick}
@@ -84,7 +86,7 @@ function Switch({ checked, onChange, small = false, label }) {
       onLostPointerCapture={() => {
         if (dragRef.current) endDrag()
       }}
-      className={`switch relative inline-flex shrink-0 touch-pan-y select-none items-center rounded-full border-0 p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text ${small ? 'h-[22px] w-[38px]' : 'h-[26px] w-[44px]'}`}
+      className={`switch relative inline-flex shrink-0 touch-pan-y select-none items-center rounded-full border-0 p-0 cursor-pointer disabled:cursor-default disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text ${small ? 'h-[22px] w-[38px]' : 'h-[26px] w-[44px]'}`}
     >
       <SmoothSurface />
       <span

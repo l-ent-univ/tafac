@@ -1,4 +1,5 @@
 import universityConfig from '@university'
+import { isBdeEnabled } from './bdeEnabled.js'
 
 // Dashboard widgets the user can show or hide from Réglages › Tableau de
 // bord, as the « Accueil » page lays them out. `isAvailable` mirrors the
@@ -59,6 +60,16 @@ export const DASHBOARD_WIDGETS = [
     label: 'Échéances',
     icon: 'ph:check-square',
     isAvailable: () => Boolean(universityConfig.features?.moodleDeadlines),
+  },
+  {
+    // The student's BDE (WidgetBde), beside « Assiduité »: its next event,
+    // its latest posts; a way to ask for it where it isn't on Tafac yet.
+    // Only where the server has the bureaux des étudiants open
+    // (src/bdeEnabled.js): not in the apps, nor on tafac.fr while closed.
+    id: 'bde',
+    label: 'Bureau des étudiants',
+    icon: 'ph:confetti',
+    isAvailable: () => isBdeEnabled(),
   },
 ]
 

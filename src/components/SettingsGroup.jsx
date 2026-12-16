@@ -1,5 +1,6 @@
 import { Icon } from '@iconify/react'
-import { CARD_CLASSES, MUTED_FILL_CLASSES } from '../settingsStyles'
+import { CARD_CLASSES, MUTED_FILL_CLASSES, ROW_CLASSES } from '../settingsStyles'
+import Switch from './Switch'
 
 // A row's left side: an icon in a muted circle (or `media`, e.g. an avatar,
 // in its place), the label, and a description under it.
@@ -18,6 +19,16 @@ export function RowText({ icon, media = null, label, description }) {
         ) : null}
       </span>
     </span>
+  )
+}
+
+// A row whose whole surface toggles the switch.
+export function SwitchRow({ icon, label, description, checked, onChange }) {
+  return (
+    <label className={`${ROW_CLASSES} cursor-pointer`}>
+      <RowText icon={icon} label={label} description={description} />
+      <Switch checked={checked} onChange={onChange} />
+    </label>
   )
 }
 

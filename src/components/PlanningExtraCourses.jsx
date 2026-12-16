@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '@iconify/react'
-import { getAdeTree, searchAde } from '../entApi'
+import { getPlanningGroupChildren, searchAde } from '../entApi'
 import { MAX_EXTRA_RESOURCES } from '../profileStorage'
 import { MUTED_FILL_CLASSES, PRESSABLE_ROW_CLASSES, ROW_CLASSES } from '../settingsStyles'
 import SettingsGroup, { RowText } from './SettingsGroup'
@@ -9,35 +9,17 @@ import LoadingDots from './LoadingDots'
 const SEARCH_DELAY_MS = 300
 const SHOWN_RESULTS = 8
 
-// Where a result sits in the planning's tree, without the resource itself
-// nor the tree's roots: "ENSSAT / IMR / 2e année".
+// Where a result sits in the planning's tree (its path, dot-separated from
+// « Ressources »), without the resource itself nor the tree's roots:
+// "ENSSAT / IMR / 2e année".
 function describePath(result) {
-  const parts = String(result.path ?? '').split(/\s*[/>]\s*/).filter(Boolean)
+  const parts = String(result.path ?? '').split('.').filter(Boolean)
   if (parts.at(-1) === result.name) parts.pop()
   return parts.filter((part) => !/^(ressources|etudiants|étudiants)$/i.test(part)).slice(-3).join(' / ') || null
 }
 
 // The planning's students node: where browsing starts.
 const STUDENTS_NODE_ID = '-1'
-
-function findNode(node, id) {
-  if (!node) return null
-  if (String(node.id) === String(id)) return node
-  for (const child of node.children ?? []) {
-    const match = findNode(child, id)
-    if (match) return match
-  }
-  return null
-}
-
-// One level of the planning's tree: the node's children, a group or a whole
-// branch (an ENSSAT student's « Commun », « Info », majeure…) each.
-async function loadLevel(id) {
-  const { tree } = await getAdeTree(id)
-  return (findNode(tree?.root, id)?.children ?? [])
-    .filter((child) => child?.id != null && child.name)
-    .map((child) => ({ id: String(child.id), name: String(child.name) }))
-}
 
 // Réglages › Planning: courses taken beside the group (a major, a minor,
 // options, an ENSSAT student's specialisation), each a resource of the
@@ -81,7 +63,7 @@ function PlanningExtraCourses({ extraResources, onChange }) {
     if (!levelId) return undefined
     let cancelled = false
     setLevel({ status: 'loading', children: [] })
-    loadLevel(levelId)
+    getPlanningGroupChildren(levelId)
       .then((children) => {
         if (!cancelled) setLevel({ status: 'ok', children })
       })

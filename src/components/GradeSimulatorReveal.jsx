@@ -431,7 +431,7 @@ function GradeSimulatorReveal({ ue, ues, releve, overrides, flyFrom = null, onEd
                     </feMerge>
                   </filter>
                   <filter id={`${id}-knob`} x="-60%" y="-60%" width="220%" height="220%">
-                    <feDropShadow dx="-0.5" dy="0.8" stdDeviation="0.9" floodColor={shadeHex(ue.color, 0.4)} floodOpacity="0.45" />
+                    <feDropShadow dx="-0.6" dy="1" stdDeviation="1.2" floodColor={shadeHex(ue.color, 0.4)} floodOpacity="0.45" />
                   </filter>
                   {/* The gleam's soft edges (blurred, then cut to the ribbon). */}
                   <filter id={`${id}-soft`} x="-20%" y="-20%" width="140%" height="140%">
@@ -499,9 +499,9 @@ function GradeSimulatorReveal({ ue, ues, releve, overrides, flyFrom = null, onEd
                 ) : null}
                 {/* The tip, a knob riding the ribbon; a ring rippling out of
                     it once settled. */}
-                <circle className="ue-reveal-ripple" cx={knobX} cy={knobY} r={6} fill="none" stroke={ue.color} strokeWidth={1.4} />
+                <circle className="ue-reveal-ripple" cx={knobX} cy={knobY} r={8} fill="none" stroke={ue.color} strokeWidth={1.4} />
                 <g ref={knobRef} transform={`translate(${knobX} ${knobY})`}>
-                  <circle className="ue-reveal-knob" r={4.6} fill="#ffffff" filter={`url(#${id}-knob)`} />
+                  <circle className="ue-reveal-knob" r={6.4} fill="#ffffff" filter={`url(#${id}-knob)`} />
                 </g>
               </svg>
               <span ref={badgeRef} className="ue-picked absolute block" style={BADGE_BOX}>

@@ -6,6 +6,8 @@ import { publishBriefingSource } from '../briefingSources'
 import { getRecentMail } from '../entApi'
 import { useSkeletonsForced, SAMPLE_MESSAGES } from '../skeletonSamples'
 import useFitListItems from '../useFitListItems'
+import { usePageReturn, usePageShown } from '../pageVisit'
+import { usePullRefresh } from '../usePullRefresh'
 import { addressMenuItems } from '../contextMenuItems'
 import { copyToClipboard, useContextMenu } from '../useContextMenu'
 import WidgetListStatus from './WidgetListStatus'
@@ -182,15 +184,17 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
   const [listRef] = useFitListItems()
   useWidgetLoadReport('mail', preview ? null : getLoadOutcome(state))
 
-  const loadMail = useCallback(async ({ background = false } = {}) => {
+  const loadMail = useCallback(async ({ background = false, fresh = false } = {}) => {
     if (loadingRef.current) return
     loadingRef.current = true
     if (!background) {
       setState((current) => ({ ...current, status: 'loading' }))
     }
 
+    let old = false
     try {
-      const result = await getRecentMail()
+      const result = await getRecentMail({ fresh })
+      old = result.refreshing === true
       lastLoadAtRef.current = Date.now()
       setNow(new Date())
       if (result.webmailHref) {
@@ -202,14 +206,22 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
     } finally {
       loadingRef.current = false
     }
+    // An old list the app gave as it opened (src-tauri/src/head_start.rs):
+    // shown, and the one that comes replaces it.
+    if (old && !fresh) {
+      void loadMail({ background: true, fresh: true })
+    }
   }, [])
 
   useEffect(() => {
     if (!preview) void loadMail()
   }, [loadMail, preview])
 
+  // While the card's page is shown: kept behind another (the iOS app,
+  // src/pageVisit.js) it asks nothing, and catches up as the page is back.
+  const shown = usePageShown()
   useEffect(() => {
-    if (preview || (state.status !== 'ok' && state.status !== 'error')) return undefined
+    if (!shown || preview || (state.status !== 'ok' && state.status !== 'error')) return undefined
 
     function refreshIfStale() {
       if (document.visibilityState !== 'visible') return
@@ -224,7 +236,13 @@ function WidgetRecentMail({ visible = false, preview = null, onOpenMail = null, 
       window.clearInterval(intervalId)
       document.removeEventListener('visibilitychange', refreshIfStale)
     }
-  }, [loadMail, preview, state.status])
+  }, [loadMail, preview, state.status, shown])
+  // Pulled down with its page (the iOS app).
+  usePullRefresh(() => loadMail({ background: true }))
+  usePageReturn(() => {
+    if (preview || (state.status !== 'ok' && state.status !== 'error')) return
+    if (Date.now() - lastLoadAtRef.current >= MAIL_REFRESH_MS) void loadMail({ background: true })
+  })
 
   // Unread count, so the busier of mail and deadlines can go first.
   useEffect(() => {

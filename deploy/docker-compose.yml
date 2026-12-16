@@ -11,8 +11,42 @@ services:
     expose:
       - "3000"
     volumes:
-      # Automatic app icons, remembered per university (docs/SELF_HOSTING.md).
+      # Automatic app icons, remembered per university (docs/SELF_HOSTING.md),
+      # and Tafac's own database, tafac.db (docs/BDE.md: the bureaux des
+      # étudiants; back it up with backup-tafac-db.sh). Owned by uid 1000.
       - lent_data:/app/data
+      # The BDEs' Instagram posts, written by the `instagram` service below
+      # and read here (the server only leaves the accounts to fetch at once
+      # in it, wanted/).
+      - instagram_data:/app/data/instagram
+
+  # Optional: the bureaux des étudiants' latest Instagram posts on the card
+  # (docs/BDE.md, « Instagram posts »). Started with
+  # `docker compose --profile instagram up -d --build`; needs
+  # INSTAGRAM_ACCOUNT in .env and its session in ./instaloader (owned by
+  # uid 1000: the service renews it).
+  instagram:
+    build: ./instagram
+    profiles: ["instagram"]
+    restart: unless-stopped
+    # The server's uid: both write the posts' volume.
+    user: "1000:1000"
+    # After the server: it makes tafac.db, and its start makes, in the data
+    # volume, the folder the posts' volume is mounted on (read only here,
+    # none could be made).
+    depends_on:
+      - lent
+    # What fetch.py reads, nothing else of .env: the server's secrets
+    # (SESSION_SECRET, BDE_ATTENDANCE_SECRET) stay the server's.
+    environment:
+      INSTAGRAM_ACCOUNT: ${INSTAGRAM_ACCOUNT:-}
+      INSTAGRAM_EVERY_HOURS: ${INSTAGRAM_EVERY_HOURS:-3}
+    volumes:
+      # Tafac's data, read only: tafac.db, for the accounts' names.
+      - lent_data:/data:ro
+      # The posts: the one folder it writes.
+      - instagram_data:/data/instagram
+      - ./instaloader:/session
 
   caddy:
     image: caddy:2-alpine
@@ -30,5 +64,6 @@ services:
 
 volumes:
   lent_data:
+  instagram_data:
   caddy_data:
   caddy_config:

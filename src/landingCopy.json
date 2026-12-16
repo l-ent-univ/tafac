@@ -4,13 +4,17 @@
     "privacy": "Confidentialité",
     "faq": "FAQ",
     "code": "Code source",
-    "login": "Se connecter"
+    "login": "Se connecter",
+    "download": "Télécharger"
   },
   "hero": {
     "title": "Votre journée à la fac, en un coup d’œil.",
     "universityTitle": "Votre journée à {university}, en un coup d’œil.",
     "subtitle": "Consultez votre prochain cours, vos notes, vos mails et vos devoirs à rendre dans une seule app.",
     "cta": "Me connecter avec mon ENT",
+    "download": "Télécharger l’app",
+    "iosOnly": "iOS uniquement",
+    "qr": "Télécharger l’app",
     "disclaimer": "Projet étudiant indépendant, non officiel, non affilié à {university}",
     "compatible": "Compatible avec :"
   },
@@ -296,7 +300,7 @@
       },
       "appareils": {
         "question": "Sur quels appareils fonctionne {appName} ?",
-        "answer": "Sur téléphone, tablette et ordinateur, depuis un navigateur récent, sans téléchargement. Sur téléphone, vous pouvez aussi l’ajouter à votre écran d’accueil"
+        "answer": "Sur iPhone, avec l’app {appName} de l’[App Store](appStore). Sur Android, tablette et ordinateur, depuis un navigateur récent, sans téléchargement. Sur Android, vous pouvez aussi l’ajouter à votre écran d’accueil"
       },
       "identifiants": {
         "question": "Avec quels identifiants se connecter ?",
@@ -304,11 +308,11 @@
       },
       "motDePasse": {
         "question": "Que devient mon mot de passe ?",
-        "answer": "{appName} transmet votre mot de passe à {university} pour vous connecter, sans jamais l’enregistrer. Seule la session ouverte par l’université est gardée dans votre navigateur, dans un cookie chiffré"
+        "answer": "{appName} transmet votre mot de passe à {university} pour vous connecter, sans jamais l’enregistrer. Seule la session ouverte par l’université est gardée dans votre navigateur, dans un cookie chiffré\n\nDans l’app iPhone, il ne va lui aussi qu’à {university}, puis reste dans le trousseau de l’iPhone pour vous reconnecter, jusqu’à ce que vous vous déconnectiez"
       },
       "mails": {
         "question": "{appName} garde-t-il mes mails ?",
-        "answer": "Non. La Messagerie lit et envoie vos mails dans le webmail de {university}, en passant par le serveur de {appName}, sans rien écrire sur disque. La connexion au webmail et la dernière liste de mails restent en mémoire le temps de votre session et s’effacent à la déconnexion. Brouillons et signature sont enregistrés dans votre compte de messagerie de l’université"
+        "answer": "Non. La Messagerie lit et envoie vos mails dans le webmail de {university}, en passant par le serveur de {appName}, sans rien écrire sur disque. La connexion au webmail et la dernière liste de mails restent en mémoire le temps de votre session et s’effacent à la déconnexion. Brouillons et signature sont enregistrés dans votre compte de messagerie de l’université\n\nDans l’app iPhone, c’est votre iPhone qui s’adresse au webmail de {university}, sans passer par le serveur de {appName}"
       },
       "envoi": {
         "question": "Les mails envoyés depuis {appName} partent-ils de mon adresse ?",
@@ -320,11 +324,11 @@
       },
       "session": {
         "question": "Combien de temps je reste connecté ?",
-        "answer": "Jusqu’à 30 jours. Ensuite, il suffit de vous reconnecter. Vous déconnecter supprime la session de votre navigateur et la ferme auprès de {university}"
+        "answer": "Jusqu’à 30 jours. Ensuite, il suffit de vous reconnecter. Vous déconnecter supprime la session de votre navigateur et la ferme auprès de {university}\n\nL’app iPhone vous reconnecte seule quand la session expire, jusqu’à ce que vous vous déconnectiez"
       },
       "installer": {
         "question": "Comment l’installer sur mon téléphone ?",
-        "answer": "Vous pouvez ajouter {appName} à votre écran d’accueil depuis votre navigateur.\n\nSur iPhone, ouvrez {appName} dans Safari, touchez « Partager », puis « Sur l’écran d’accueil ». Sur Android, ouvrez {appName} dans Chrome, puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil » dans le menu.\n\n{appName} s’ouvre ensuite en plein écran, comme une application"
+        "answer": "Sur iPhone, téléchargez l’app {appName} sur l’[App Store](appStore).\n\nSur Android, ouvrez {appName} dans Chrome, puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil » dans le menu. {appName} s’ouvre ensuite en plein écran, comme une application"
       },
       "notes": {
         "question": "Pourquoi je ne vois pas mes notes ou mon prochain cours ?",
@@ -372,7 +376,8 @@
     "code": "Code source",
     "report": "Signaler un problème",
     "papillon": "Papillon",
-    "legal": "© {year} {appName} · Code sous licence AGPL"
+    "legal": "© {year} {appName} · Code sous licence AGPL",
+    "iphoneApp": "App iPhone"
   },
   "floatingWidgets": {
     "nextClass": {
