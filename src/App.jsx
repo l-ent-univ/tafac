@@ -99,6 +99,9 @@ import { getHomeWidgets } from './dashboardWidgets'
 import { bindHistorySession, readHistoryNav, writeHistoryNav } from './appHistory'
 import { forgetShapes } from 'skullet'
 import { clearNextClassCache, giveWidgetCachedClasses, planningResources } from './upcomingClasses'
+import OfflinePlanning from './components/OfflinePlanning'
+import { clearOfflinePlanning, readOfflinePlanning } from './offlinePlanning'
+import { useOfflinePlanningSync } from './useOfflinePlanningSync'
 import { clearMailReadCache } from './mailReadCache'
 import { clearMailSignatures } from './mailSignatureStore'
 import { clearMailSends, flushMailSends, takeBackMailSends } from './useMailSend'
@@ -131,6 +134,7 @@ import {
   logoutFromEnt,
   onSessionExpired,
   preloadSchoolCertificateStatus,
+  getRequestErrorKind,
 } from './entApi'
 import { r, resolveRegister, setRegister } from './register.js'
 
@@ -171,6 +175,7 @@ function clearSignedOutClientCaches({ ownSignOut = false } = {}) {
   clearNextClassCache({ widget: ownSignOut })
   // Their BDE as last answered, with their « J'y vais » (src/bdeKept.js).
   clearKeptBde()
+  clearOfflinePlanning()
 }
 
 // What the page keeps at the module's level for the signed-in student: the
@@ -1272,6 +1277,9 @@ function App() {
         sessionSource: null,
         canUseServerLaunch: false,
         error: message,
+        // The server not reached (not an answer of its own): the planning
+        // kept on the device is shown instead of the login form.
+        offline: ['network', 'timeout', 'http_5xx'].includes(getRequestErrorKind(error)),
       })
       clearLegacySensitiveClientCaches()
 
@@ -3122,6 +3130,8 @@ function App() {
     keepMailFor(sessionState.user)
   }
 
+  useOfflinePlanningSync({ selection: selectedTp, user: sessionUser })
+
   // The iOS app's first launch: its screens come with a chunk of their own,
   // waited for as the first session check is.
   const shouldHoldInitialRender = (!hasCheckedInitialSession && sessionState.checking) || iosOnboarding.holding
@@ -3232,6 +3242,11 @@ function App() {
     onRetry: handleOnboardingRetry,
   }
   const IosOnboarding = iosOnboarding.Screens
+
+  const offlinePlanning = sessionState.offline ? readOfflinePlanning() : null
+  if (offlinePlanning) {
+    return <OfflinePlanning planning={offlinePlanning} onRetry={refreshSession} />
+  }
 
   return (
     // viewport-fit=cover (index.html): the page runs under the notch and the
