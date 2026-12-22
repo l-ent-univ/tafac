@@ -4,6 +4,18 @@
 
 La messagerie n'est pas exposée : un mail reçu pourrait manipuler l'agent (lui faire transférer des données, envoyer des mails à la place de l'étudiant), et aucun outil n'écrit quoi que ce soit sur le compte.
 
+## En ligne : le connecteur distant (Claude, ChatGPT…)
+
+La passerelle sert aussi le MCP en HTTP, pour les agents qui tournent dans le cloud (claude.ai, ChatGPT…) (`back/crates/tafac-gateway/src/mcp.rs`) : `https://tafac.fr/mcp`, avec OAuth 2.1 (découverte RFC 9728 et RFC 8414, enregistrement dynamique RFC 7591, PKCE S256, `iss` de la RFC 9207). Rien à installer.
+
+**Réglages › Agents IA › Connecter à Claude / à ChatGPT** copie l'adresse et ouvre les connecteurs de l'agent (aucun n'a de lien pour ajouter un connecteur tout seul) : on la colle, puis l'agent envoie l'étudiant sur `/oauth/authorize`.
+
+- **L'autorisation se fait depuis la session de la page**, sans mot de passe : l'étudiant connecté sur tafac.fr voit qui demande et ce qui sera lu, puis « Autoriser ». Pas connecté : la page le lui dit, il se connecte dans un autre onglet et revient. Le formulaire vérifie l'en-tête `Origin`, la page ne s'affiche pas dans un cadre, et le cookie de session (`SameSite=Lax`) ne part pas avec le formulaire d'un autre site.
+- **Le jeton est une session de lecture** faite de celle de l'étudiant : ses cookies de l'université, un nouvel identifiant, `scope: "read"`. La passerelle lui refuse donc tout sauf la lecture, comme au serveur local. `/mcp` n'accepte qu'une session de lecture, jamais une session complète.
+- **Les codes** vont seulement aux adresses de retour des agents connus : Claude (`https://claude.ai/api/mcp/auth_callback`, `https://claude.com/…`), ChatGPT (`https://chatgpt.com/connector_platform_oauth_redirect` et `https://chatgpt.com/connector/oauth/<id>`), et `localhost` pour un agent de l'ordinateur. Un autre agent a besoin que son adresse soit ajoutée (`agent_of` dans `mcp.rs`). Ils servent une fois, pendant 2 minutes, et sont gardés en mémoire du processus (un redémarrage oblige à autoriser de nouveau).
+- **Fin de l'accès** : le jeton dure tant que la session (30 jours au plus). Une déconnexion sur la page déconnecte aussi du CAS, ce qui met fin au jeton. L'agent reçoit alors `401` et redemande l'autorisation. Il n'y a pas de jeton de rafraîchissement. Retirer le connecteur dans l'agent coupe aussi l'accès.
+- **Les outils** sont ceux du serveur local, sauf `tafac_download` (il n'y a pas de disque où enregistrer). `tafac_absences` donne les absences telles que ScoDoc les envoie, avec ses totaux et les règles du département (en HTML) : c'est l'agent qui les résume. `tafac_department_message` renvoie le message en HTML. Les cases « Données partagées » ne s'appliquent pas ici : on désactive les outils dans les réglages du connecteur, chez l'agent.
+
 ## Installation, depuis Tafac
 
 **Réglages › Agents IA** donne tout : les données à partager (une case par groupe, seulement ceux que l'étudiant a) et les commandes à copier, pour l'instance ouverte et le système choisi (macOS/Linux, ou Windows dans PowerShell). L'onglet est caché tant que **Réglages › À propos › Paramètres avancés** n'est pas activé (gardé sur l'appareil), et il n'est pas dans l'app iOS ni pour le compte de démonstration.

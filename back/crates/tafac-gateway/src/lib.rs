@@ -66,6 +66,8 @@ mod tonapi;
 mod universities;
 
 #[cfg(feature = "server")]
+mod mcp;
+#[cfg(feature = "server")]
 pub mod proxy;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
