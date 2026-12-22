@@ -71,6 +71,55 @@ function CommandBlock({ command }) {
   )
 }
 
+// The agents on the web, whose connectors' settings open where the copied
+// address is pasted (none of them has a link that adds a connector by
+// itself). Then the agent sends the student to tafac.fr to allow it
+// (back/…/mcp.rs).
+const WEB_AGENTS = [
+  { name: 'Claude', settings: 'https://claude.ai/settings/connectors', add: '« Ajouter un connecteur personnalisé »' },
+  { name: 'ChatGPT', settings: 'https://chatgpt.com/#settings/Connectors', add: '« Créer » (mode développeur activé)' },
+]
+
+function ConnectOnline({ origin }) {
+  const [copiedFor, setCopiedFor] = useState(null)
+  const url = `${origin}/mcp`
+
+  const connect = async (agent) => {
+    setCopiedFor(await copyToClipboard(url) ? agent : null)
+    window.open(agent.settings, '_blank', 'noopener')
+  }
+
+  return (
+    <Step
+      title="En ligne (Claude, ChatGPT…)"
+      note={copiedFor
+        ? r(
+          `Adresse copiée. Dans ${copiedFor.name} : ${copiedFor.add}, nomme-le Tafac, colle l’adresse, puis autorise-le sur la page de Tafac qui s’ouvre.`,
+          `Adresse copiée. Dans ${copiedFor.name} : ${copiedFor.add}, nommez-le Tafac, collez l’adresse, puis autorisez-le sur la page de Tafac qui s’ouvre.`,
+        )
+        : r(
+          'Rien à installer : l’agent lit ton compte en lecture seule, depuis le web et ses applis. Tu peux désactiver des outils dans les réglages du connecteur. Un autre agent : colle-lui l’adresse ci-dessous.',
+          'Rien à installer : l’agent lit votre compte en lecture seule, depuis le web et ses applis. Vous pouvez désactiver des outils dans les réglages du connecteur. Un autre agent : collez-lui l’adresse ci-dessous.',
+        )}
+    >
+      <div className="flex flex-wrap gap-2">
+        {WEB_AGENTS.map((agent) => (
+          <button
+            key={agent.name}
+            type="button"
+            onClick={() => void connect(agent)}
+            className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-[var(--color-text)] px-4 font-body text-[14px] font-semibold text-[var(--color-bg-surface)] transition-opacity hover:opacity-85"
+          >
+            <Icon icon={copiedFor === agent ? 'ph:check' : 'ph:plugs-connected'} className="size-4" aria-hidden="true" />
+            {`Connecter à ${agent.name}`}
+          </button>
+        ))}
+      </div>
+      <CommandBlock command={url} />
+    </Step>
+  )
+}
+
 function Step({ title, children, note }) {
   return (
     <div className="flex flex-col gap-[7px]">
@@ -105,6 +154,9 @@ export default function McpSettings({ has }) {
           'Donnez à un agent IA (Claude, Cursor, Codex…) l’accès en lecture aux données choisies ci-dessous. Il tourne sur votre ordinateur, mais ce qu’il lit part chez son fournisseur (Anthropic, OpenAI…) pour vous répondre. Votre mot de passe ne lui est jamais donné, votre messagerie n’est pas partagée, et Tafac refuse à sa session tout ce qui n’est pas de la lecture.',
         )}
       </p>
+      <ConnectOnline origin={origin} />
+
+      <h4 className={H4_CLASSES}>{r('Sur ton ordinateur (Claude Code, Cursor, Codex…)', 'Sur votre ordinateur (Claude Code, Cursor, Codex…)')}</h4>
       <p className={`${NOTE_CLASSES} sm:hidden`}>À faire depuis un ordinateur.</p>
 
       <SettingsGroup title="Données partagées" footer="Un changement s’applique une fois l’étape 3 relancée.">

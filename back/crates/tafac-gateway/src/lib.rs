@@ -65,6 +65,8 @@ mod tonapi;
 mod universities;
 
 #[cfg(feature = "server")]
+mod mcp;
+#[cfg(feature = "server")]
 pub mod proxy;
 #[cfg(feature = "server")]
 mod bde_fonts;

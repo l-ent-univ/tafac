@@ -77,6 +77,8 @@ pub struct Proxy {
     statics: Option<crate::own::statics::Statics>,
     // The page itself, where the build has no file (own/page.rs).
     page: Option<crate::own::page::Page>,
+    // The MCP server for agents in the cloud, and its OAuth (mcp.rs).
+    mcp: crate::mcp::Mcp,
 }
 
 fn full(body: impl Into<Bytes>) -> Body {
@@ -125,7 +127,7 @@ impl Proxy {
         // One connection per request, as the apps' bridge: Node is on the
         // same machine, and closes an idle connection when it likes.
         let client = Client::builder(TokioExecutor::new()).pool_max_idle_per_host(0).build_http();
-        Self { gateway, node: node.map(str::to_string), client, own: Vec::new(), statics: None, page: None }
+        Self { gateway, node: node.map(str::to_string), client, own: Vec::new(), statics: None, page: None, mcp: crate::mcp::Mcp::default() }
     }
 
     // One of tafac.fr's own services, answered before the gateway and Node.
@@ -151,6 +153,16 @@ impl Proxy {
 
     // `peer`: the address the connection came from.
     async fn handle(self: Arc<Self>, mut request: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+        // The MCP server and its OAuth (mcp.rs), their small bodies read whole.
+        if let Some(gateway) = &self.gateway {
+            if crate::mcp::handles(request.uri().path()) {
+                let (parts, body) = request.into_parts();
+                let Ok(body) = http_body_util::Limited::new(body, crate::mcp::MAX_BODY_BYTES).collect().await.map(|body| body.to_bytes()) else {
+                    return plain(StatusCode::PAYLOAD_TOO_LARGE, "Requête trop longue");
+                };
+                return self.mcp.answer(gateway, &parts.method, parts.uri.path(), parts.uri.query(), &parts.headers, &body).await.map(full);
+            }
+        }
         if let Some(statics) = &self.statics {
             if let Some(response) = statics.answer(request.method(), request.uri(), request.headers()).await {
                 return response;
